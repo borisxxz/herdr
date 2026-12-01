@@ -1,0 +1,12 @@
+{
+  "version": "0.9.6",
+  "notes": "v0.9.6 中文版：中英双语界面、首次启动语言选择、退出服务、代理状态中文显示、更新源指向本仓库。",
+  "assets": {
+    "windows-x86_64": {
+      "url": "https://github.com/borisxxz/herdr/releases/download/v0.9.6/herdr-v0.9.6-windows-x86_64.zip"
+    }
+  },
+  "sha256": {
+    "windows-x86_64": "984eb44b02d24a78b99bfc510387bebff4507122a393c8764b49d03953d6a5f6"
+  }
+}
