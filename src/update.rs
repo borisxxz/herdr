@@ -24,11 +24,13 @@ use serde::{Deserialize, Deserializer};
 
 // Updates track this fork's releases, not upstream: the manifest is a
 // latest.json committed to the fork repository (version, notes, and
-// per-platform asset URLs pointing at fork release artifacts).
+// per-platform asset URLs pointing at fork artifacts). CNB mirrors the
+// repo and is the primary source (stable access from mainland networks);
+// GitHub raw stays as a fallback mirror.
 const STABLE_UPDATE_MANIFEST_URL: &str =
-    "https://raw.githubusercontent.com/borisxxz/herdr/main/latest.json";
+    "https://cnb.cool/boris007/herdr/-/git/raw/hmux/latest.json";
 const PREVIEW_UPDATE_MANIFEST_URL: &str =
-    "https://raw.githubusercontent.com/borisxxz/herdr/main/preview.json";
+    "https://cnb.cool/boris007/herdr/-/git/raw/hmux/preview.json";
 const HOMEBREW_FORMULA_API_URL: &str = "https://formulae.brew.sh/api/formula/herdr.json";
 const HERDR_UPDATE_COMMAND: &str = "herdr update";
 const HOMEBREW_UPDATE_COMMAND: &str = "brew update && brew upgrade herdr";

@@ -3,10 +3,10 @@
   "notes": "v0.9.6 中文版：中英双语界面、首次启动语言选择、退出服务、代理状态中文显示、更新源指向本仓库。",
   "assets": {
     "windows-x86_64": {
-      "url": "https://raw.githubusercontent.com/borisxxz/herdr/hmux/dist/herdr-v0.9.6-windows-x86_64.zip"
+      "url": "https://cnb.cool/boris007/herdr/-/git/raw/hmux/dist/herdr-v0.9.6-windows-x86_64.zip"
     }
   },
   "sha256": {
-    "windows-x86_64": "984eb44b02d24a78b99bfc510387bebff4507122a393c8764b49d03953d6a5f6"
+    "windows-x86_64": "23f7f163a1790bcb24baf44dba8d96c0768e274c7089168fdb24042ab8c4bcde"
   }
 }
