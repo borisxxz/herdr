@@ -190,6 +190,33 @@ impl ClientShellState {
         self.select_settings_section(ClientSettingsSection::Integrations, outcome);
     }
 
+    pub(super) fn confirm_onboarding_language(
+        &mut self,
+        selected: usize,
+        outcome: &mut ClientShellInput,
+    ) {
+        let lang = if selected == 1 {
+            crate::i18n::Lang::Zh
+        } else {
+            crate::i18n::Lang::En
+        };
+        crate::i18n::set_lang(lang);
+        if self.snapshot.is_none() {
+            return;
+        }
+        if let Err(error) = crate::config::update_file_at(
+            &self.config.local_config_path,
+            "language setting",
+            |content| {
+                crate::config::upsert_top_level_string(content, "language", lang.as_str())
+            },
+        ) {
+            self.set_local_config_diagnostic(Some(error));
+        }
+        self.overlay = Some(ClientShellOverlay::Onboarding);
+        outcome.repaint = true;
+    }
+
     pub(super) fn open_navigator_overlay(&mut self) {
         let mut navigator = ClientNavigatorOverlay {
             query: TextEditor::default(),
@@ -344,9 +371,9 @@ impl ClientShellState {
             .as_deref()
             .map(std::path::Path::new)
             .map(crate::workspace::derive_label_from_cwd)
-            .unwrap_or_else(|| "workspace".to_owned());
+            .unwrap_or_else(|| crate::i18n::tr("workspace").to_owned());
         self.overlay = Some(ClientShellOverlay::Rename(ClientRenameOverlay {
-            title: "new workspace",
+            title: crate::i18n::tr("new workspace"),
             input: TextEditor::new(&suggested_name, true),
             target: ClientRenameTarget::NewWorkspace {
                 source_workspace_id,
@@ -371,7 +398,7 @@ impl ClientShellState {
             return;
         };
         self.overlay = Some(ClientShellOverlay::Rename(ClientRenameOverlay {
-            title: "rename workspace",
+            title: crate::i18n::tr("rename workspace"),
             input: TextEditor::new(&workspace.label, false),
             target: ClientRenameTarget::Workspace { workspace_id },
         }));
@@ -392,7 +419,7 @@ impl ClientShellState {
             + 1)
         .to_string();
         self.overlay = Some(ClientShellOverlay::Rename(ClientRenameOverlay {
-            title: "new tab",
+            title: crate::i18n::tr("new tab"),
             input: TextEditor::new(&default_name, true),
             target: ClientRenameTarget::NewTab {
                 workspace_id,
@@ -412,7 +439,7 @@ impl ClientShellState {
             return;
         };
         self.overlay = Some(ClientShellOverlay::Rename(ClientRenameOverlay {
-            title: "rename tab",
+            title: crate::i18n::tr("rename tab"),
             input: TextEditor::new(&tab.label, false),
             target: ClientRenameTarget::Tab {
                 tab_id: tab.tab_id.clone(),
@@ -433,7 +460,7 @@ impl ClientShellState {
             return;
         };
         self.overlay = Some(ClientShellOverlay::Rename(ClientRenameOverlay {
-            title: "rename pane",
+            title: crate::i18n::tr("rename pane"),
             input: TextEditor::new(
                 pane.label.as_deref().unwrap_or_default(),
                 pane.label.is_none(),
@@ -476,6 +503,40 @@ impl ClientShellState {
         outcome: &mut ClientShellInput,
     ) {
         use crossterm::event::KeyModifiers;
+
+        if matches!(self.overlay, Some(ClientShellOverlay::OnboardingLanguage { .. })) {
+            let mut skip = false;
+            let mut confirm: Option<usize> = None;
+            if let Some(ClientShellOverlay::OnboardingLanguage { selected }) =
+                self.overlay.as_mut()
+            {
+                match key.code {
+                    KeyCode::Up | KeyCode::Char('k') => {
+                        *selected = 0;
+                        outcome.repaint = true;
+                    }
+                    KeyCode::Down | KeyCode::Char('j') => {
+                        *selected = 1;
+                        outcome.repaint = true;
+                    }
+                    KeyCode::Enter | KeyCode::Right | KeyCode::Char('l') => {
+                        confirm = Some(*selected);
+                    }
+                    KeyCode::Esc => {
+                        // Skip without recording a choice; the OS default stays.
+                        skip = true;
+                    }
+                    _ => {}
+                }
+            }
+            if let Some(selected) = confirm {
+                self.confirm_onboarding_language(selected, outcome);
+            } else if skip {
+                self.overlay = Some(ClientShellOverlay::Onboarding);
+                outcome.repaint = true;
+            }
+            return;
+        }
 
         if matches!(self.overlay, Some(ClientShellOverlay::Onboarding)) {
             if matches!(
@@ -1194,12 +1255,12 @@ impl ClientShellState {
             })
             .sum::<usize>();
         let panes = if pane_count == 1 {
-            "1 pane".to_owned()
+            crate::i18n::tr("1 pane").to_owned()
         } else {
-            format!("{pane_count} panes")
+            crate::i18n::trf("{0} panes", &[&pane_count.to_string()])
         };
         let scope = if closes_group {
-            format!("{} workspaces, {panes}", group.len())
+            crate::i18n::trf("{0} workspaces, {1}", &[&group.len().to_string(), &panes])
         } else {
             panes
         };
@@ -1209,9 +1270,9 @@ impl ClientShellState {
                 close_group: closes_group,
                 tab_target,
                 title: if closes_group {
-                    "Close worktree group?".to_owned()
+                    crate::i18n::tr("Close worktree group?").to_owned()
                 } else {
-                    "Close workspace?".to_owned()
+                    crate::i18n::tr("Close workspace?").to_owned()
                 },
                 detail: format!("{} — {scope}", workspace.label),
             },

@@ -127,9 +127,9 @@ fn toast_agent_label(agent_label: &str) -> &str {
 
 fn toast_event_text(kind: ToastKind) -> &'static str {
     match kind {
-        ToastKind::NeedsAttention => "needs attention",
-        ToastKind::Finished => "finished",
-        ToastKind::UpdateInstalled => "updated",
+        ToastKind::NeedsAttention => crate::i18n::tr("needs attention"),
+        ToastKind::Finished => crate::i18n::tr("finished"),
+        ToastKind::UpdateInstalled => crate::i18n::tr("updated"),
     }
 }
 
@@ -1442,7 +1442,7 @@ impl AppState {
                         .join(", ");
                     self.toast = Some(ToastNotification {
                         kind: ToastKind::UpdateInstalled,
-                        title: "Agent detection rules updated".to_string(),
+                        title: crate::i18n::tr("Agent detection rules updated").to_string(),
                         context: agent_list,
                         position: None,
                         target: None,

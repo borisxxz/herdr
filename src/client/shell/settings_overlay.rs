@@ -58,7 +58,7 @@ pub(super) fn render_settings_overlay(
         inner.x,
         inner.y,
         inner.width,
-        " settings",
+        crate::i18n::tr(" settings"),
         Style::default()
             .fg(palette.text)
             .bg(palette.panel_bg)
@@ -147,7 +147,7 @@ pub(super) fn render_settings_overlay(
                 draw_choice(
                     buffer,
                     rect,
-                    name,
+                    crate::i18n::theme_display_name(name),
                     index == settings.selected,
                     super::super::settings::normalized_theme_name(name)
                         == super::super::settings::normalized_theme_name(
@@ -162,9 +162,12 @@ pub(super) fn render_settings_overlay(
             render_choice_section(
                 buffer,
                 content,
-                "agent status indicators",
-                "choose color dots or distinct symbols for each state",
-                &["color dots  ● ● ● ○ ·", "distinct symbols  × ◐ ✓ ○ ·"],
+                crate::i18n::tr("agent status indicators"),
+                crate::i18n::tr("choose color dots or distinct symbols for each state"),
+                &[
+                    crate::i18n::tr("color dots  ● ● ● ○ ·"),
+                    crate::i18n::tr("distinct symbols  × ◐ ✓ ○ ·"),
+                ],
                 settings.selected,
                 palette,
                 &mut choice_hits,
@@ -174,9 +177,9 @@ pub(super) fn render_settings_overlay(
             render_choice_section(
                 buffer,
                 content,
-                "sound alerts",
-                "play sounds when agents change state in background",
-                &["on", "off"],
+                crate::i18n::tr("sound alerts"),
+                crate::i18n::tr("play sounds when agents change state in background"),
+                &[crate::i18n::tr("on"), crate::i18n::tr("off")],
                 settings.selected,
                 palette,
                 &mut choice_hits,
@@ -186,16 +189,21 @@ pub(super) fn render_settings_overlay(
             render_choice_section(
                 buffer,
                 content,
-                "notification popups",
-                "choose where background popup notifications should appear",
-                &["off", "inside herdr", "via terminal", "via system"],
+                crate::i18n::tr("notification popups"),
+                crate::i18n::tr("choose where background popup notifications should appear"),
+                &[
+                    crate::i18n::tr("off"),
+                    crate::i18n::tr("inside herdr"),
+                    crate::i18n::tr("via terminal"),
+                    crate::i18n::tr("via system"),
+                ],
                 settings.selected,
                 palette,
                 &mut choice_hits,
             );
         }
         ClientSettingsSection::Integrations => {
-            render_integrations(buffer, content, settings, palette);
+            render_integrations(buffer, content, settings, palette, &mut choice_hits);
         }
     }
 
@@ -212,9 +220,17 @@ pub(super) fn render_settings_overlay(
             buffer,
             primary,
             if settings.section == ClientSettingsSection::Integrations {
-                " ↵ install "
+                let selected_installable = settings
+                    .integrations
+                    .get(settings.selected)
+                    .is_some_and(super::super::settings::integration_needs_install);
+                if selected_installable {
+                    crate::i18n::tr(" ↵ install selected ")
+                } else {
+                    crate::i18n::tr(" ↵ install all ")
+                }
             } else {
-                " ↵ apply "
+                crate::i18n::tr(" ↵ apply ")
             },
             Style::default()
                 .fg(contrast(palette))
@@ -228,7 +244,7 @@ pub(super) fn render_settings_overlay(
     button(
         buffer,
         close,
-        " esc close ",
+        crate::i18n::tr(" esc close "),
         Style::default()
             .fg(palette.text)
             .bg(palette.surface0)
@@ -239,7 +255,7 @@ pub(super) fn render_settings_overlay(
         inner.x,
         inner.bottom().saturating_sub(2),
         inner.width,
-        " ↑↓ select  tab section",
+        crate::i18n::tr(" ↑↓ select  tab section"),
         Style::default().fg(palette.overlay1).bg(palette.panel_bg),
     );
 
@@ -300,13 +316,14 @@ fn render_integrations(
     area: Rect,
     settings: &ClientSettingsOverlay,
     palette: &Palette,
+    choice_hits: &mut Vec<(Rect, usize)>,
 ) {
     put_text(
         buffer,
         area.x,
         area.y,
         area.width,
-        "agent integrations",
+        crate::i18n::tr("agent integrations"),
         Style::default()
             .fg(palette.text)
             .bg(palette.panel_bg)
@@ -317,7 +334,7 @@ fn render_integrations(
         area.x,
         area.y + 1,
         area.width,
-        "enable session restore and, where supported, direct status updates",
+        crate::i18n::tr("enable session restore and, where supported, direct status updates"),
         Style::default().fg(palette.overlay1).bg(palette.panel_bg),
     );
     if settings.loading_integrations {
@@ -326,7 +343,7 @@ fn render_integrations(
             area.x,
             area.y + 3,
             area.width,
-            " loading integrations…",
+            crate::i18n::tr(" loading integrations…"),
             Style::default().fg(palette.overlay1).bg(palette.panel_bg),
         );
         return;
@@ -337,7 +354,7 @@ fn render_integrations(
             area.x,
             area.y + 3,
             area.width,
-            " no integration targets available",
+            crate::i18n::tr(" no integration targets available"),
             Style::default().fg(palette.overlay1).bg(palette.panel_bg),
         );
         return;
@@ -347,16 +364,19 @@ fn render_integrations(
         if y >= area.bottom() {
             break;
         }
+        choice_hits.push((Rect::new(area.x, y, area.width, 1), index));
         let (marker, color, status) = match integration.state {
-            crate::api::schema::IntegrationState::Current => ("✓", palette.green, "installed"),
+            crate::api::schema::IntegrationState::Current => {
+                ("✓", palette.green, crate::i18n::tr("installed"))
+            }
             crate::api::schema::IntegrationState::Outdated => {
-                ("↻", palette.yellow, "update available")
+                ("↻", palette.yellow, crate::i18n::tr("update available"))
             }
             crate::api::schema::IntegrationState::NotInstalled if integration.available => {
-                ("+", palette.accent, "available")
+                ("+", palette.accent, crate::i18n::tr("available"))
             }
             crate::api::schema::IntegrationState::NotInstalled => {
-                ("–", palette.overlay0, "not found")
+                ("–", palette.overlay0, crate::i18n::tr("not found"))
             }
         };
         put_text(
@@ -408,7 +428,7 @@ fn render_integrations(
             area.x,
             message_y,
             area.width,
-            " installing…",
+            crate::i18n::tr(" installing…"),
             Style::default().fg(palette.overlay1).bg(palette.panel_bg),
         );
     }

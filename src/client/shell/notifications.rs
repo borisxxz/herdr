@@ -83,7 +83,7 @@ pub(super) fn render_mobile_notification_banner(
             .strip_suffix(" finished")
             .map(|agent| format!("{agent} done"))
             .unwrap_or_else(|| event.title.clone()),
-        SemanticNotificationKind::UpdateInstalled => "update ready".to_owned(),
+        SemanticNotificationKind::UpdateInstalled => crate::i18n::tr("update ready").to_owned(),
         SemanticNotificationKind::Custom => event.title.clone(),
     };
     let dot_color = match event.kind {

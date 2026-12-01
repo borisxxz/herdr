@@ -196,7 +196,7 @@ impl ClientShellState {
         let kind = match action {
             KeybindAction::NewWorktree | KeybindAction::OpenWorktree if linked => {
                 self.set_endpoint_error(
-                    "New and open worktree actions start from the repo parent workspace.",
+                    crate::i18n::tr("New and open worktree actions start from the repo parent workspace."),
                 );
                 outcome.repaint = true;
                 return;
@@ -208,7 +208,7 @@ impl ClientShellState {
                 workspace_id: workspace_id.clone(),
             },
             KeybindAction::RemoveWorktree if !linked => {
-                self.set_endpoint_error("This workspace is not a Herdr-managed worktree checkout.");
+                self.set_endpoint_error(crate::i18n::tr("This workspace is not a Herdr-managed worktree checkout."));
                 outcome.repaint = true;
                 return;
             }
@@ -252,7 +252,7 @@ impl ClientShellState {
         }
         let branch = create.branch.trim().to_owned();
         if branch.is_empty() {
-            create.error = Some("branch is required".to_owned());
+            create.error = Some(crate::i18n::tr("branch is required").to_owned());
             outcome.repaint = true;
             return;
         }
@@ -420,7 +420,7 @@ impl ClientShellState {
                     })
                     .collect::<Vec<_>>();
                 if entries.is_empty() {
-                    self.set_endpoint_error("No Git worktrees found for this repo.");
+                    self.set_endpoint_error(crate::i18n::tr("No Git worktrees found for this repo."));
                 } else {
                     self.overlay = Some(ClientShellOverlay::WorktreeOpen(
                         ClientWorktreeOpenOverlay {
@@ -456,7 +456,7 @@ impl ClientShellState {
                     ));
                 } else {
                     self.set_endpoint_error(
-                        "This workspace is not a Herdr-managed worktree checkout.",
+                        crate::i18n::tr("This workspace is not a Herdr-managed worktree checkout."),
                     );
                 }
                 true
@@ -522,7 +522,7 @@ impl ClientShellState {
                 Err(_),
             ) => true,
             (_, Ok(_)) => {
-                self.set_endpoint_error("endpoint returned an unexpected worktree result");
+                self.set_endpoint_error(crate::i18n::tr("endpoint returned an unexpected worktree result"));
                 true
             }
             (

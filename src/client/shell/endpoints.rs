@@ -721,18 +721,18 @@ pub(super) fn endpoint_status_presentation(
     palette: &Palette,
 ) -> (&'static str, &'static str, ratatui::style::Color) {
     match status {
-        ClientEndpointStatus::Connecting => ("◐", "connecting", palette.yellow),
-        ClientEndpointStatus::Online => ("●", "online", palette.green),
-        ClientEndpointStatus::Reconnecting => ("◐", "reconnecting", palette.yellow),
-        ClientEndpointStatus::Attention => ("!", "attention", palette.red),
-        ClientEndpointStatus::Disabled => ("·", "disabled", palette.overlay0),
+        ClientEndpointStatus::Connecting => ("◐", crate::i18n::tr("connecting"), palette.yellow),
+        ClientEndpointStatus::Online => ("●", crate::i18n::tr("online"), palette.green),
+        ClientEndpointStatus::Reconnecting => ("◐", crate::i18n::tr("reconnecting"), palette.yellow),
+        ClientEndpointStatus::Attention => ("!", crate::i18n::tr("attention"), palette.red),
+        ClientEndpointStatus::Disabled => ("·", crate::i18n::tr("disabled"), palette.overlay0),
     }
 }
 
 pub(super) fn local_endpoint() -> ClientShellEndpoint {
     ClientShellEndpoint {
         endpoint_id: ClientEndpointId::Local,
-        label: "Local".into(),
+        label: crate::i18n::tr("Local").into(),
         status: ClientEndpointStatus::Online,
         snapshot: None,
         snapshot_generation: None,

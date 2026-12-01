@@ -165,7 +165,7 @@ fn release_notes_preview_line_entries<'a>(
                     "●",
                     Style::default().fg(p.accent).add_modifier(Modifier::BOLD),
                 ),
-                Span::styled(" update ready", title_style),
+                Span::styled(crate::i18n::tr(" update ready"), title_style),
             ]),
         ),
         (instruction_width + 1, Line::from(instruction_spans)),

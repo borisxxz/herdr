@@ -39,10 +39,12 @@ impl std::fmt::Display for ClientError {
                         if let Ok(reattach_command) =
                             std::env::var(crate::remote::REATTACH_COMMAND_ENV_VAR)
                         {
-                            write!(f, "detached from remote server")?;
+                            write!(f, "{}", crate::i18n::tr(
+                                "detached from remote server（已从远程服务分离）"
+                            ))?;
                             write!(f, "\nRun `{reattach_command}` to reattach")?;
                         } else {
-                            write!(f, "detached from server")?;
+                            write!(f, "{}", crate::i18n::tr("detached from server（已从服务分离）"))?;
                             write!(
                                 f,
                                 "\nRun `{}` to reattach",
@@ -51,7 +53,7 @@ impl std::fmt::Display for ClientError {
                         }
                     }
                     _ => {
-                        write!(f, "server shut down")?;
+                        write!(f, "{}", crate::i18n::tr("server shut down（服务已关闭）"))?;
                         if let Some(reason) = reason {
                             write!(f, ": {reason}")?;
                         }
@@ -62,14 +64,22 @@ impl std::fmt::Display for ClientError {
             ClientError::ConnectionLost(err) => {
                 if let Ok(reattach_command) = std::env::var(crate::remote::REATTACH_COMMAND_ENV_VAR)
                 {
-                    write!(f, "lost connection to remote Herdr: {err}")?;
-                    write!(f, "\nIf the remote server survived the SSH or network drop, its panes may still be running.")?;
-                    write!(f, "\nRun `{reattach_command}` to reattach")
+                    write!(f, "{}", crate::i18n::tr("lost connection to remote Herdr（与远程 herdr 失去连接）: "))?;
+                    write!(f, "{err}")?;
+                    write!(f, "\n{}", crate::i18n::tr(
+                        "If the remote server survived the SSH or network drop, its panes may still be running.（若远程服务在 SSH 或网络中断后仍存活，其窗格可能还在运行）"
+                    ))?;
+                    write!(f, "\n{}", crate::i18n::tr("Run to reattach（运行以下命令重新连接）:"))?;
+                    write!(f, " `{reattach_command}`")
                 } else {
-                    write!(f, "lost connection to server: {err}")
+                    write!(f, "{}{err}", crate::i18n::tr("lost connection to server（与服务失去连接）: "))
                 }
             }
-            ClientError::Protocol(err) => write!(f, "protocol error: {err}"),
+            ClientError::Protocol(err) => write!(
+                f,
+                "{}{err}",
+                crate::i18n::tr("protocol error（协议错误）: ")
+            ),
         }
     }
 }
@@ -90,7 +100,7 @@ impl From<protocol::FramingError> for ClientError {
         match err {
             protocol::FramingError::UnexpectedEof => ClientError::ConnectionLost(io::Error::new(
                 io::ErrorKind::UnexpectedEof,
-                "server closed connection",
+                crate::i18n::tr("server closed connection"),
             )),
             protocol::FramingError::Io(err) => ClientError::ConnectionLost(err),
             err => ClientError::Protocol(err),

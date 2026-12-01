@@ -51,6 +51,8 @@ pub(crate) struct ClientShellConfig {
     pub(super) preferences: preferences::ClientChromePreferences,
     pub(super) startup_config_diagnostic: Option<String>,
     pub(super) startup_onboarding: bool,
+    pub(super) onboarding_language_pick: bool,
+    pub(super) system_prefers_chinese: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -118,6 +120,7 @@ pub(super) struct ShellHitMap {
     pub(super) overlay_primary: Rect,
     pub(super) overlay_clear: Rect,
     pub(super) overlay_cancel: Rect,
+    pub(super) onboarding_language_rows: Vec<(Rect, usize)>,
     pub(super) navigator_popup: Rect,
     pub(super) navigator_search: Rect,
     pub(super) navigator_rows: Vec<(Rect, ClientNavigatorTarget)>,
@@ -279,6 +282,7 @@ pub(super) enum ClientShellMode {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum ClientShellOverlayKind {
     Onboarding,
+    OnboardingLanguage,
     ProductAnnouncement,
     ReleaseNotes,
     Rename,
@@ -401,11 +405,11 @@ impl ClientSettingsSection {
 
     pub(super) fn label(self) -> &'static str {
         match self {
-            Self::Theme => "theme",
-            Self::Indicators => "indicators",
-            Self::Sound => "sound",
-            Self::Toast => "toasts",
-            Self::Integrations => "integrations",
+            Self::Theme => crate::i18n::tr("theme"),
+            Self::Indicators => crate::i18n::tr("indicators"),
+            Self::Sound => crate::i18n::tr("sound"),
+            Self::Toast => crate::i18n::tr("toasts"),
+            Self::Integrations => crate::i18n::tr("integrations"),
         }
     }
 }
@@ -445,13 +449,13 @@ pub(super) struct ClientWorktreeOpenEntry {
 impl ClientWorktreeOpenEntry {
     pub(super) fn status_label(&self) -> &'static str {
         if self.open_workspace_id.is_some() {
-            "open"
+            crate::i18n::tr("open")
         } else if self.branch.is_some() {
             ""
         } else if self.is_detached && self.is_linked_worktree {
-            "detached"
+            crate::i18n::tr("detached")
         } else {
-            "root"
+            crate::i18n::tr("root")
         }
     }
 
@@ -547,6 +551,7 @@ pub(super) enum ClientContextMenuTarget {
         source_pane_id: Option<String>,
         has_manual_label: bool,
         right_click_passthrough: bool,
+        zoomed: bool,
     },
 }
 
@@ -582,6 +587,9 @@ pub(super) struct ClientConfirmCloseOverlay {
 #[derive(Debug)]
 pub(super) enum ClientShellOverlay {
     Onboarding,
+    OnboardingLanguage {
+        selected: usize,
+    },
     ProductAnnouncement(crate::app::state::ProductAnnouncementState),
     ReleaseNotes(crate::app::state::ReleaseNotesState),
     Rename(ClientRenameOverlay),
@@ -596,10 +604,27 @@ pub(super) enum ClientShellOverlay {
     Settings(ClientSettingsOverlay),
 }
 
+/// The overlay a fresh shell starts with. First-run onboarding asks for
+/// a display language before the welcome screen when the config does
+/// not name one yet.
+pub(super) fn startup_overlay(config: &ClientShellConfig) -> Option<ClientShellOverlay> {
+    if !config.startup_onboarding {
+        return None;
+    }
+    Some(if config.onboarding_language_pick {
+        ClientShellOverlay::OnboardingLanguage {
+            selected: usize::from(config.system_prefers_chinese),
+        }
+    } else {
+        ClientShellOverlay::Onboarding
+    })
+}
+
 impl ClientShellOverlay {
     pub(super) fn kind(&self) -> ClientShellOverlayKind {
         match self {
             Self::Onboarding => ClientShellOverlayKind::Onboarding,
+            Self::OnboardingLanguage { .. } => ClientShellOverlayKind::OnboardingLanguage,
             Self::ProductAnnouncement(_) => ClientShellOverlayKind::ProductAnnouncement,
             Self::ReleaseNotes(_) => ClientShellOverlayKind::ReleaseNotes,
             Self::Rename(_) => ClientShellOverlayKind::Rename,
@@ -996,9 +1021,7 @@ impl ClientShellState {
     pub(crate) fn new(mut config: ClientShellConfig) -> Self {
         let preferences = config.preferences.clone();
         let local_config_diagnostic = config.startup_config_diagnostic.take();
-        let overlay = config
-            .startup_onboarding
-            .then_some(ClientShellOverlay::Onboarding);
+        let overlay = startup_overlay(&config);
         let sidebar_collapsed = preferences
             .sidebar_collapsed
             .unwrap_or(config.sidebar_start_collapsed);
@@ -1270,10 +1293,7 @@ impl ClientShellState {
         self.endpoint_error_deadline = None;
         self.navigate_workspace_id = None;
         self.pending_workspace_highlight = None;
-        self.overlay = self
-            .config
-            .startup_onboarding
-            .then_some(ClientShellOverlay::Onboarding);
+        self.overlay = startup_overlay(&self.config);
         self.previous_pane_id = None;
         self.pane_mouse_gesture = None;
         self.link_hover = None;
@@ -1680,12 +1700,13 @@ impl ClientShellState {
             self.navigate_workspace_id = None;
             if !matches!(
                 self.overlay.as_ref(),
-                Some(ClientShellOverlay::Onboarding | ClientShellOverlay::ProductAnnouncement(_))
+                Some(
+                    ClientShellOverlay::Onboarding
+                        | ClientShellOverlay::OnboardingLanguage { .. }
+                        | ClientShellOverlay::ProductAnnouncement(_)
+                )
             ) {
-                self.overlay = self
-                    .config
-                    .startup_onboarding
-                    .then_some(ClientShellOverlay::Onboarding);
+                self.overlay = startup_overlay(&self.config);
             }
             self.selection = None;
             self.last_pane_click = None;
@@ -1824,7 +1845,7 @@ impl ClientShellState {
             return false;
         }
         self.copy_feedback = Some(crate::app::state::CopyFeedback {
-            message: "copied to clipboard".to_owned(),
+            message: crate::i18n::tr("copied to clipboard").to_owned(),
         });
         self.copy_feedback_deadline = Some(now + std::time::Duration::from_secs(2));
         true

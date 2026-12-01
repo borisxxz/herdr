@@ -3058,6 +3058,19 @@ const VK_HANGUL: u16 = 0x15;
 /// Primary language id (low 10 bits of a LANGID) for Korean.
 const LANG_KOREAN: u32 = 0x12;
 
+/// Whether the OS user interface language is Chinese. Used to preselect
+/// herdr's display language on first run; this reads the UI language of
+/// the current user profile, not the foreground keyboard layout.
+pub(crate) fn system_ui_language_is_zh() -> bool {
+    use windows_sys::Win32::Globalization::GetUserDefaultUILanguage;
+
+    const PRIMARY_LANGID_MASK: u16 = 0x03FF;
+    const PRIMARY_LANGID_CHINESE: u16 = 0x0004;
+
+    let langid = unsafe { GetUserDefaultUILanguage() };
+    langid & PRIMARY_LANGID_MASK == PRIMARY_LANGID_CHINESE
+}
+
 /// Whether the IME reports itself open, i.e. composing native characters
 /// (Hangul for the Korean IME). `IMC_GETOPENSTATUS` returns nonzero when the
 /// IME is open and zero when it is in direct English/ASCII input.

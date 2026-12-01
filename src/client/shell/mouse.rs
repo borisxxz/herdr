@@ -693,6 +693,32 @@ impl ClientShellState {
             self.navigate_workspace_id = None;
             outcome.repaint = true;
         }
+        if matches!(self.overlay, Some(ClientShellOverlay::OnboardingLanguage { .. })) {
+            if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
+                let mut new_selected: Option<usize> = None;
+                for (rect, row_index) in &self.hits.onboarding_language_rows {
+                    if super::contains(*rect, point) {
+                        new_selected = Some(*row_index);
+                    }
+                }
+                if let Some(selected) = new_selected {
+                    if let Some(ClientShellOverlay::OnboardingLanguage { selected: slot }) =
+                        self.overlay.as_mut()
+                    {
+                        *slot = selected;
+                    }
+                    outcome.repaint = true;
+                } else if super::contains(self.hits.overlay_primary, point) {
+                    let selected = match self.overlay.as_ref() {
+                        Some(ClientShellOverlay::OnboardingLanguage { selected }) => *selected,
+                        _ => 0,
+                    };
+                    self.confirm_onboarding_language(selected, outcome);
+                }
+            }
+            return;
+        }
+
         if matches!(self.overlay, Some(ClientShellOverlay::Onboarding)) {
             if mouse.kind == MouseEventKind::Down(MouseButton::Left)
                 && super::contains(self.hits.overlay_primary, point)

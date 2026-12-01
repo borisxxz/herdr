@@ -5,6 +5,73 @@ use super::terminal::TerminalCursorState;
 pub(crate) const CURSOR_POSITION_SETTLE: Duration = Duration::from_millis(20);
 const CURSOR_POSITION_MAX_HOLD: Duration = Duration::from_millis(100);
 
+/// 用户输入回显的时间窗：写入 PTY 后这么久以内，同行右移按回显对待（#5595）。
+const INPUT_ECHO_WINDOW: Duration = Duration::from_millis(150);
+/// 同一窗口内连续写入的累加时限，过期后重新开始累计。
+const INPUT_ECHO_ACCUMULATE: Duration = Duration::from_millis(250);
+
+/// 最近一次用户输入写入 PTY 的回显预报：写入时刻与该输入预期占用的显示列数。
+/// 输入转发路径（PaneRuntime::try_send_bytes）在 server 线程记录，settle 状态机
+/// 在输出处理线程读取，内部用锁互斥。
+#[derive(Debug, Default)]
+pub(crate) struct InputEchoStamp {
+    inner: std::sync::Mutex<Option<(Instant, u16)>>,
+}
+
+impl InputEchoStamp {
+    /// 记录一次输入写入。短时间内的连续写入（IME 分段上屏、多段粘贴）把预期
+    /// 列数累加到同一窗口；窗口过期后重新开始累计。
+    pub(crate) fn record(&self, at: Instant, columns: u16) {
+        if let Ok(mut guard) = self.inner.lock() {
+            match guard.as_mut() {
+                Some(entry) if at.duration_since(entry.0) <= INPUT_ECHO_ACCUMULATE => {
+                    entry.0 = at;
+                    entry.1 = entry.1.saturating_add(columns);
+                }
+                _ => *guard = Some((at, columns)),
+            }
+        }
+    }
+
+    /// 窗口内则返回预期显示列数，过期返回 None。
+    pub(crate) fn recent(&self, now: Instant, max_age: Duration) -> Option<u16> {
+        let guard = self.inner.lock().ok()?;
+        let (at, columns) = guard.as_ref()?;
+        if now.duration_since(*at) <= max_age {
+            Some(*columns)
+        } else {
+            None
+        }
+    }
+}
+
+/// 估算一段 PTY 输入字节上屏后的显示宽度（列数）：转义序列与控制字符占 0 列，
+/// 其余字符按 Unicode 显示宽度（CJK 全宽算 2）。只用于回显预报的窗口上限，
+/// 不要求逐字符精确。
+pub(crate) fn pty_input_display_columns(bytes: &[u8]) -> u16 {
+    let text = String::from_utf8_lossy(bytes);
+    let mut columns: u16 = 0;
+    let mut in_escape = false;
+    for ch in text.chars() {
+        if in_escape {
+            if ch.is_ascii_alphabetic() || ch == '\u{7}' {
+                in_escape = false;
+            }
+            continue;
+        }
+        if ch == '\u{1b}' {
+            in_escape = true;
+        } else if ch.is_control() {
+            continue;
+        } else {
+            columns = columns.saturating_add(
+                unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0) as u16,
+            );
+        }
+    }
+    columns
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct DecscusrTracker {
     state: DecscusrParseState,
@@ -105,6 +172,7 @@ pub(crate) struct CursorPositionSettleState {
     /// so they are held for the max window before being shown. Ordinary caret
     /// steps are small and same-row, and settle on the normal window.
     candidate_jump: bool,
+    input_echo: Option<std::sync::Arc<InputEchoStamp>>,
 }
 
 impl CursorPositionSettleState {
@@ -171,7 +239,8 @@ impl CursorPositionSettleState {
             self.candidate = Some(current);
             self.pending_since = Some(now);
             self.candidate_since = Some(now);
-            self.candidate_jump = is_jump(settled, current);
+            self.candidate_jump =
+                is_jump(settled, current) && !self.echo_covers(&settled, &current, now);
             return;
         };
 
@@ -181,7 +250,8 @@ impl CursorPositionSettleState {
         } else {
             if !same_cursor_position(candidate, current) {
                 self.candidate_since = Some(now);
-                self.candidate_jump = is_jump(settled, current);
+                self.candidate_jump =
+                    is_jump(settled, current) && !self.echo_covers(&settled, &current, now);
             }
             self.candidate = Some(current);
         }
@@ -241,9 +311,38 @@ impl CursorPositionSettleState {
         }
     }
 
+    /// 附加输入回显预报（生产路径由 GhosttyPaneTerminal 构造时装配）。
+    pub(crate) fn set_input_echo(&mut self, stamp: std::sync::Arc<InputEchoStamp>) {
+        self.input_echo = Some(stamp);
+    }
+
+    /// 打字回显豁免（#5595）：紧随用户输入的同行向右前进是回显推动的光标，
+    /// 不是重绘停泊——两个 CJK 字符一次上屏前进 4 列，会被 is_jump 的 >2 列
+    /// 阈值误判为跳形移动。只豁免同行右移且增量不超过该输入预期显示宽度的
+    /// 情形；换行、后退、超宽与无近期输入的移动保持 jump 判定，#4303 的重绘
+    /// 停泊保护不回退。
+    fn echo_covers(
+        &self,
+        settled: &TerminalCursorState,
+        current: &TerminalCursorState,
+        now: Instant,
+    ) -> bool {
+        let Some(stamp) = self.input_echo.as_ref() else {
+            return false;
+        };
+        let Some(columns) = stamp.recent(now, INPUT_ECHO_WINDOW) else {
+            return false;
+        };
+        current.y == settled.y
+            && current.x > settled.x
+            && current.x - settled.x <= columns
+    }
+
     fn settle(&mut self, cursor: Option<TerminalCursorState>) {
+        let input_echo = self.input_echo.take();
         *self = Self {
             settled: cursor,
+            input_echo,
             ..Self::default()
         };
     }
@@ -748,5 +847,82 @@ mod tests {
             ),
             Some(cursor(4, 26, true, 0))
         );
+    }
+
+    #[test]
+    fn cursor_settle_treats_typing_echo_as_ordinary_caret_step() {
+        // #5595：两个 CJK 字符一次上屏同行前进 4 列，在回显预报的窗口内按普通
+        // 步进处理（20ms 短窗），不再按 100ms 的跳形长窗持有。
+        let now = Instant::now();
+        let stamp = std::sync::Arc::new(InputEchoStamp::default());
+        stamp.record(now, 4);
+        let mut settle = CursorPositionSettleState::default();
+        settle.set_input_echo(stamp);
+        settle.observe(Some(cursor(1, 0, true, 0)), now);
+        settle.observe(Some(cursor(5, 0, true, 0)), now + Duration::from_millis(1));
+
+        assert_eq!(
+            settle.render_delay(),
+            Some(Duration::from_millis(20)),
+            "echo-covered same-row step settles on the short window",
+        );
+        let adopted = settle
+            .reported_cursor(Some(cursor(5, 0, true, 0)), now + Duration::from_millis(21))
+            .unwrap();
+        assert_eq!((adopted.x, adopted.y), (5, 0));
+    }
+
+    #[test]
+    fn cursor_settle_keeps_jump_hold_without_recent_input() {
+        // 无回显预报时，同行超过 2 列的移动仍然按 #4303 的跳形长窗持有。
+        let now = Instant::now();
+        let mut settle = CursorPositionSettleState::default();
+        settle.set_input_echo(std::sync::Arc::new(InputEchoStamp::default()));
+        settle.observe(Some(cursor(1, 0, true, 0)), now);
+        settle.observe(Some(cursor(5, 0, true, 0)), now + Duration::from_millis(1));
+
+        assert_eq!(
+            settle.render_delay(),
+            Some(CURSOR_POSITION_MAX_HOLD),
+            "without an echo stamp the >2 column move still holds",
+        );
+        let reported = settle
+            .reported_cursor(Some(cursor(5, 0, true, 0)), now + Duration::from_millis(2))
+            .unwrap();
+        assert_eq!((reported.x, reported.y), (1, 0));
+    }
+
+    #[test]
+    fn cursor_settle_lets_echo_window_expire() {
+        // 回显预报过期后，同行前进恢复跳形长窗。
+        let now = Instant::now();
+        let stamp = std::sync::Arc::new(InputEchoStamp::default());
+        stamp.record(now, 4);
+        let mut settle = CursorPositionSettleState::default();
+        settle.set_input_echo(stamp);
+        settle.observe(Some(cursor(1, 0, true, 0)), now);
+        settle.observe(Some(cursor(5, 0, true, 0)), now + Duration::from_millis(200));
+
+        let reported = settle
+            .reported_cursor(Some(cursor(5, 0, true, 0)), now + Duration::from_millis(201))
+            .unwrap();
+        assert_eq!((reported.x, reported.y), (1, 0), "expired echo falls back to hold");
+    }
+
+    #[test]
+    fn cursor_settle_echo_does_not_cover_row_changes() {
+        // 回显豁免只覆盖同行右移；换行的移动保持跳形长窗。
+        let now = Instant::now();
+        let stamp = std::sync::Arc::new(InputEchoStamp::default());
+        stamp.record(now, 4);
+        let mut settle = CursorPositionSettleState::default();
+        settle.set_input_echo(stamp);
+        settle.observe(Some(cursor(1, 0, true, 0)), now);
+        settle.observe(Some(cursor(5, 1, true, 0)), now + Duration::from_millis(1));
+
+        let reported = settle
+            .reported_cursor(Some(cursor(5, 1, true, 0)), now + Duration::from_millis(2))
+            .unwrap();
+        assert_eq!((reported.x, reported.y), (1, 0), "row change is not echo-covered");
     }
 }

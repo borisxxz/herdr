@@ -22,7 +22,7 @@ mod windows_recent_fallback;
 
 #[cfg(test)]
 use super::cursor::CURSOR_POSITION_SETTLE;
-use super::cursor::{CursorPositionSettleState, DecscusrTracker};
+use super::cursor::{CursorPositionSettleState, DecscusrTracker, InputEchoStamp};
 use super::{
     input::{
         configure_key_encoder, ghostty_key_event_from_terminal_key,
@@ -186,6 +186,7 @@ pub(crate) enum TerminalCompressionStep {
 }
 
 pub(crate) struct GhosttyPaneTerminal {
+    pub(crate) input_echo: Arc<InputEchoStamp>,
     pub core: Mutex<GhosttyPaneCore>,
     #[cfg(test)]
     pub(super) scroll_metrics_reads: std::sync::atomic::AtomicUsize,
@@ -227,6 +228,10 @@ pub(crate) struct PaneTerminal {
 impl PaneTerminal {
     pub(crate) fn new(ghostty: GhosttyPaneTerminal) -> Self {
         Self { ghostty }
+    }
+
+    pub(crate) fn input_echo(&self) -> Arc<InputEchoStamp> {
+        self.ghostty.input_echo.clone()
     }
 
     pub fn process_pty_bytes(
@@ -1155,6 +1160,7 @@ impl GhosttyPaneTerminal {
         mut terminal: crate::ghostty::Terminal,
         _response_writer: mpsc::Sender<Bytes>,
     ) -> std::io::Result<Self> {
+        let input_echo = Arc::new(InputEchoStamp::default());
         let pending_pty_responses = Arc::new(Mutex::new(Vec::new()));
         let callback_responses = pending_pty_responses.clone();
         terminal
@@ -1177,6 +1183,7 @@ impl GhosttyPaneTerminal {
             crate::ghostty::KeyEncoder::new().map_err(|e| std::io::Error::other(e.to_string()))?;
         configure_key_encoder(&mut key_encoder, &terminal);
         Ok(Self {
+            input_echo: input_echo.clone(),
             #[cfg(test)]
             scroll_metrics_reads: std::sync::atomic::AtomicUsize::new(0),
             #[cfg(all(test, unix))]
@@ -1202,7 +1209,11 @@ impl GhosttyPaneTerminal {
                 osc_debug_tracker: OscDebugTracker::default(),
                 agent_osc_state: AgentOscStateTracker::default(),
                 decscusr_tracker: DecscusrTracker::default(),
-                cursor_settle_state: CursorPositionSettleState::default(),
+                cursor_settle_state: {
+                    let mut settle = CursorPositionSettleState::default();
+                    settle.set_input_echo(input_echo.clone());
+                    settle
+                },
                 windows_powershell_prompt_cwd_reporting: false,
             }),
             key_encoder: Mutex::new(key_encoder),

@@ -4,6 +4,8 @@ use super::*;
 pub(super) enum ClientGlobalMenuAction {
     Binding(crate::input::KeybindAction),
     WhatsNew,
+    StopServer,
+    OpenNavigator,
 }
 
 pub(super) fn global_menu_attention(snapshot: &ClientShellSnapshot) -> bool {
@@ -24,31 +26,39 @@ pub(super) fn global_menu_items(
 ) -> Vec<(&'static str, ClientGlobalMenuAction)> {
     let mut items = vec![
         (
-            "settings",
+            crate::i18n::tr("search"),
+            ClientGlobalMenuAction::OpenNavigator,
+        ),
+        (
+            crate::i18n::tr("settings"),
             ClientGlobalMenuAction::Binding(crate::input::KeybindAction::Settings),
         ),
         (
-            "keybinds",
+            crate::i18n::tr("keybinds"),
             ClientGlobalMenuAction::Binding(crate::input::KeybindAction::Help),
         ),
         (
-            "reload config",
+            crate::i18n::tr("reload config"),
             ClientGlobalMenuAction::Binding(crate::input::KeybindAction::ReloadConfig),
         ),
     ];
     if snapshot.update_available.is_some() || snapshot.latest_release_notes_available {
         items.push((
             if snapshot.update_available.is_some() {
-                "update ready"
+                crate::i18n::tr("update ready")
             } else {
-                "what's new"
+                crate::i18n::tr("what's new")
             },
             ClientGlobalMenuAction::WhatsNew,
         ));
     }
     items.push((
-        "detach",
+        crate::i18n::tr("detach"),
         ClientGlobalMenuAction::Binding(crate::input::KeybindAction::Detach),
+    ));
+    items.push((
+        crate::i18n::tr("exit server"),
+        ClientGlobalMenuAction::StopServer,
     ));
     items
 }
@@ -104,6 +114,18 @@ impl ClientShellState {
                 self.record_binding(crate::input::KeybindMatch::Action(binding), outcome)
             }
             ClientGlobalMenuAction::WhatsNew => self.open_release_notes(),
+            ClientGlobalMenuAction::OpenNavigator => self.open_navigator_overlay(),
+            ClientGlobalMenuAction::StopServer => {
+                // The server saves the session and shuts down. This client must
+                // exit too: a live client would immediately respawn the server
+                // through its keep-alive, undoing the stop.
+                match crate::session::stop_active_server() {
+                    Ok(()) => outcome.detach = true,
+                    Err(error) => {
+                        self.receive_endpoint_unavailable(error);
+                    }
+                }
+            }
         }
         outcome.repaint = true;
     }

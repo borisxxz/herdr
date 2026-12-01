@@ -159,6 +159,8 @@ impl ClientShellConfig {
             preferences: preferences::ClientChromePreferences::default(),
             startup_config_diagnostic: None,
             startup_onboarding: false,
+            onboarding_language_pick: false,
+            system_prefers_chinese: false,
         }
     }
 
@@ -169,6 +171,14 @@ impl ClientShellConfig {
 
     pub(crate) fn with_startup_onboarding(mut self, show: bool) -> Self {
         self.startup_onboarding = show;
+        self
+    }
+
+    /// First-run language picker state: whether the welcome flow starts
+    /// with a language question, and which option the OS suggests.
+    pub(crate) fn with_language_pick(mut self, pick: bool, prefers_chinese: bool) -> Self {
+        self.onboarding_language_pick = pick;
+        self.system_prefers_chinese = prefers_chinese;
         self
     }
 

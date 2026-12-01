@@ -312,6 +312,7 @@ pub fn validated_sidebar_bounds(min: u16, max: u16) -> Option<(u16, u16)> {
 #[serde(default)]
 pub struct Config {
     pub onboarding: Option<bool>,
+    pub language: Option<String>,
     pub theme: ThemeConfig,
     pub terminal: TerminalConfig,
     pub session: SessionConfig,
@@ -1977,6 +1978,23 @@ delay_seconds = {}
     fn onboarding_false_skips_setup() {
         let config: Config = toml::from_str("onboarding = false").unwrap();
         assert!(!config.should_show_onboarding());
+    }
+
+    #[test]
+    fn language_config_values_parse() {
+        let config: Config = toml::from_str("language = \"zh\"").unwrap();
+        assert_eq!(config.language(), crate::i18n::Lang::Zh);
+        assert!(config.language_is_explicit());
+        let config: Config = toml::from_str("language = \"en\"").unwrap();
+        assert_eq!(config.language(), crate::i18n::Lang::En);
+        let config: Config = toml::from_str("language = \"klingon\"").unwrap();
+        assert!(!config.language_is_explicit());
+    }
+
+    #[test]
+    fn missing_language_is_not_explicit() {
+        let config = Config::default();
+        assert!(!config.language_is_explicit());
     }
 
     #[test]

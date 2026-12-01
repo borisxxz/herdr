@@ -146,7 +146,7 @@ impl App {
             return Err(encode_error(
                 id,
                 "empty_agent_prompt",
-                "agent prompt must not be empty",
+                crate::i18n::tr("agent prompt must not be empty"),
             ));
         }
         let resolved = match self.resolve_agent_target(&params.target) {

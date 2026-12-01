@@ -54,7 +54,7 @@ impl SourceInput {
                         if self.workspace_id.is_some() {
                             "Herdr worktree actions require a workspace inside a Git work tree"
                         } else {
-                            "Herdr worktree actions require a path inside a Git work tree"
+                            crate::i18n::tr("Herdr worktree actions require a path inside a Git work tree")
                         },
                     )
                 })?;
@@ -152,7 +152,7 @@ impl App {
                     let _ = respond_to.send(encode_error(
                         request.id,
                         "invalid_request",
-                        "exactly one of path or branch is required",
+                        crate::i18n::tr("exactly one of path or branch is required"),
                     ));
                     return;
                 }

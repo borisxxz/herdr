@@ -191,7 +191,7 @@ impl App {
             let space = crate::workspace::git_space_metadata(&path).ok_or_else(|| {
                 ApiFailure::new(
                     "not_git_worktree",
-                    "Herdr worktree actions require a path inside a Git work tree",
+                    crate::i18n::tr("Herdr worktree actions require a path inside a Git work tree"),
                 )
             })?;
             if space.is_linked_worktree {
@@ -284,7 +284,7 @@ impl App {
         }) {
             return Err(ApiFailure::new(
                 "worktree_operation_in_progress",
-                "Restored worktree is still loading. Try again shortly.",
+                crate::i18n::tr("Restored worktree is still loading. Try again shortly."),
             ));
         }
         Ok(())

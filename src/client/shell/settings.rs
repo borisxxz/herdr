@@ -249,12 +249,24 @@ impl ClientShellState {
             return;
         }
         let targets = match self.overlay.as_ref() {
-            Some(ClientShellOverlay::Settings(settings)) => settings
-                .integrations
-                .iter()
-                .filter(|integration| integration_needs_install(integration))
-                .map(|integration| integration.target)
-                .collect::<Vec<_>>(),
+            Some(ClientShellOverlay::Settings(settings)) => {
+                // Install the highlighted integration when it needs one;
+                // otherwise fall back to installing every pending target.
+                let selected = settings
+                    .integrations
+                    .get(settings.selected)
+                    .filter(|integration| integration_needs_install(integration))
+                    .map(|integration| integration.target);
+                match selected {
+                    Some(target) => vec![target],
+                    None => settings
+                        .integrations
+                        .iter()
+                        .filter(|integration| integration_needs_install(integration))
+                        .map(|integration| integration.target)
+                        .collect::<Vec<_>>(),
+                }
+            }
             _ => return,
         };
         if targets.is_empty() {
@@ -304,7 +316,7 @@ impl ClientShellState {
                         }
                         Ok(_) => {
                             self.set_endpoint_error(
-                                "endpoint returned an unexpected integration list result",
+                                crate::i18n::tr("endpoint returned an unexpected integration list result"),
                             );
                         }
                         Err(_) => {}
@@ -326,7 +338,7 @@ impl ClientShellState {
                         }) => settings.integration_messages.extend(details.messages),
                         Ok(_) => settings
                             .integration_messages
-                            .push("endpoint returned an unexpected integration result".into()),
+                            .push(crate::i18n::tr("endpoint returned an unexpected integration result").into()),
                         Err(error) => settings.integration_messages.push(error.message),
                     }
                     settings.installing_integrations = self.pending_integration_installs > 0;

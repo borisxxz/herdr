@@ -650,8 +650,12 @@ fn client_error_display_remote_connection_lost_has_reattach_hint() {
         "should explain possible persistence: {msg}"
     );
     assert!(
-        msg.contains("Run `herdr --remote host --session work` to reattach"),
+        msg.contains("`herdr --remote host --session work`"),
         "should show remote reattach command: {msg}"
+    );
+    assert!(
+        msg.contains(crate::i18n::tr("Run to reattach（运行以下命令重新连接）:")),
+        "should show reattach hint: {msg}"
     );
 }
 

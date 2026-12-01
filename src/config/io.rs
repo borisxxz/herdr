@@ -8,6 +8,7 @@ const KNOWN_TOP_LEVEL_CONFIG_KEYS: &[&str] = &[
     "advanced",
     "experimental",
     "keys",
+    "language",
     "onboarding",
     "remote",
     "server",
@@ -284,6 +285,16 @@ fn load_live_config_from_str(content: &str) -> Result<LoadedConfig, Vec<String>>
             Err(err) => diagnostics.push(format!(
                 "invalid onboarding setting: {err}; keeping current onboarding state"
             )),
+        }
+    }
+
+    if let Some(value) = table.get("language") {
+        match value.as_str() {
+            Some(language) => config.language = Some(language.to_string()),
+            None => diagnostics.push(
+                "invalid language setting: expected a string; keeping current language state"
+                    .to_string(),
+            ),
         }
     }
 
@@ -567,6 +578,34 @@ fn load_live_section<T>(
     }
 }
 
+pub(crate) fn upsert_top_level_string(content: &str, key: &str, value: &str) -> String {
+    let escaped = value.replace('\\', "\\\\").replace('"', "\\\"");
+    let replacement = format!("{key} = \"{escaped}\"");
+    let mut lines: Vec<String> = content.lines().map(|line| line.to_string()).collect();
+    let mut in_section = false;
+
+    for line in &mut lines {
+        let trimmed = line.trim();
+        if trimmed.starts_with('[') && trimmed.ends_with(']') {
+            in_section = true;
+            continue;
+        }
+        if in_section {
+            continue;
+        }
+        if trimmed.starts_with(&format!("{key} ")) || trimmed.starts_with(&format!("{key}=")) {
+            *line = replacement.clone();
+            return lines.join("\n") + "\n";
+        }
+    }
+
+    if lines.is_empty() {
+        format!("{replacement}\n")
+    } else {
+        format!("{replacement}\n{}\n", lines.join("\n").trim_end())
+    }
+}
+
 pub(crate) fn upsert_top_level_bool(content: &str, key: &str, value: bool) -> String {
     let replacement = format!("{key} = {value}");
     let mut lines: Vec<String> = content.lines().map(|line| line.to_string()).collect();
@@ -757,6 +796,25 @@ mod tests {
         let updated = upsert_top_level_bool(content, "onboarding", false);
         assert!(updated.contains("onboarding = false"));
         assert!(!updated.contains("onboarding = true"));
+    }
+
+    #[test]
+    fn upsert_top_level_string_replaces_existing_value() {
+        let content = "language = \"en\"\n[keys]\nprefix = \"ctrl+b\"\n";
+        let updated = upsert_top_level_string(content, "language", "zh");
+        assert!(updated.contains("language = \"zh\""));
+        assert!(!updated.contains("\"en\""));
+    }
+
+    #[test]
+    fn upsert_top_level_string_prepends_missing_key() {
+        let updated = upsert_top_level_string(
+            "[terminal]\ndefault_shell = \"fish\"\n",
+            "language",
+            "zh",
+        );
+        assert!(updated.contains("language = \"zh\""));
+        assert!(updated.contains("default_shell = \"fish\""));
     }
 
     #[test]

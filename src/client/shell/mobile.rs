@@ -94,7 +94,7 @@ fn render_header_status(
             area.x,
             area.y,
             area.width,
-            " no workspace",
+            crate::i18n::tr(" no workspace"),
             Style::default().fg(palette.text).bg(palette.panel_bg),
         );
         return;
@@ -168,7 +168,7 @@ fn render_header_button(
         );
     }
     let label_y = if area.height > 1 { area.y + 1 } else { area.y };
-    let label = "switch";
+    let label = crate::i18n::tr("switch");
     let label_width = display_width(label);
     put_text(
         buffer,
@@ -204,11 +204,11 @@ fn render_header_button(
 
 fn mobile_endpoint_state(status: ClientEndpointStatus) -> &'static str {
     match status {
-        ClientEndpointStatus::Connecting => "connecting",
-        ClientEndpointStatus::Online => "online",
-        ClientEndpointStatus::Reconnecting => "reconnecting",
-        ClientEndpointStatus::Attention => "attention",
-        ClientEndpointStatus::Disabled => "disabled",
+        ClientEndpointStatus::Connecting => crate::i18n::tr("connecting"),
+        ClientEndpointStatus::Online => crate::i18n::tr("online"),
+        ClientEndpointStatus::Reconnecting => crate::i18n::tr("reconnecting"),
+        ClientEndpointStatus::Attention => crate::i18n::tr("attention"),
+        ClientEndpointStatus::Disabled => crate::i18n::tr("disabled"),
     }
 }
 
@@ -227,9 +227,12 @@ fn compact_tab_status(snapshot: &ClientShellSnapshot, workspace: &ClientShellWor
         .map(|tab| tab.label.as_str())
         .unwrap_or("1");
     if tabs.len() <= 1 {
-        format!("tab {label}")
+        crate::i18n::trf("tab {0}", &[&label])
     } else {
-        format!("tab {label} · {}/{}", active + 1, tabs.len())
+        crate::i18n::trf(
+            "tab {0} · {1}/{2}",
+            &[&label, &(active + 1).to_string(), &tabs.len().to_string()],
+        )
     }
 }
 
@@ -241,10 +244,10 @@ fn render_agent_summary(
 ) {
     use crate::api::schema::AgentStatus;
     let counts = [
-        (AgentStatus::Blocked, "blocked"),
-        (AgentStatus::Done, "done"),
-        (AgentStatus::Working, "working"),
-        (AgentStatus::Idle, "idle"),
+        (AgentStatus::Blocked, crate::i18n::tr("blocked")),
+        (AgentStatus::Done, crate::i18n::tr("done")),
+        (AgentStatus::Working, crate::i18n::tr("working")),
+        (AgentStatus::Idle, crate::i18n::tr("idle")),
     ]
     .map(|(status, label)| {
         (
@@ -265,7 +268,7 @@ fn render_agent_summary(
             area.x,
             area.y,
             area.width,
-            " no agents",
+            crate::i18n::tr(" no agents"),
             Style::default()
                 .fg(config.palette.overlay1)
                 .bg(config.palette.panel_bg),
@@ -278,7 +281,7 @@ fn render_agent_summary(
             area.x,
             area.y,
             area.width,
-            " all idle",
+            crate::i18n::tr(" all idle"),
             Style::default()
                 .fg(config.palette.overlay1)
                 .bg(config.palette.panel_bg),
@@ -551,7 +554,7 @@ fn render_close_button(buffer: &mut Buffer, area: Rect, palette: &Palette) {
         label_x,
         area.y,
         area.width.saturating_sub(1),
-        "close",
+        crate::i18n::tr("close"),
         Style::default()
             .fg(palette.overlay1)
             .bg(palette.surface0)
@@ -583,7 +586,7 @@ fn mobile_items(
     let palette = &config.palette;
     let mut items = Vec::new();
     if endpoints.len() > 1 {
-        items.push(MobileItem::section("machines", palette));
+        items.push(MobileItem::section(crate::i18n::tr("machines"), palette));
         for endpoint in endpoints {
             let background = palette.panel_bg;
             let (symbol, state, color) = endpoint_status_presentation(endpoint.status, palette);
@@ -618,13 +621,13 @@ fn mobile_items(
     let agent_view_label = snapshot.agent_view_label.as_deref();
     if !agents.is_empty() || agent_view_label.is_some() {
         let title = agent_view_label
-            .map(|label| format!("agents · {label}"))
-            .unwrap_or_else(|| "agents".to_owned());
+            .map(|label| crate::i18n::trf("agents · {0}", &[label]))
+            .unwrap_or_else(|| crate::i18n::tr("agents").to_owned());
         items.push(MobileItem::section(title, palette));
         if agents.is_empty() {
             items.push(MobileItem {
                 lines: vec![Line::from(Span::styled(
-                    "  no matching agents",
+                    crate::i18n::tr("  no matching agents"),
                     Style::default()
                         .fg(palette.overlay0)
                         .bg(palette.panel_bg)
@@ -652,7 +655,7 @@ fn mobile_items(
                 .as_deref()
                 .or(agent.name.as_deref())
                 .or(agent.agent.as_deref())
-                .unwrap_or("agent");
+                .unwrap_or_else(|| crate::i18n::tr("agent"));
             let primary = workspace
                 .map(|workspace| workspace.label.as_str())
                 .unwrap_or(agent_label);
@@ -675,7 +678,7 @@ fn mobile_items(
                     .map(|(_, label)| label.clone())
                     .unwrap_or_else(|| {
                         if agent.agent_status == crate::api::schema::AgentStatus::Unknown {
-                            "idle".to_owned()
+                            crate::i18n::tr("idle").to_owned()
                         } else {
                             status_key.to_owned()
                         }
@@ -747,9 +750,9 @@ fn mobile_items(
         }
     }
 
-    items.push(MobileItem::section("spaces", palette));
+    items.push(MobileItem::section(crate::i18n::tr("spaces"), palette));
     items.push(MobileItem::action(
-        "  + new workspace",
+        crate::i18n::tr("  + new workspace"),
         ClientMobileTarget::NewWorkspace,
         palette,
     ));
@@ -796,7 +799,7 @@ fn mobile_items(
             } else {
                 &workspace.label
             };
-            let branch = workspace.branch.as_deref().unwrap_or("shell");
+            let branch = workspace.branch.as_deref().unwrap_or_else(|| crate::i18n::tr("shell"));
             let detail_prefix = if entry.indented {
                 if entry.last_child {
                     "       "
@@ -880,9 +883,9 @@ fn mobile_items(
     }
 
     if let Some(workspace_id) = snapshot.focused_workspace_id.as_deref() {
-        items.push(MobileItem::section("tabs", palette));
+        items.push(MobileItem::section(crate::i18n::tr("tabs"), palette));
         items.push(MobileItem::action(
-            "  + new tab",
+            crate::i18n::tr("  + new tab"),
             ClientMobileTarget::NewTab,
             palette,
         ));
@@ -923,7 +926,7 @@ fn mobile_items(
         }
     }
 
-    items.push(MobileItem::section("menu", palette));
+    items.push(MobileItem::section(crate::i18n::tr("menu"), palette));
     for (index, (label, _)) in super::global_menu::global_menu_items(snapshot)
         .into_iter()
         .enumerate()

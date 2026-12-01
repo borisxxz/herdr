@@ -28,8 +28,10 @@ impl ClientShellState {
                     )
                 {
                     self.receive_endpoint_unavailable(
-                        "Select an available workspace and press Enter before renaming or closing it"
-                            .into(),
+                        crate::i18n::tr(
+                            "Select an available workspace and press Enter before renaming or closing it",
+                        )
+                        .into(),
                     );
                     outcome.repaint = true;
                     return;
@@ -202,7 +204,7 @@ impl ClientShellState {
                 });
                 let Some(command_id) = command_id else {
                     self.set_endpoint_error(
-                        "custom command is not available on this endpoint; reload configuration",
+                        crate::i18n::tr("custom command is not available on this endpoint; reload configuration"),
                     );
                     outcome.repaint = true;
                     return;
@@ -322,7 +324,7 @@ impl ClientShellState {
                 .snapshot
                 .as_deref()
                 .map(|snapshot| snapshot.boot_id.clone())
-                .unwrap_or_else(|| "disconnected".to_owned()),
+                .unwrap_or_else(|| crate::i18n::tr("disconnected").to_owned()),
             kind,
             code: code.into(),
         };
@@ -373,7 +375,8 @@ impl ClientShellState {
         }
         if !self.endpoint_is_online(&self.active_endpoint_id) {
             let label = self.active_endpoint_label().to_owned();
-            outcome.repaint |= self.receive_endpoint_unavailable(format!("{label} is not ready"));
+            outcome.repaint |= self
+                .receive_endpoint_unavailable(crate::i18n::trf("{0} is not ready", &[&label]));
             return false;
         }
         let method_name = crate::api::api_method_name(&method).to_owned();
@@ -381,9 +384,10 @@ impl ClientShellState {
             outcome.repaint |= self.push_endpoint_notice(
                 ClientEndpointNoticeKind::Unsupported,
                 method_name.clone(),
-                "Action unavailable",
-                format!(
-                    "This server does not support {method_name} yet. Update and restart it to enable this action."
+                crate::i18n::tr("Action unavailable"),
+                crate::i18n::trf(
+                    "This server does not support {0} yet. Update and restart it to enable this action.",
+                    &[&method_name],
                 ),
             );
             return false;
@@ -431,7 +435,7 @@ impl ClientShellState {
         self.push_endpoint_notice(
             ClientEndpointNoticeKind::Rejected,
             "paste_rejected",
-            "Paste rejected",
+            crate::i18n::tr("Paste rejected"),
             message,
         )
     }
@@ -440,7 +444,7 @@ impl ClientShellState {
         self.push_endpoint_notice(
             ClientEndpointNoticeKind::Unavailable,
             message.clone(),
-            "Endpoint unavailable",
+            crate::i18n::tr("Endpoint unavailable"),
             message,
         )
     }
@@ -485,7 +489,7 @@ impl ClientShellState {
             request_id,
             Err(ClientShellEndpointError {
                 code: Some("endpoint_cancelled".into()),
-                message: "This server action was interrupted. Check its state before retrying."
+                message: crate::i18n::tr("This server action was interrupted. Check its state before retrying.")
                     .into(),
             }),
         );
@@ -541,25 +545,25 @@ impl ClientShellState {
                     "endpoint_timeout" => (
                         ClientEndpointNoticeKind::Timeout,
                         pending.method_name.clone(),
-                        "Server timed out",
-                        format!("This server did not respond to {}.", pending.method_name),
+                        crate::i18n::tr("Server timed out"),
+                        crate::i18n::trf("This server did not respond to {0}.", &[&pending.method_name]),
                     ),
                     "endpoint_cancelled" => (
                         ClientEndpointNoticeKind::Unavailable,
                         "cancelled".to_owned(),
-                        "Action interrupted",
+                        crate::i18n::tr("Action interrupted"),
                         error.message.clone(),
                     ),
                     "server_unavailable" => (
                         ClientEndpointNoticeKind::Unavailable,
                         "server".to_owned(),
-                        "Server unavailable",
+                        crate::i18n::tr("Server unavailable"),
                         error.message.clone(),
                     ),
                     _ => (
                         ClientEndpointNoticeKind::Rejected,
                         format!("{}:{code}", pending.method_name),
-                        "Action rejected",
+                        crate::i18n::tr("Action rejected"),
                         error.message.clone(),
                     ),
                 };
@@ -648,7 +652,7 @@ impl ClientShellState {
                         (false, Vec::new())
                     }
                     Ok(_) => {
-                        self.set_endpoint_error("endpoint returned an unexpected selection result");
+                        self.set_endpoint_error(crate::i18n::tr("endpoint returned an unexpected selection result"));
                         (true, Vec::new())
                     }
                     Err(_) => (true, Vec::new()),
@@ -707,7 +711,7 @@ impl ClientShellState {
                         (false, replay_action(replay))
                     }
                     Ok(_) => {
-                        self.set_endpoint_error("endpoint returned an unexpected link result");
+                        self.set_endpoint_error(crate::i18n::tr("endpoint returned an unexpected link result"));
                         (true, replay_action(replay))
                     }
                     Err(error) if error.code.as_deref() == Some("plugin_link_failed") => {
@@ -750,7 +754,7 @@ impl ClientShellState {
                     Ok(crate::api::schema::ResponseResult::PaneCopyMotion { .. }) => (false, false),
                     Ok(_) => {
                         self.set_endpoint_error(
-                            "endpoint returned an unexpected copy-motion result",
+                            crate::i18n::tr("endpoint returned an unexpected copy-motion result"),
                         );
                         (true, false)
                     }
@@ -806,7 +810,7 @@ impl ClientShellState {
                     Ok(_) => {
                         self.cancel_deferred_copy_after_search(generation);
                         self.set_endpoint_error(
-                            "endpoint returned an unexpected copy-search result",
+                            crate::i18n::tr("endpoint returned an unexpected copy-search result"),
                         );
                         (true, false)
                     }
@@ -823,7 +827,7 @@ impl ClientShellState {
                     Ok(crate::api::schema::ResponseResult::ConfigReload { .. }) => false,
                     Ok(_) => {
                         self.set_endpoint_error(
-                            "endpoint returned an unexpected config reload result",
+                            crate::i18n::tr("endpoint returned an unexpected config reload result"),
                         );
                         true
                     }

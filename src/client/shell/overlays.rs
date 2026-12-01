@@ -57,6 +57,9 @@ pub(crate) fn render_client_overlay(
     }
     match o {
         ClientShellOverlay::Onboarding => render_onboarding_overlay(b, k, p),
+        ClientShellOverlay::OnboardingLanguage { selected } => {
+            render_onboarding_language_overlay(b, *selected, p)
+        }
         ClientShellOverlay::ProductAnnouncement(v) => render_product_announcement_overlay(b, v, p),
         ClientShellOverlay::ReleaseNotes(v) => {
             render_release_notes_overlay(b, v, &s.update_install_command, p)
@@ -354,9 +357,9 @@ fn render_release_notes_overlay(
         subtitle_area.y,
         subtitle_area.width,
         if notes.preview {
-            "update ready"
+            crate::i18n::tr("update ready")
         } else {
-            "what's new in this release"
+            crate::i18n::tr("what's new in this release")
         },
         base.fg(p.overlay1),
     );
@@ -369,7 +372,7 @@ fn render_release_notes_overlay(
     button(
         b,
         close,
-        " esc close ",
+        crate::i18n::tr(" esc close "),
         Style::default()
             .fg(contrast(p))
             .bg(p.accent)
@@ -398,11 +401,11 @@ fn render_release_notes_overlay(
 
     if let Some(footer_area) = stack.footer {
         let footer_line = ratatui::text::Line::from(vec![
-            ratatui::text::Span::styled(" scroll ", base.fg(p.overlay0)),
-            ratatui::text::Span::styled("wheel ↑↓", base.fg(p.text)),
+            ratatui::text::Span::styled(crate::i18n::tr(" scroll "), base.fg(p.overlay0)),
+            ratatui::text::Span::styled(crate::i18n::tr("wheel ↑↓"), base.fg(p.text)),
             ratatui::text::Span::styled("  ·  ", base.fg(p.overlay0)),
-            ratatui::text::Span::styled("close", base.fg(p.overlay0)),
-            ratatui::text::Span::styled(" esc / enter ", base.fg(p.text)),
+            ratatui::text::Span::styled(crate::i18n::tr("close"), base.fg(p.overlay0)),
+            ratatui::text::Span::styled(crate::i18n::tr(" esc / enter "), base.fg(p.text)),
         ]);
         ratatui::widgets::Widget::render(
             ratatui::widgets::Paragraph::new(footer_line),
@@ -464,9 +467,9 @@ fn render_product_announcement_overlay(
         base.fg(p.text).add_modifier(Modifier::BOLD),
     );
     let subtitle = if announcement.preview {
-        "product announcement preview"
+        crate::i18n::tr("product announcement preview")
     } else {
-        "product announcement"
+        crate::i18n::tr("product announcement")
     };
     put_text(
         b,
@@ -485,7 +488,7 @@ fn render_product_announcement_overlay(
     button(
         b,
         close,
-        " esc close ",
+        crate::i18n::tr(" esc close "),
         Style::default()
             .fg(contrast(p))
             .bg(p.accent)
@@ -514,11 +517,11 @@ fn render_product_announcement_overlay(
 
     if let Some(footer_area) = stack.footer {
         let footer_line = ratatui::text::Line::from(vec![
-            ratatui::text::Span::styled(" scroll ", base.fg(p.overlay0)),
-            ratatui::text::Span::styled("wheel ↑↓", base.fg(p.text)),
+            ratatui::text::Span::styled(crate::i18n::tr(" scroll "), base.fg(p.overlay0)),
+            ratatui::text::Span::styled(crate::i18n::tr("wheel ↑↓"), base.fg(p.text)),
             ratatui::text::Span::styled("  ·  ", base.fg(p.overlay0)),
-            ratatui::text::Span::styled("close", base.fg(p.overlay0)),
-            ratatui::text::Span::styled(" esc / enter ", base.fg(p.text)),
+            ratatui::text::Span::styled(crate::i18n::tr("close"), base.fg(p.overlay0)),
+            ratatui::text::Span::styled(crate::i18n::tr(" esc / enter "), base.fg(p.text)),
         ]);
         ratatui::widgets::Widget::render(
             ratatui::widgets::Paragraph::new(footer_line),
@@ -537,17 +540,106 @@ fn render_product_announcement_overlay(
     })
 }
 
+fn render_onboarding_language_overlay(
+    b: &mut Buffer,
+    selected: usize,
+    p: &Palette,
+) -> Option<OverlayRender> {
+    let hint = crate::i18n::tr(" ↑↓ select · ↵ confirm · esc skip ");
+    let width = display_width("Language / 语言").max(display_width(hint)).max(48) + 6;
+    let outer = popup_with_width_cap(b.area, width, 12, 3)?;
+    let inner = panel(b, outer, p.accent, p.panel_bg)?;
+    if inner.height < 8 {
+        return Some(OverlayRender {
+            area: outer,
+            ..OverlayRender::default()
+        });
+    }
+    let stack = crate::ui::modal_stack_areas(inner, 2, 0, 1, 1);
+    let base = Style::default()
+        .bg(p.panel_bg)
+        .remove_modifier(Modifier::DIM);
+    let title = base.fg(p.text).add_modifier(Modifier::BOLD);
+    let muted = base.fg(p.overlay0);
+    let text = base.fg(p.overlay1);
+    let accent = base.fg(p.accent).add_modifier(Modifier::BOLD);
+
+    put_text(
+        b,
+        stack.header.x,
+        stack.header.y,
+        stack.header.width,
+        "Language / 语言",
+        title,
+    );
+    put_text(
+        b,
+        stack.header.x,
+        stack.header.y.saturating_add(1),
+        stack.header.width,
+        crate::i18n::tr("  choose a display language for herdr."),
+        muted,
+    );
+
+    let content = stack.content;
+    let choices = [(" English ", 0usize), (" 简体中文 ", 1usize)];
+    let mut menu_rows = Vec::new();
+    for (offset, (label, index)) in choices.iter().enumerate() {
+        let row_rect = Rect::new(
+            content.x,
+            content.y.saturating_add(offset as u16),
+            content.width,
+            1,
+        );
+        let is_selected = selected == *index;
+        let marker = if is_selected { "› " } else { "  " };
+        let line = format!("{marker}{label}");
+        let style = if is_selected { accent } else { text };
+        put_text(b, row_rect.x, row_rect.y, row_rect.width, &line, style);
+        menu_rows.push((row_rect, *index));
+    }
+
+    put_text(
+        b,
+        content.x,
+        content.y.saturating_add(choices.len() as u16 + 1),
+        content.width,
+        hint,
+        muted,
+    );
+
+    let primary = crate::ui::onboarding_welcome_continue_rect(stack.actions.unwrap_or_default());
+    button(
+        b,
+        primary,
+        crate::i18n::tr(" ↵ confirm "),
+        Style::default()
+            .fg(contrast(p))
+            .bg(p.accent)
+            .add_modifier(Modifier::BOLD)
+            .remove_modifier(Modifier::DIM),
+    );
+    Some(OverlayRender {
+        area: outer,
+        primary,
+        menu_rows,
+        ..OverlayRender::default()
+    })
+}
+
 fn render_onboarding_overlay(
     b: &mut Buffer,
     k: &LiveKeybindConfig,
     p: &Palette,
 ) -> Option<OverlayRender> {
     let prefix = k.primary_prefix_label();
+    let prefix_suffix = crate::i18n::tr(crate::ui::ONBOARDING_PREFIX_SUFFIX);
+    let help_suffix = crate::i18n::tr(crate::ui::ONBOARDING_HELP_SUFFIX);
     let hint_width = display_width("  ")
         + display_width(&prefix)
-        + display_width(crate::ui::ONBOARDING_PREFIX_SUFFIX)
+        + display_width(prefix_suffix)
         + display_width(crate::ui::ONBOARDING_HELP_LABEL)
-        + display_width(crate::ui::ONBOARDING_HELP_SUFFIX);
+        + display_width(help_suffix);
     let outer = popup_with_width_cap(b.area, (hint_width + 5).max(64), 16, 3)?;
     let inner = panel(b, outer, p.accent, p.panel_bg)?;
     if inner.height < 11 {
@@ -578,12 +670,16 @@ fn render_onboarding_overlay(
         stack.header.x,
         stack.header.y.saturating_add(1),
         stack.header.width,
-        crate::ui::ONBOARDING_SUBTITLE,
+        crate::i18n::tr(crate::ui::ONBOARDING_SUBTITLE),
         muted,
     );
 
     let content = stack.content;
-    for (offset, line) in crate::ui::ONBOARDING_DESCRIPTION.iter().enumerate() {
+    for (offset, line) in crate::ui::ONBOARDING_DESCRIPTION
+        .iter()
+        .map(|line| crate::i18n::tr(*line))
+        .enumerate()
+    {
         put_text(
             b,
             content.x,
@@ -599,9 +695,9 @@ fn render_onboarding_overlay(
     for (value, style) in [
         ("  ", base),
         (prefix.as_str(), accent),
-        (crate::ui::ONBOARDING_PREFIX_SUFFIX, text),
+        (prefix_suffix, text),
         (crate::ui::ONBOARDING_HELP_LABEL, accent),
-        (crate::ui::ONBOARDING_HELP_SUFFIX, text),
+        (help_suffix, text),
     ] {
         let width = display_width(value);
         put_text(
@@ -619,7 +715,7 @@ fn render_onboarding_overlay(
         content.x,
         content.y.saturating_add(5),
         content.width,
-        crate::ui::ONBOARDING_NEXT,
+        crate::i18n::tr(crate::ui::ONBOARDING_NEXT),
         text,
     );
 
@@ -627,7 +723,7 @@ fn render_onboarding_overlay(
     button(
         b,
         primary,
-        " ↵ continue ",
+        crate::i18n::tr(" ↵ continue "),
         Style::default()
             .fg(contrast(p))
             .bg(p.accent)
@@ -674,7 +770,7 @@ fn render_rename_overlay(
     button(
         b,
         *save,
-        " ↵ save ",
+        crate::i18n::tr(" ↵ save "),
         Style::default()
             .fg(contrast(p))
             .bg(p.accent)
@@ -684,8 +780,8 @@ fn render_rename_overlay(
         .fg(p.text)
         .bg(p.surface0)
         .add_modifier(Modifier::BOLD);
-    button(b, *clear, " ^c clear ", n);
-    button(b, *cancel, " esc cancel ", n);
+    button(b, *clear, crate::i18n::tr(" ^c clear "), n);
+    button(b, *cancel, crate::i18n::tr(" esc cancel "), n);
     Some(OverlayRender {
         area: q,
         primary: *save,
@@ -727,7 +823,7 @@ fn render_navigator_overlay(
         q.x + 2,
         q.y,
         q.width.saturating_sub(4),
-        " Go to ",
+        crate::i18n::tr(" Go to "),
         Style::default().fg(p.accent).bg(p.panel_bg),
     );
     let rows = super::aggregate_navigation::navigator_rows(endpoints, active_endpoint_id, n);
@@ -737,14 +833,14 @@ fn render_navigator_overlay(
         format!(
             " / {}",
             match f {
-                ClientNavigatorFilter::Blocked => "blocked",
-                ClientNavigatorFilter::Working => "working",
-                ClientNavigatorFilter::Idle => "idle",
-                ClientNavigatorFilter::Done => "done",
+                ClientNavigatorFilter::Blocked => crate::i18n::tr("blocked"),
+                ClientNavigatorFilter::Working => crate::i18n::tr("working"),
+                ClientNavigatorFilter::Idle => crate::i18n::tr("idle"),
+                ClientNavigatorFilter::Done => crate::i18n::tr("done"),
             }
         )
     } else if n.query.is_empty() {
-        " / search agents and terminals".to_owned()
+        crate::i18n::tr(" / search agents and terminals").to_owned()
     } else {
         format!(" / {}", n.query)
     };
@@ -755,9 +851,9 @@ fn render_navigator_overlay(
     let count = format!(
         "{terminal_count} {}",
         if terminal_count == 1 {
-            "terminal"
+            crate::i18n::tr("terminal")
         } else {
-            "terminals"
+            crate::i18n::tr("terminals")
         }
     );
     put_text(
@@ -943,7 +1039,7 @@ fn render_navigator_overlay(
                     rect.right() - columns + 1,
                     rect.y,
                     11,
-                    r.agent.as_deref().unwrap_or("terminal"),
+                    r.agent.as_deref().unwrap_or_else(|| crate::i18n::tr("terminal")),
                     meta_style,
                 );
             }
@@ -956,7 +1052,7 @@ fn render_navigator_overlay(
                     if r.agent.is_some() {
                         status_text(status)
                     } else {
-                        "shell"
+                        crate::i18n::tr("shell")
                     },
                     meta_style,
                 );
@@ -1029,7 +1125,7 @@ fn render_navigator_overlay(
         if n.search_focused {
             " search type · move ↑↓/ctrl+n/p · open enter · back esc"
         } else {
-            " ↑↓/j/k rows · ←→ workspace · / search · a/b/w/i/d filter · enter open · esc close"
+            crate::i18n::tr(" ↑↓/j/k rows · ←→ workspace · / search · a/b/w/i/d filter · enter open · esc close")
         },
         Style::default().fg(p.overlay0).bg(p.panel_bg),
     );
@@ -1143,9 +1239,9 @@ fn render_help_overlay(
         b,
         close,
         if h.search_focused {
-            " esc back "
+            crate::i18n::tr(" esc back ")
         } else {
-            " esc close "
+            crate::i18n::tr(" esc close ")
         },
         Style::default()
             .fg(contrast(p))
@@ -1161,7 +1257,7 @@ fn render_help_overlay(
         &if h.search_focused {
             " / ".to_owned()
         } else {
-            " / press / to filter by command or shortcut".to_owned()
+            crate::i18n::tr(" / press / to filter by command or shortcut").to_owned()
         },
         Style::default()
             .fg(if h.search_focused { p.text } else { p.overlay0 })
@@ -1286,7 +1382,7 @@ fn render_confirm_close_overlay(
     button(
         b,
         *ok,
-        " ↵ confirm ",
+        crate::i18n::tr(" ↵ confirm "),
         Style::default()
             .fg(contrast(p))
             .bg(p.red)
@@ -1295,7 +1391,7 @@ fn render_confirm_close_overlay(
     button(
         b,
         *cancel,
-        " esc cancel ",
+        crate::i18n::tr(" esc cancel "),
         Style::default()
             .fg(p.text)
             .bg(p.surface0)

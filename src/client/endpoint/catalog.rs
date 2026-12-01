@@ -64,7 +64,7 @@ impl SavedSshEndpoint {
             .rsplit_once('@')
             .is_some_and(|(userinfo, _)| userinfo.contains(':'))
         {
-            return Err("SSH target must not contain a password".into());
+            return Err(crate::i18n::tr("SSH target must not contain a password").into());
         }
         crate::session::validate_name(&self.session)?;
         Ok(())
@@ -268,7 +268,7 @@ impl EndpointCatalog {
                 .iter()
                 .any(|profile| &profile.id == selected && profile.enabled)
         }) {
-            return Err("selected SSH endpoint is absent or disabled in the catalog".into());
+            return Err(crate::i18n::tr("selected SSH endpoint is absent or disabled in the catalog").into());
         }
         Ok(())
     }
@@ -288,14 +288,14 @@ impl EndpointCatalog {
             .metadata()
             .map_err(|error| format!("failed to inspect endpoint catalog: {error}"))?;
         if metadata.len() > MAX_CATALOG_BYTES {
-            return Err("endpoint catalog exceeds the storage limit".into());
+            return Err(crate::i18n::tr("endpoint catalog exceeds the storage limit").into());
         }
         let mut content = String::new();
         file.take(MAX_CATALOG_BYTES + 1)
             .read_to_string(&mut content)
             .map_err(|error| format!("failed to read endpoint catalog: {error}"))?;
         if content.len() as u64 > MAX_CATALOG_BYTES {
-            return Err("endpoint catalog exceeds the storage limit".into());
+            return Err(crate::i18n::tr("endpoint catalog exceeds the storage limit").into());
         }
         let catalog: Self = serde_json::from_str(&content)
             .map_err(|error| format!("stored endpoint catalog is invalid: {error}"))?;

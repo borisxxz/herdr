@@ -75,7 +75,7 @@ pub(super) fn render_agent_panel(
         snapshot
             .agent_view_label
             .as_ref()
-            .map(|_| " no matching agents"),
+            .map(|_| crate::i18n::tr(" no matching agents")),
         config,
         agent_scroll,
         hits,
@@ -113,16 +113,22 @@ pub(super) fn render_agent_panel_header(
         area.x,
         area.y + 1,
         area.width,
-        " agents",
+        crate::i18n::tr(" agents"),
         Style::default()
             .fg(config.palette.overlay0)
             .add_modifier(Modifier::BOLD),
     );
     let sort_label = agent_view_label.unwrap_or(match config.agent_panel_sort {
-        crate::config::AgentPanelSortConfig::Spaces => "grouped",
-        crate::config::AgentPanelSortConfig::Priority => "priority",
+        crate::config::AgentPanelSortConfig::Spaces => crate::i18n::tr("grouped"),
+        crate::config::AgentPanelSortConfig::Priority => crate::i18n::tr("priority"),
     });
-    let sort_width = display_width(sort_label).min(area.width as usize) as u16;
+    let sort_text_width = display_width(sort_label);
+    if (area.width as usize) < sort_text_width {
+        // Sidebar too narrow for the label: skip rather than draw a clipped
+        // character fragment.
+        return true;
+    }
+    let sort_width = sort_text_width as u16;
     let sort_rect = Rect::new(
         area.right().saturating_sub(sort_width),
         area.y + 1,
@@ -374,11 +380,13 @@ pub(super) fn render_agent_row(
 }
 
 fn put_text(buffer: &mut Buffer, x: u16, y: u16, width: u16, text: &str, style: Style) {
-    for (offset, character) in text.chars().take(width as usize).enumerate() {
-        if let Some(cell) = buffer.cell_mut((x + offset as u16, y)) {
-            cell.set_char(character).set_style(style);
-        }
+    if width == 0 || y >= buffer.area.bottom() || x >= buffer.area.right() {
+        return;
     }
+    // set_stringn clips by display columns, so wide CJK characters are never
+    // split across cells (the chars()-based loop wrote one cell per char,
+    // which truncated the second half of two-char labels).
+    buffer.set_stringn(x, y, text, width as usize, style);
 }
 
 fn display_width(text: &str) -> usize {
@@ -388,9 +396,9 @@ fn display_width(text: &str) -> usize {
 fn sidebar_status_text(status: crate::api::schema::AgentStatus) -> &'static str {
     use crate::api::schema::AgentStatus;
     match status {
-        AgentStatus::Blocked => "blocked",
-        AgentStatus::Done => "done",
-        AgentStatus::Working => "working",
-        AgentStatus::Idle | AgentStatus::Unknown => "idle",
+        AgentStatus::Blocked => crate::i18n::tr("blocked"),
+        AgentStatus::Done => crate::i18n::tr("done"),
+        AgentStatus::Working => crate::i18n::tr("working"),
+        AgentStatus::Idle | AgentStatus::Unknown => crate::i18n::tr("idle"),
     }
 }

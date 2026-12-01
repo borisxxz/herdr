@@ -4504,6 +4504,63 @@ mod tests {
         );
         assert_eq!(terminal.viewport_hyperlink_uri(4, 0).unwrap(), None);
     }
+    // #6202 回归护栏：OSC 8 的 URI 含 UTF-8 续字节为 0x9C 的字符（西里尔 М、
+    // 汉字「有」）时，解析器不得把 0x9C 当 C1 ST 提前终止链接。当前基线应当
+    // 通过；若失败说明问题在解析器层，而非 ConPTY 字节链路。
+    // #6202 回归护栏：OSC 8 URI 含 0x9C 续字节（D0 9C），解析器应完整保留 URI。
+    #[test]
+    fn terminal_osc8_uri_keeps_cyrillic_with_0x9c_continuation_byte() {
+        let mut terminal = Terminal::new(30, 3, 0).unwrap();
+        terminal.write(b"\x1b]8;;file:///E:/\xD0\x9C-test/file.html\x1b\\file.html\x1b]8;;\x1b\\");
+
+        assert_eq!(
+            terminal.viewport_hyperlink_uri(0, 0).unwrap().as_deref(),
+            Some("file:///E:/М-test/file.html")
+        );
+        assert_eq!(
+            terminal.read_text_viewport((0, 0), (29, 0), false).unwrap(),
+            "file.html",
+        );
+    }
+
+    // #6202 回归护栏：OSC 8 URI 含 0x9C 续字节（E6 9C 89），解析器应完整保留 URI。
+    #[test]
+    fn terminal_osc8_uri_keeps_cjk_with_0x9c_continuation_byte() {
+        let mut terminal = Terminal::new(30, 3, 0).unwrap();
+        terminal.write(b"\x1b]8;;file:///E:/\xE6\x9C\x89.html\x1b\\file.html\x1b]8;;\x1b\\");
+
+        assert_eq!(
+            terminal.viewport_hyperlink_uri(0, 0).unwrap().as_deref(),
+            Some("file:///E:/有.html")
+        );
+        assert_eq!(
+            terminal.read_text_viewport((0, 0), (29, 0), false).unwrap(),
+            "file.html",
+        );
+    }
+
+    // #6202 诊断第二轮：URI 完好，Error(-2) 来自读回路径。逐点探测。
+    #[test]
+    fn diag_osc8_0x9c_probe_points() {
+        let seq = b"\x1b]8;;file:///E:/\xE6\x9C\x89.html\x1b\\file.html\x1b]8;;\x1b\\";
+        let mut terminal = Terminal::new(30, 3, 0).unwrap();
+        terminal.write(seq);
+        // 逐点探测 grid_ref（通过 viewport_hyperlink_uri 的 Err 间接观察）
+        for x in 0u16..12 {
+            let uri = terminal.viewport_hyperlink_uri(x, 0);
+            eprintln!("hyperlink({x},0) = {uri:?}");
+        }
+        // 不同范围的读回
+        for end in [5u16, 10, 20, 28, 29] {
+            let text = terminal.read_text_viewport((0, 0), (end, 0), false);
+            eprintln!("read(0..{end},0) = {text:?}");
+        }
+        // 按行读
+        for y in 0u32..3 {
+            let text = terminal.read_text_viewport((0, y), (29, y), false);
+            eprintln!("read(row {y}) = {text:?}");
+        }
+    }
 
     #[test]
     fn terminal_read_text_viewport_handles_wide_chars() {

@@ -474,6 +474,98 @@ fn onboarding_completion_persists_and_opens_endpoint_integrations() {
     std::fs::remove_file(path).expect("remove onboarding config");
 }
 
+/// Restores the process-wide UI language when the test ends; the
+/// language picker persists a choice into the config and switches the
+/// live language, which would otherwise leak into later tests.
+struct RestoreUiLang(crate::i18n::Lang);
+
+impl Drop for RestoreUiLang {
+    fn drop(&mut self) {
+        crate::i18n::set_lang(self.0);
+    }
+}
+
+#[test]
+fn language_pick_precedes_welcome_and_persists_choice() {
+    let _ui_lang = RestoreUiLang(crate::i18n::lang());
+    let path = std::env::temp_dir().join(format!(
+        "herdr-client-language-pick-{}-{}.toml",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos()
+    ));
+    std::fs::write(&path, "[terminal]\ndefault_shell = \"fish\"\n")
+        .expect("write language pick config");
+    let mut config = ClientShellConfig::from_config(&Config::default())
+        .with_startup_onboarding(true)
+        .with_language_pick(true, true);
+    config.local_config_path = path.clone();
+    let mut state = ClientShellState::new(config);
+    assert!(matches!(
+        state.overlay,
+        Some(ClientShellOverlay::OnboardingLanguage { selected: 1 })
+    ));
+
+    state.set_snapshot(Box::new(snapshot()));
+    state.set_pane_surface(surface());
+    state.compose(106, 20).expect("language pick frame");
+    assert_eq!(state.hits.onboarding_language_rows.len(), 2);
+
+    let down = state.handle_input_bytes(b"\x1b[B");
+    assert!(down.repaint);
+    let confirmed = state.handle_input_bytes(b"\r");
+    assert!(matches!(state.overlay, Some(ClientShellOverlay::Onboarding)));
+    let persisted = std::fs::read_to_string(&path).expect("read language pick config");
+    assert!(persisted.contains("language = \"zh\""));
+
+    let completed = state.handle_input_bytes(b"\r");
+    assert!(matches!(
+        state.overlay,
+        Some(ClientShellOverlay::Settings(ClientSettingsOverlay {
+            section: ClientSettingsSection::Integrations,
+            ..
+        }))
+    ));
+    assert_eq!(completed.actions.len(), 1);
+
+    std::fs::remove_file(path).expect("remove language pick config");
+}
+
+#[test]
+fn language_pick_esc_skips_to_welcome_without_persisting() {
+    let _ui_lang = RestoreUiLang(crate::i18n::lang());
+    let path = std::env::temp_dir().join(format!(
+        "herdr-client-language-skip-{}-{}.toml",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos()
+    ));
+    std::fs::write(&path, "[terminal]\ndefault_shell = \"fish\"\n")
+        .expect("write language skip config");
+    let mut config = ClientShellConfig::from_config(&Config::default())
+        .with_startup_onboarding(true)
+        .with_language_pick(true, false);
+    config.local_config_path = path.clone();
+    let mut state = ClientShellState::new(config);
+    assert!(matches!(
+        state.overlay,
+        Some(ClientShellOverlay::OnboardingLanguage { selected: 0 })
+    ));
+
+    state.set_snapshot(Box::new(snapshot()));
+    state.set_pane_surface(surface());
+    let skipped = state.handle_input_bytes(b"\x1b");
+    assert!(skipped.repaint);
+    assert!(matches!(state.overlay, Some(ClientShellOverlay::Onboarding)));
+    let persisted = std::fs::read_to_string(&path).expect("read language skip config");
+    assert!(!persisted.contains("language ="));
+    std::fs::remove_file(path).expect("remove language skip config");
+}
+
 #[test]
 fn unavailable_integration_list_does_not_wedge_settings() {
     let mut config =

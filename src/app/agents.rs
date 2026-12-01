@@ -242,15 +242,21 @@ impl App {
         match err {
             AgentStartError::InvalidName => crate::api::schema::ErrorBody {
                 code: "invalid_agent_name".into(),
-                message: INVALID_AGENT_NAME_MESSAGE.into(),
+                message: crate::i18n::tr(INVALID_AGENT_NAME_MESSAGE).into(),
             },
             AgentStartError::UnsupportedKind(kind) => crate::api::schema::ErrorBody {
                 code: "unsupported_agent_kind".into(),
-                message: format!("unsupported interactive agent kind {kind}"),
+                message: crate::i18n::trf(
+                    "unsupported interactive agent kind {0}（不支持的交互代理类型）",
+                    &[&kind],
+                ),
             },
             AgentStartError::InvalidArgument => crate::api::schema::ErrorBody {
                 code: "invalid_agent_argument".into(),
-                message: "agent arguments cannot be encoded safely for the target shell".into(),
+                message: crate::i18n::tr(
+                    "agent arguments cannot be encoded safely for the target shell（代理参数无法安全编码为目标 shell 命令）",
+                )
+                .into(),
             },
             AgentStartError::InvalidTimeout => crate::api::schema::ErrorBody {
                 code: "invalid_agent_timeout".into(),
@@ -258,11 +264,17 @@ impl App {
             },
             AgentStartError::TargetNotFound(target) => crate::api::schema::ErrorBody {
                 code: "agent_pane_not_found".into(),
-                message: format!("agent target pane {target} not found"),
+                message: crate::i18n::trf(
+                    "agent target pane {0} not found（未找到目标代理窗格 {0}）",
+                    &[&target],
+                ),
             },
             AgentStartError::TargetBusy(target) => crate::api::schema::ErrorBody {
                 code: "agent_pane_busy".into(),
-                message: format!("agent target pane {target} is not an available shell"),
+                message: crate::i18n::trf(
+                    "agent target pane {0} is not an available shell（目标代理窗格 {0} 不是可用 shell）",
+                    &[&target],
+                ),
             },
             AgentStartError::TargetUnavailable(target) => crate::api::schema::ErrorBody {
                 code: "agent_pane_unavailable".into(),
@@ -335,7 +347,7 @@ impl App {
             AgentRenameError::Target(err) => self.agent_target_error_body(err),
             AgentRenameError::InvalidName => crate::api::schema::ErrorBody {
                 code: "invalid_agent_name".into(),
-                message: INVALID_AGENT_NAME_MESSAGE.into(),
+                message: crate::i18n::tr(INVALID_AGENT_NAME_MESSAGE).into(),
             },
             AgentRenameError::NotAgent => crate::api::schema::ErrorBody {
                 code: "agent_not_found".into(),

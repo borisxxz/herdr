@@ -41,7 +41,7 @@ pub use self::{
 pub(crate) use self::keybinds::parse_key_combo;
 pub(crate) use self::write::{update_file_at, write_edit, ConfigEdit};
 pub(crate) use self::{
-    io::upsert_top_level_bool,
+    io::upsert_top_level_bool, io::upsert_top_level_string,
     tab_bar::{
         parse_tab_bar_datetime_format, tab_bar_right_diagnostics,
         MAX_TAB_BAR_COMMAND_INTERVAL_SECONDS, MAX_TAB_BAR_COMMAND_TIMEOUT_SECONDS,
@@ -93,6 +93,23 @@ pub(crate) fn test_config_env_lock() -> &'static std::sync::Mutex<()> {
 impl Config {
     pub fn should_show_onboarding(&self) -> bool {
         self.onboarding.unwrap_or(true)
+    }
+
+    /// Display language for user-facing UI text. An explicit `language`
+    /// setting wins; otherwise follow the OS UI language.
+    pub fn language(&self) -> crate::i18n::Lang {
+        self.language
+            .as_deref()
+            .and_then(crate::i18n::Lang::parse)
+            .unwrap_or_else(crate::i18n::Lang::from_system)
+    }
+
+    /// True when the config names a recognized language, i.e. the user
+    /// (or the first-run picker) has made an explicit choice.
+    pub fn language_is_explicit(&self) -> bool {
+        self.language
+            .as_deref()
+            .map_or(false, |value| crate::i18n::Lang::parse(value).is_some())
     }
 
     pub fn kitty_graphics_enabled(&self) -> bool {
