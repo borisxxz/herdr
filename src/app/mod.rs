@@ -75,6 +75,10 @@ pub(crate) struct AppPolicy {
     pub(crate) persist_session: bool,
     pub(crate) persist_plugin_registry: bool,
     pub(crate) background_updates: bool,
+    /// Follow the `language` config entry (or the system language) for the
+    /// messages this process produces. Tests keep the English default so
+    /// they do not depend on each other through the global language.
+    pub(crate) apply_ui_language: bool,
 }
 
 impl AppPolicy {
@@ -83,6 +87,7 @@ impl AppPolicy {
         persist_session: true,
         persist_plugin_registry: true,
         background_updates: true,
+        apply_ui_language: true,
     };
 
     #[cfg(test)]
@@ -91,6 +96,7 @@ impl AppPolicy {
         persist_session: false,
         persist_plugin_registry: false,
         background_updates: false,
+        apply_ui_language: false,
     };
 
     #[cfg(unix)]
@@ -99,6 +105,7 @@ impl AppPolicy {
         persist_session: true,
         persist_plugin_registry: true,
         background_updates: true,
+        apply_ui_language: true,
     };
 }
 
@@ -392,6 +399,9 @@ impl App {
         api_rx: tokio::sync::mpsc::UnboundedReceiver<crate::api::ApiRequestMessage>,
         event_hub: crate::api::EventHub,
     ) -> std::io::Result<Self> {
+        if policy.apply_ui_language {
+            crate::i18n::set_lang(config.language());
+        }
         let prefix_keys = config.prefix_keys();
         crate::kitty_graphics::set_enabled(config.kitty_graphics_enabled());
         let (event_tx, event_rx) = mpsc::channel::<AppEvent>(APP_EVENT_CHANNEL_CAPACITY);
@@ -788,7 +798,10 @@ impl App {
         if !preview {
             if let Err(err) = crate::release_notes::mark_current_version_seen() {
                 self.state.config_diagnostic =
-                    Some(format!("failed to update release notes status: {err}"));
+                    Some(crate::i18n::trf(
+                        "failed to update release notes status: {0}",
+                        &[&err.to_string()],
+                    ));
                 self.config_diagnostic_deadline = Some(Instant::now() + Duration::from_secs(5));
             }
         }
@@ -801,7 +814,10 @@ impl App {
                     crate::product_announcements::mark_seen(&announcement.version, &announcement.id)
                 {
                     self.state.config_diagnostic =
-                        Some(format!("failed to update announcement status: {err}"));
+                        Some(crate::i18n::trf(
+                            "failed to update announcement status: {0}",
+                            &[&err.to_string()],
+                        ));
                     self.config_diagnostic_deadline = Some(Instant::now() + Duration::from_secs(5));
                 }
             }
@@ -855,6 +871,9 @@ impl App {
         invalid_sections: &[String],
         notify_success: bool,
     ) -> crate::config::ConfigReloadReport {
+        if self.policy.apply_ui_language {
+            crate::i18n::set_lang(config.language());
+        }
         let mut diagnostics = load_diagnostics.to_vec();
         let invalid_section =
             |section: &str| invalid_sections.iter().any(|invalid| invalid == section);
@@ -1026,8 +1045,8 @@ impl App {
             if notify_success {
                 self.state.toast = Some(crate::app::state::ToastNotification {
                     kind: crate::app::state::ToastKind::UpdateInstalled,
-                    title: "reloaded config".to_string(),
-                    context: "using config.toml".to_string(),
+                    title: crate::i18n::tr("reloaded config").to_string(),
+                    context: crate::i18n::tr("using config.toml").to_string(),
                     position: None,
                     target: None,
                 });
@@ -1038,8 +1057,8 @@ impl App {
             if notify_success {
                 self.state.toast = Some(crate::app::state::ToastNotification {
                     kind: crate::app::state::ToastKind::UpdateInstalled,
-                    title: "reloaded config".to_string(),
-                    context: "with warnings".to_string(),
+                    title: crate::i18n::tr("reloaded config").to_string(),
+                    context: crate::i18n::tr("with warnings").to_string(),
                     position: None,
                     target: None,
                 });
@@ -1808,6 +1827,53 @@ mod tests {
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 
+    #[test]
+    fn app_language_follows_the_config_when_the_policy_applies_it() {
+        let _lang_lock = crate::i18n::testing::lock_lang();
+        let _restore = crate::i18n::testing::RestoreLang::new(crate::i18n::Lang::En);
+        let _guard = crate::config::lock_test_config_env();
+        let path = temp_config_path("app-language");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "language = \"zh\"\n").unwrap();
+        std::env::set_var(crate::config::CONFIG_PATH_ENV_VAR, &path);
+        let zh: Config = toml::from_str("language = 'zh'\n").unwrap();
+        let (_api_tx, api_rx) = tokio::sync::mpsc::unbounded_channel();
+        let mut app = App::new(
+            &zh,
+            AppPolicy {
+                apply_ui_language: true,
+                ..AppPolicy::TEST
+            },
+            None,
+            api_rx,
+            crate::api::EventHub::default(),
+        );
+        assert_eq!(crate::i18n::lang(), crate::i18n::Lang::Zh);
+
+        // A reload picks up a later change of the config entry.
+        std::fs::write(&path, "language = \"en\"\n").unwrap();
+        app.reload_config();
+        assert_eq!(crate::i18n::lang(), crate::i18n::Lang::En);
+
+        std::env::remove_var(crate::config::CONFIG_PATH_ENV_VAR);
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn app_language_stays_english_under_the_test_policy() {
+        let _lang_lock = crate::i18n::testing::lock_lang();
+        let _restore = crate::i18n::testing::RestoreLang::new(crate::i18n::Lang::En);
+        let zh: Config = toml::from_str("language = 'zh'\n").unwrap();
+        let (_api_tx, api_rx) = tokio::sync::mpsc::unbounded_channel();
+        let _app = App::new(
+            &zh,
+            AppPolicy::TEST,
+            None,
+            api_rx,
+            crate::api::EventHub::default(),
+        );
+        assert_eq!(crate::i18n::lang(), crate::i18n::Lang::En);
+    }
     #[test]
     fn reload_config_keeps_kitty_graphics_until_restart() {
         let _guard = config_env_lock().lock().unwrap();

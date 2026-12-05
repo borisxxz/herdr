@@ -49,6 +49,9 @@ impl SessionConfig {
         Command::new(env!("CARGO_BIN_EXE_herdr"))
             .args(["session", "delete", name, "--json"])
             .env("XDG_CONFIG_HOME", &self.root)
+            // The binary follows the OS language when the config names none;
+            // the tests read English output on a machine of any language.
+            .env("HERDR_LANGUAGE", "en")
             .env_remove("HERDR_SESSION")
             .env_remove("HERDR_SOCKET_PATH")
             .env_remove("HERDR_CLIENT_SOCKET_PATH")

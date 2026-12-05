@@ -44,10 +44,10 @@ pub fn configure_from_args(args: &[String]) -> Result<Vec<String>, String> {
             return Ok(args.to_vec());
         }
         let Some(name) = args.get(3) else {
-            return Err("usage: herdr session attach <name>".to_string());
+            return Err(crate::i18n::tr("usage: herdr session attach <name>").to_string());
         };
         if args.len() != 4 {
-            return Err("usage: herdr session attach <name>".to_string());
+            return Err(crate::i18n::tr("usage: herdr session attach <name>").to_string());
         }
         apply_explicit_name(name)?;
         return Ok(cleaned);
@@ -63,7 +63,7 @@ pub fn configure_from_args(args: &[String]) -> Result<Vec<String>, String> {
         }
         if arg == "--session" {
             let Some(value) = args.get(index + 1) else {
-                return Err("missing value for --session".to_string());
+                return Err(crate::i18n::tr("missing value for --session").to_string());
             };
             requested_session = Some(value.clone());
             index += 2;
@@ -122,11 +122,17 @@ pub fn stop_command_for(name: Option<&str>) -> String {
 
 pub fn restart_after_update_guidance(stop_command: &str, attach_command: Option<&str>) -> String {
     let restart = match attach_command {
-        Some(command) => format!("Run `{stop_command}`, then run `{command}` again."),
-        None => format!("Run `{stop_command}`, then restart Herdr with the same socket override."),
+        Some(command) => {
+            crate::i18n::trf("Run `{0}`, then run `{1}` again.", &[stop_command, command])
+        }
+        None => crate::i18n::trf(
+            "Run `{0}`, then restart Herdr with the same socket override.",
+            &[stop_command],
+        ),
     };
-    format!(
-        "Stop the old server to use the new version.\nStopping exits pane processes.\n{restart}"
+    crate::i18n::trf(
+        "Stop the old server to use the new version.\nStopping exits pane processes.\n{0}",
+        &[&restart],
     )
 }
 
@@ -279,9 +285,9 @@ fn stop_socket_with_timeout(
         "params": {}
     });
     let stream = crate::ipc::connect_local_stream(&socket_path).map_err(|err| {
-        format!(
-            "{label} is not running or cannot be reached at {}: {err}",
-            socket_path.display()
+        crate::i18n::trf(
+            "{0} is not running or cannot be reached at {1}: {2}",
+            &[label, &socket_path.display().to_string(), &err.to_string()],
         )
     })?;
     let stop_response = send_stop_request(stream, &request, deadline)?;
@@ -292,14 +298,14 @@ fn stop_socket_with_timeout(
     }
     if !wait_until_stopped_until(&stopped_socket_paths, deadline) {
         let reachable = reachable_socket_paths(&stopped_socket_paths);
-        return Err(format!(
-            "{label} did not stop within {}ms; sockets are still reachable at {}",
-            timeout.as_millis(),
-            reachable
-                .iter()
-                .map(|path| path.display().to_string())
-                .collect::<Vec<_>>()
-                .join(", ")
+        let reachable_paths = reachable
+            .iter()
+            .map(|path| path.display().to_string())
+            .collect::<Vec<_>>()
+            .join(", ");
+        return Err(crate::i18n::trf(
+            "{0} did not stop within {1}ms; sockets are still reachable at {2}",
+            &[label, &timeout.as_millis().to_string(), &reachable_paths],
         ));
     }
     Ok(())
@@ -460,23 +466,25 @@ fn socket_timeout_from_remaining(remaining: Duration) -> Option<Duration> {
 
 pub fn validate_name(name: &str) -> Result<(), String> {
     if name.is_empty() {
-        return Err("session name cannot be empty".to_string());
+        return Err(crate::i18n::tr("session name cannot be empty").to_string());
     }
     if name.len() > MAX_SESSION_NAME_LEN {
-        return Err(format!(
-            "session name cannot be longer than {MAX_SESSION_NAME_LEN} bytes"
+        return Err(crate::i18n::trf(
+            "session name cannot be longer than {0} bytes",
+            &[&MAX_SESSION_NAME_LEN.to_string()],
         ));
     }
     if name == "." || name == ".." {
-        return Err("session name cannot be . or ..".to_string());
+        return Err(crate::i18n::tr("session name cannot be . or ..").to_string());
     }
     if !name
         .bytes()
         .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
     {
-        return Err(
-            "session name may only contain ASCII letters, numbers, '.', '_' and '-'".to_string(),
-        );
+        return Err(crate::i18n::tr(
+            "session name may only contain ASCII letters, numbers, '.', '_' and '-'",
+        )
+        .to_string());
     }
     Ok(())
 }
@@ -979,6 +987,65 @@ mod tests {
                 Some("herdr session attach work")
             ),
             "Stop the old server to use the new version.\nStopping exits pane processes.\nRun `herdr session stop work`, then run `herdr session attach work` again."
+        );
+    }
+
+    #[test]
+    fn restart_after_update_guidance_follows_the_interface_language() {
+        let _restore = crate::i18n::testing::RestoreLang::new(crate::i18n::Lang::Zh);
+
+        assert_eq!(
+            restart_after_update_guidance(
+                "herdr session stop work",
+                Some("herdr session attach work")
+            ),
+            "停止旧的服务后才能使用新版本。\n停止服务会结束其中的窗格进程。\n运行 `herdr session stop work`，然后重新运行 `herdr session attach work`。"
+        );
+        assert_eq!(
+            restart_after_update_guidance("herdr server stop", None),
+            "停止旧的服务后才能使用新版本。\n停止服务会结束其中的窗格进程。\n运行 `herdr server stop`，然后用相同的套接字覆盖设置重新启动 Herdr。"
+        );
+    }
+
+    /// A diagnostic keeps its English text, also when part of it is guidance
+    /// that the interface shows in Chinese only.
+    #[test]
+    fn startup_errors_keep_the_english_text_and_add_a_chinese_note() {
+        const STATUS_UNAVAILABLE: &str = "a herdr server is listening, but its status API is unavailable.\n\n{0}\nIf that fails, stop the old server process manually.";
+        const DID_NOT_STOP: &str =
+            "{0} did not stop within {1}ms; sockets are still reachable at {2}";
+        // Both templates must be the ones the startup code passes to trf; in
+        // the source text a line break is still written as an escape.
+        let source_form = |template: &str| template.replace('\n', r"\n");
+        assert!(
+            include_str!("server/autodetect.rs").contains(source_form(STATUS_UNAVAILABLE).as_str())
+        );
+        assert!(include_str!("session.rs")
+            .split("mod tests {")
+            .next()
+            .unwrap()
+            .contains(source_form(DID_NOT_STOP).as_str()));
+        let guidance = || restart_after_update_guidance("herdr server stop", Some("herdr attach"));
+
+        // English stays exactly as it was.
+        assert_eq!(
+            crate::i18n::trf(STATUS_UNAVAILABLE, &[&guidance()]),
+            "a herdr server is listening, but its status API is unavailable.\n\nStop the old server to use the new version.\nStopping exits pane processes.\nRun `herdr server stop`, then run `herdr attach` again.\nIf that fails, stop the old server process manually."
+        );
+        assert_eq!(
+            crate::i18n::trf(DID_NOT_STOP, &["session work", "5000", "/tmp/a.sock"]),
+            "session work did not stop within 5000ms; sockets are still reachable at /tmp/a.sock"
+        );
+
+        // Chinese notes follow the English sentences; the guidance is not repeated.
+        let _restore = crate::i18n::testing::RestoreLang::new(crate::i18n::Lang::Zh);
+        assert_eq!(
+            crate::i18n::trf(STATUS_UNAVAILABLE, &[&guidance()]),
+            "a herdr server is listening, but its status API is unavailable.（a herdr 服务正在监听，但它的状态接口不可用。）\n\n停止旧的服务后才能使用新版本。\n停止服务会结束其中的窗格进程。\n运行 `herdr server stop`，然后重新运行 `herdr attach`。\nIf that fails, stop the old server process manually.（如果仍然不行，请手动停止旧的服务进程。）"
+        );
+        assert_eq!(
+            crate::i18n::trf(DID_NOT_STOP, &["session work", "5000", "/tmp/a.sock"]),
+            "session work did not stop within 5000ms; sockets are still reachable at /tmp/a.sock（session work 没有在 5000 毫秒内停止；以下套接字仍可访问：/tmp/a.sock）"
         );
     }
 

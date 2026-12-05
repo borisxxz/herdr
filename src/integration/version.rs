@@ -64,12 +64,15 @@ pub(crate) fn enforce_agent_version(
 
     let stdout = String::from_utf8_lossy(&output.stdout);
     let Some(found) = extract_version_triple(&stdout) else {
-        return Ok(Some(format!(
-            "{} could not parse the {} version from `{probe}` output; hooks require {} {} or newer",
-            super::INSTALL_WARNING_PREFIX,
-            requirement.label,
-            requirement.label,
-            requirement.min_version
+        return Ok(Some(crate::i18n::trf(
+            "{0} could not parse the {1} version from `{2}` output; hooks require {3} {4} or newer",
+            &[
+                super::INSTALL_WARNING_PREFIX,
+                requirement.label,
+                probe.as_str(),
+                requirement.label,
+                requirement.min_version,
+            ],
         )));
     };
     let required = extract_version_triple(requirement.min_version)

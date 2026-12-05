@@ -236,9 +236,9 @@ fn plugin_entry_matches(entry: &Value, plugin_spec: &str) -> bool {
 }
 
 fn invalid_root(path: &Path) -> io::Error {
-    io::Error::other(format!(
-        "OpenCode TUI config at {} must be a JSON object",
-        path.display()
+    io::Error::other(crate::i18n::trf(
+        "OpenCode TUI config at {0} must be a JSON object",
+        &[&path.display().to_string()],
     ))
 }
 

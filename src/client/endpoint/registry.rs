@@ -233,7 +233,10 @@ impl EndpointRegistry {
                 }
                 HealthAction::Expired => self.record_failure(
                     endpoint_id,
-                    io::Error::new(io::ErrorKind::TimedOut, "endpoint health check timed out"),
+                    io::Error::new(
+                        io::ErrorKind::TimedOut,
+                        crate::i18n::tr("endpoint health check timed out"),
+                    ),
                 ),
             }
         }
@@ -277,7 +280,12 @@ impl EndpointRegistry {
         let result = self
             .connections
             .get_mut(endpoint_id)
-            .ok_or_else(|| io::Error::new(io::ErrorKind::NotConnected, "endpoint is unavailable"))
+            .ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::NotConnected,
+                    crate::i18n::tr("endpoint is unavailable"),
+                )
+            })
             .and_then(|connection| connection.transport.send(message));
         match result {
             Ok(()) => EndpointSendOutcome::Sent,

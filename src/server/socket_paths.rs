@@ -62,9 +62,9 @@ pub(crate) fn derive_client_socket_from_api_socket(api_socket_path: &Path) -> Pa
 /// sockets that are already in use.
 pub(crate) fn prepare_socket_path(path: &Path) -> io::Result<()> {
     crate::ipc::prepare_socket_path(path, |path| {
-        format!(
-            "herdr server is already running (socket busy at {})",
-            path.display()
+        crate::i18n::trf(
+            "herdr server is already running (socket busy at {0})",
+            &[&path.display().to_string()],
         )
     })
 }

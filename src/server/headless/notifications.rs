@@ -535,7 +535,7 @@ impl HeadlessServer {
                 self.send_to_client_shells(ServerMessage::SemanticNotification(
                     protocol::SemanticNotification {
                         kind: protocol::SemanticNotificationKind::UpdateInstalled,
-                        title: format!("Herdr v{version} available"),
+                        title: crate::i18n::trf("Herdr v{0} available", &[&version]),
                         body: Some(crate::update::update_install_instruction(&install_command)),
                         sound: None,
                         agent: None,
@@ -556,7 +556,8 @@ impl HeadlessServer {
                                 .map(|toast| format!("{}: {}", toast.title, toast.context))
                         } else {
                             Some(format!(
-                                "v{version} available: {}",
+                                "{}: {}",
+                                crate::i18n::trf("v{0} available", &[&version]),
                                 crate::update::update_install_instruction(&install_command)
                             ))
                         }
@@ -640,7 +641,7 @@ impl HeadlessServer {
                     if self.app.find_pane(pane_id).is_none() {
                         self.shutdown_terminal_stream_clients(
                             &terminal_id,
-                            format!("terminal {terminal_id} exited"),
+                            crate::i18n::trf("terminal {0} exited", &[&terminal_id]),
                         );
                     }
                 }
@@ -688,7 +689,7 @@ impl HeadlessServer {
                     if let Some(terminal_id) = terminal_id {
                         self.shutdown_terminal_stream_clients(
                             &terminal_id,
-                            format!("terminal {terminal_id} exited"),
+                            crate::i18n::trf("terminal {0} exited", &[&terminal_id]),
                         );
                     }
                 }

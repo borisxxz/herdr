@@ -247,38 +247,38 @@ impl App {
             AgentStartError::UnsupportedKind(kind) => crate::api::schema::ErrorBody {
                 code: "unsupported_agent_kind".into(),
                 message: crate::i18n::trf(
-                    "unsupported interactive agent kind {0}（不支持的交互代理类型）",
+                    "unsupported interactive agent kind {0}",
                     &[&kind],
                 ),
             },
             AgentStartError::InvalidArgument => crate::api::schema::ErrorBody {
                 code: "invalid_agent_argument".into(),
-                message: crate::i18n::tr(
-                    "agent arguments cannot be encoded safely for the target shell（代理参数无法安全编码为目标 shell 命令）",
-                )
-                .into(),
+                message: crate::i18n::tr("agent arguments cannot be encoded safely for the target shell").into(),
             },
             AgentStartError::InvalidTimeout => crate::api::schema::ErrorBody {
                 code: "invalid_agent_timeout".into(),
-                message: INVALID_AGENT_TIMEOUT_MESSAGE.into(),
+                message: crate::i18n::tr(INVALID_AGENT_TIMEOUT_MESSAGE).into(),
             },
             AgentStartError::TargetNotFound(target) => crate::api::schema::ErrorBody {
                 code: "agent_pane_not_found".into(),
                 message: crate::i18n::trf(
-                    "agent target pane {0} not found（未找到目标代理窗格 {0}）",
+                    "agent target pane {0} not found",
                     &[&target],
                 ),
             },
             AgentStartError::TargetBusy(target) => crate::api::schema::ErrorBody {
                 code: "agent_pane_busy".into(),
                 message: crate::i18n::trf(
-                    "agent target pane {0} is not an available shell（目标代理窗格 {0} 不是可用 shell）",
+                    "agent target pane {0} is not an available shell",
                     &[&target],
                 ),
             },
             AgentStartError::TargetUnavailable(target) => crate::api::schema::ErrorBody {
                 code: "agent_pane_unavailable".into(),
-                message: format!("agent target pane {target} has no live terminal"),
+                message: crate::i18n::trf(
+                    "agent target pane {0} has no live terminal",
+                    &[&target],
+                ),
             },
             AgentStartError::InputFailed(message) => crate::api::schema::ErrorBody {
                 code: "agent_start_input_failed".into(),
@@ -286,9 +286,11 @@ impl App {
             },
             AgentStartError::DuplicateName { name, candidates } => crate::api::schema::ErrorBody {
                 code: "agent_name_taken".into(),
-                message: format!(
-                    "agent name {name} is already used; candidates: {}",
-                    candidates
+                message: crate::i18n::trf(
+                    "agent name {0} is already used; candidates: {1}",
+                    &[
+                        &name,
+                        &candidates
                         .into_iter()
                         .map(|candidate| format!(
                             "terminal_id={} pane_id={} workspace_id={} tab_id={} cwd={} status={:?}",
@@ -300,7 +302,8 @@ impl App {
                             candidate.agent_status,
                         ))
                         .collect::<Vec<_>>()
-                        .join("; ")
+                        .join("; "),
+                    ],
                 ),
             },
         }
@@ -313,26 +316,29 @@ impl App {
         match err {
             TerminalTargetError::NotFound { target } => crate::api::schema::ErrorBody {
                 code: "agent_not_found".into(),
-                message: format!("agent target {target} not found"),
+                message: crate::i18n::trf("agent target {0} not found", &[&target]),
             },
             TerminalTargetError::Ambiguous { target, candidates } => {
                 crate::api::schema::ErrorBody {
                     code: "agent_target_ambiguous".into(),
-                    message: format!(
-                        "agent target {target} is ambiguous; candidates: {}",
-                        candidates
-                            .into_iter()
-                            .map(|candidate| format!(
-                                "terminal_id={} pane_id={} workspace_id={} tab_id={} cwd={} status={:?}",
-                                candidate.terminal_id,
-                                candidate.pane_id,
-                                candidate.workspace_id,
-                                candidate.tab_id,
-                                candidate.cwd.unwrap_or_else(|| "unknown".into()),
-                                candidate.agent_status,
-                            ))
-                            .collect::<Vec<_>>()
-                            .join("; ")
+                    message: crate::i18n::trf(
+                        "agent target {0} is ambiguous; candidates: {1}",
+                        &[
+                            &target,
+                            &candidates
+                                .into_iter()
+                                .map(|candidate| format!(
+                                    "terminal_id={} pane_id={} workspace_id={} tab_id={} cwd={} status={:?}",
+                                    candidate.terminal_id,
+                                    candidate.pane_id,
+                                    candidate.workspace_id,
+                                    candidate.tab_id,
+                                    candidate.cwd.unwrap_or_else(|| "unknown".into()),
+                                    candidate.agent_status,
+                                ))
+                                .collect::<Vec<_>>()
+                                .join("; "),
+                        ],
                     ),
                 }
             }
@@ -351,17 +357,19 @@ impl App {
             },
             AgentRenameError::NotAgent => crate::api::schema::ErrorBody {
                 code: "agent_not_found".into(),
-                message: "agent target does not currently host an agent".into(),
+                message: crate::i18n::tr("agent target does not currently host an agent").into(),
             },
             AgentRenameError::PendingLaunch => crate::api::schema::ErrorBody {
                 code: "agent_launch_pending".into(),
-                message: "agent name cannot change while startup is pending".into(),
+                message: crate::i18n::tr("agent name cannot change while startup is pending").into(),
             },
             AgentRenameError::DuplicateName { name, candidates } => crate::api::schema::ErrorBody {
                 code: "agent_name_taken".into(),
-                message: format!(
-                    "agent name {name} is already used; candidates: {}",
-                    candidates
+                message: crate::i18n::trf(
+                    "agent name {0} is already used; candidates: {1}",
+                    &[
+                        &name,
+                        &candidates
                         .into_iter()
                         .map(|candidate| format!(
                             "terminal_id={} pane_id={} workspace_id={} tab_id={} cwd={} status={:?}",
@@ -373,7 +381,8 @@ impl App {
                             candidate.agent_status,
                         ))
                         .collect::<Vec<_>>()
-                        .join("; ")
+                        .join("; "),
+                    ],
                 ),
             },
         }

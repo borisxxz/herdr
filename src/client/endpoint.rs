@@ -36,7 +36,10 @@ impl ProfileId {
                 .bytes()
                 .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
         {
-            return Err("endpoint profile id must be 32 lowercase hexadecimal characters".into());
+            return Err(crate::i18n::tr(
+                "endpoint profile id must be 32 lowercase hexadecimal characters"
+            )
+            .into());
         }
         Ok(Self(value))
     }

@@ -463,7 +463,7 @@ impl ClientShellState {
         self.endpoints
             .iter()
             .find(|endpoint| &endpoint.endpoint_id == endpoint_id)
-            .map_or("Unknown endpoint", |endpoint| endpoint.label.as_str())
+            .map_or(crate::i18n::tr("Unknown endpoint"), |endpoint| endpoint.display_label())
     }
 
     pub(crate) fn active_endpoint_label(&self) -> &str {
@@ -729,10 +729,18 @@ pub(super) fn endpoint_status_presentation(
     }
 }
 
+impl ClientShellEndpoint {
+    /// The name to show for this machine. The local endpoint is named
+    /// `Local` as data and is shown in the interface language.
+    pub(crate) fn display_label(&self) -> &str {
+        crate::i18n::machine_label(&self.label)
+    }
+}
+
 pub(super) fn local_endpoint() -> ClientShellEndpoint {
     ClientShellEndpoint {
         endpoint_id: ClientEndpointId::Local,
-        label: crate::i18n::tr("Local").into(),
+        label: "Local".into(),
         status: ClientEndpointStatus::Online,
         snapshot: None,
         snapshot_generation: None,

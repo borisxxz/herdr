@@ -118,9 +118,9 @@ pub(crate) fn check_saved_ssh(target: &str, session: &str) -> io::Result<()> {
         {
             Ok(())
         }
-        _ => Err(io::Error::other(format!(
-            "remote Herdr server is stopped or incompatible; run `{}`",
-            super::saved_ssh_bootstrap_command(target, session),
+        _ => Err(io::Error::other(crate::i18n::trf(
+            "remote Herdr server is stopped or incompatible; run `{0}`",
+            &[&super::saved_ssh_bootstrap_command(target, session)],
         ))),
     }
 }
@@ -166,10 +166,14 @@ impl SavedSshSetup {
                 &candidate.executable.command(&["session", "list", "--json"]),
             )?;
             if output.status.code() == Some(255) {
-                return Err(command_failed("remote SSH connection failed", &output));
+                return Err(command_failed(
+                    crate::i18n::tr("remote SSH connection failed"),
+                    &output,
+                ));
             }
             if !output.status.success() {
-                failure = command_failed("remote session query failed", &output).to_string();
+                failure = command_failed(crate::i18n::tr("remote session query failed"), &output)
+                    .to_string();
                 continue;
             }
             match serde_json::from_slice::<RemoteSessionListJson>(&output.stdout) {
@@ -183,11 +187,15 @@ impl SavedSshSetup {
                         .map(|session| session.name)
                         .collect())
                 }
-                Err(error) => failure = format!("invalid remote session list: {error}"),
+                Err(error) => {
+                    failure =
+                        crate::i18n::trf("invalid remote session list: {0}", &[&error.to_string()])
+                }
             }
         }
-        Err(io::Error::other(format!(
-            "could not discover remote Herdr sessions: {failure}; specify --remote-session to continue"
+        Err(io::Error::other(crate::i18n::trf(
+            "could not discover remote Herdr sessions: {0}; specify --remote-session to continue",
+            &[&failure],
         )))
     }
 
@@ -221,7 +229,10 @@ impl SavedSshSetup {
             .saved_bridge_command(session_name);
         let output = ssh.shell_output(&prepared.remote_herdr.platform, &command)?;
         if !output.status.success() {
-            return Err(command_failed("remote server startup failed", &output));
+            return Err(command_failed(
+                crate::i18n::tr("remote server startup failed"),
+                &output,
+            ));
         }
         match remote_server_status(&ssh, &prepared.remote_herdr, true)? {
             RemoteServerStatus::Running {
@@ -247,9 +258,9 @@ impl SavedSshSetup {
                         .ok()
                 }))
             }
-            _ => Err(io::Error::other(
+            _ => Err(io::Error::other(crate::i18n::tr(
                 "remote server is not ready for saved machines",
-            )),
+            ))),
         }
     }
 }
@@ -274,10 +285,15 @@ struct DetectedRemotePlatform {
 impl DetectedRemotePlatform {
     fn into_setup_platform(self) -> RemotePlatform {
         if let Some(note) = self.setup_note {
-            eprintln!("note: {note}");
+            eprintln!("{}", setup_note_line(note));
         }
         self.platform
     }
+}
+
+/// The line that reports a note about setting up the remote machine.
+fn setup_note_line(note: &'static str) -> String {
+    format!("{}{}", crate::i18n::tr("note: "), crate::i18n::tr(note))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -731,11 +747,14 @@ pub(crate) fn ssh_authentication_command(target: &str) -> io::Result<SshAuthenti
     if target.is_empty() || target.starts_with('-') || target.chars().any(char::is_control) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "invalid SSH target",
+            crate::i18n::tr("invalid SSH target"),
         ));
     }
     if !crate::platform::remote_ssh_config_paths().multiplexing {
-        return Err(io::Error::new(io::ErrorKind::Unsupported, "interactive SSH recovery requires Unix OpenSSH multiplexing; authenticate outside Herdr on this platform"));
+        return Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            crate::i18n::tr("interactive SSH recovery requires Unix OpenSSH multiplexing; authenticate outside Herdr on this platform"),
+        ));
     }
     if !crate::config::Config::load()
         .config
@@ -744,7 +763,7 @@ pub(crate) fn ssh_authentication_command(target: &str) -> io::Result<SshAuthenti
     {
         return Err(io::Error::new(
             io::ErrorKind::Unsupported,
-            "interactive SSH recovery requires remote.manage_ssh_config=true",
+            crate::i18n::tr("interactive SSH recovery requires remote.manage_ssh_config=true"),
         ));
     }
     let config = write_managed_ssh_config(target)?;
@@ -818,7 +837,10 @@ impl RemoteSsh {
     }
 
     fn destination(&self) -> String {
-        format!("{} (session {})", self.target, self.session_name)
+        crate::i18n::trf(
+            "{0} (session {1})",
+            &[self.target.as_str(), self.session_name.as_str()],
+        )
     }
 
     pub(super) fn options(&self) -> Option<&ManagedSshOptions> {
@@ -868,7 +890,7 @@ impl RemoteSsh {
         } else {
             Err(io::Error::new(
                 io::ErrorKind::BrokenPipe,
-                "ssh bootstrap stdin missing",
+                crate::i18n::tr("ssh bootstrap stdin missing"),
             ))
         };
         let output = wait_with_output_timeout(child, NONINTERACTIVE_SSH_COMMAND_TIMEOUT)?;
@@ -908,7 +930,10 @@ impl RemoteSsh {
     fn install_herdr(&self, remote_herdr: &RemoteHerdr, source_path: &Path) -> io::Result<()> {
         let output = self.sh_output(&remote_install_prepare_script(remote_herdr))?;
         if !output.status.success() {
-            return Err(command_failed("remote install preparation failed", &output));
+            return Err(command_failed(
+                crate::i18n::tr("remote install preparation failed"),
+                &output,
+            ));
         }
         let (tmp_path, dest_path) = parse_remote_install_paths(&output.stdout)?;
 
@@ -920,7 +945,10 @@ impl RemoteSsh {
             .stderr(Stdio::inherit())
             .spawn()
             .map_err(|err| {
-                io::Error::new(err.kind(), format!("failed to start ssh install: {err}"))
+                io::Error::new(
+                    err.kind(),
+                    crate::i18n::trf("failed to start ssh install: {0}", &[&err.to_string()]),
+                )
             })?;
 
         let mut source = File::open(source_path)?;
@@ -929,7 +957,7 @@ impl RemoteSsh {
         } else {
             Err(io::Error::new(
                 io::ErrorKind::BrokenPipe,
-                "ssh install stdin missing",
+                crate::i18n::tr("ssh install stdin missing"),
             ))
         };
         let status = child.wait()?;
@@ -940,11 +968,15 @@ impl RemoteSsh {
             if output.status.success() {
                 Ok(())
             } else {
-                Err(command_failed("remote install commit failed", &output))
+                Err(command_failed(
+                    crate::i18n::tr("remote install commit failed"),
+                    &output,
+                ))
             }
         } else {
-            Err(io::Error::other(format!(
-                "remote install exited with {status}"
+            Err(io::Error::other(crate::i18n::trf(
+                "remote install exited with {0}",
+                &[&status.to_string()],
             )))
         }
     }
@@ -955,11 +987,19 @@ impl RemoteSsh {
             .arg(source_path)
             .arg(windows_scp_target(&self.target, remote_path))
             .status()
-            .map_err(|err| io::Error::new(err.kind(), format!("failed to start scp: {err}")))?;
+            .map_err(|err| {
+                io::Error::new(
+                    err.kind(),
+                    crate::i18n::trf("failed to start scp: {0}", &[&err.to_string()]),
+                )
+            })?;
         if status.success() {
             Ok(())
         } else {
-            Err(io::Error::other(format!("scp exited with {status}")))
+            Err(io::Error::other(crate::i18n::trf(
+                "scp exited with {0}",
+                &[&status.to_string()],
+            )))
         }
     }
 
@@ -980,7 +1020,10 @@ impl RemoteSsh {
         let result = (|| {
             let output = self.framed_user_shell_output(&windows_remote_install_prepare_command())?;
             if !output.status.success() {
-                return Err(command_failed("remote install preparation failed", &output));
+                return Err(command_failed(
+                    crate::i18n::tr("remote install preparation failed"),
+                    &output,
+                ));
             }
             let remote_dir = parse_windows_remote_path(
                 &String::from_utf8_lossy(&output.stdout),
@@ -1002,7 +1045,10 @@ impl RemoteSsh {
                     sha256,
                 ))?;
                 if !output.status.success() {
-                    return Err(command_failed("remote Windows install failed", &output));
+                    return Err(command_failed(
+                        crate::i18n::tr("remote Windows install failed"),
+                        &output,
+                    ));
                 }
                 parse_windows_remote_path(
                     &String::from_utf8_lossy(&output.stdout),
@@ -1020,7 +1066,10 @@ impl RemoteSsh {
                     if output.status.success() {
                         Ok(installed)
                     } else {
-                        Err(command_failed("remote install cleanup failed", &output))
+                        Err(command_failed(
+                            crate::i18n::tr("remote install cleanup failed"),
+                            &output,
+                        ))
                     }
                 }
             }
@@ -1033,10 +1082,12 @@ impl RemoteSsh {
 // Only interactive setup uses this relay. Background probes retain their
 // capture-only timeout path so SSH diagnostics cannot overwrite the active TUI.
 fn output_with_forwarded_stderr(mut child: Child, stdin: Option<&[u8]>) -> io::Result<Output> {
-    let mut child_stderr = child
-        .stderr
-        .take()
-        .ok_or_else(|| io::Error::new(io::ErrorKind::BrokenPipe, "ssh command stderr missing"))?;
+    let mut child_stderr = child.stderr.take().ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::BrokenPipe,
+            crate::i18n::tr("ssh command stderr missing"),
+        )
+    })?;
     let stderr_relay = thread::spawn(move || -> io::Result<Vec<u8>> {
         let mut captured = Vec::new();
         let mut buffer = [0_u8; 8 * 1024];
@@ -1062,7 +1113,7 @@ fn output_with_forwarded_stderr(mut child: Child, stdin: Option<&[u8]>) -> io::R
         } else {
             Err(io::Error::new(
                 io::ErrorKind::BrokenPipe,
-                "ssh bootstrap stdin missing",
+                crate::i18n::tr("ssh bootstrap stdin missing"),
             ))
         }
     } else {
@@ -1071,7 +1122,7 @@ fn output_with_forwarded_stderr(mut child: Child, stdin: Option<&[u8]>) -> io::R
     let output_result = child.wait_with_output();
     let stderr_result = stderr_relay
         .join()
-        .map_err(|_| io::Error::other("ssh stderr relay panicked"))?;
+        .map_err(|_| io::Error::other(crate::i18n::tr("ssh stderr relay panicked")))?;
 
     let mut output = output_result?;
     write_result?;
@@ -1115,18 +1166,20 @@ fn parse_remote_install_paths(stdout: &[u8]) -> io::Result<(String, String)> {
     let tmp_path = parts.next().unwrap_or_default();
     let dest_path = parts.next().unwrap_or_default();
     if tmp_path.is_empty() || dest_path.is_empty() {
-        return Err(io::Error::other(
+        return Err(io::Error::other(crate::i18n::tr(
             "remote install preparation did not return destination paths",
-        ));
+        )));
     }
     let tmp_path = String::from_utf8(tmp_path.to_vec()).map_err(|err| {
-        io::Error::other(format!(
-            "remote install temporary path is not valid UTF-8: {err}"
+        io::Error::other(crate::i18n::trf(
+            "remote install temporary path is not valid UTF-8: {0}",
+            &[&err.to_string()],
         ))
     })?;
     let dest_path = String::from_utf8(dest_path.to_vec()).map_err(|err| {
-        io::Error::other(format!(
-            "remote install destination path is not valid UTF-8: {err}"
+        io::Error::other(crate::i18n::trf(
+            "remote install destination path is not valid UTF-8: {0}",
+            &[&err.to_string()],
         ))
     })?;
     Ok((tmp_path, dest_path))
@@ -1192,7 +1245,12 @@ fn parse_windows_remote_path(stdout: &str, marker: &str) -> io::Result<String> {
         .lines()
         .rev()
         .find_map(|line| line.trim().strip_prefix(marker))
-        .ok_or_else(|| io::Error::other(format!("remote command did not return {marker}")))?;
+        .ok_or_else(|| {
+            io::Error::other(crate::i18n::trf(
+                "remote command did not return {0}",
+                &[marker],
+            ))
+        })?;
     decode_windows_remote_path(encoded)
 }
 
@@ -1200,12 +1258,21 @@ fn decode_windows_remote_path(encoded: &str) -> io::Result<String> {
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(encoded)
         .map_err(|err| {
-            io::Error::other(format!("remote path result is not valid base64: {err}"))
+            io::Error::other(crate::i18n::trf(
+                "remote path result is not valid base64: {0}",
+                &[&err.to_string()],
+            ))
         })?;
-    let path = String::from_utf8(bytes)
-        .map_err(|err| io::Error::other(format!("remote path result is not valid UTF-8: {err}")))?;
+    let path = String::from_utf8(bytes).map_err(|err| {
+        io::Error::other(crate::i18n::trf(
+            "remote path result is not valid UTF-8: {0}",
+            &[&err.to_string()],
+        ))
+    })?;
     if path.is_empty() {
-        return Err(io::Error::other("remote path result is empty"));
+        return Err(io::Error::other(crate::i18n::tr(
+            "remote path result is empty",
+        )));
     }
     Ok(path)
 }
@@ -1377,9 +1444,10 @@ fn prepare_discovered_remote_herdr(
     install_result?;
 
     if !remote_binary_supports_endpoint_requirement(ssh, &remote_herdr, require_surface_interest)? {
-        return Err(io::Error::other(format!(
-            "installed remote herdr at {}, but it does not support saved SSH endpoint federation",
-            remote_herdr.executable.display()
+        let installed_at = remote_herdr.executable.display().to_string();
+        return Err(io::Error::other(crate::i18n::trf(
+            "installed remote herdr at {0}, but it does not support saved SSH endpoint federation",
+            &[&installed_at],
         )));
     }
     warn_if_remote_bin_not_on_path(ssh)?;
@@ -1404,10 +1472,9 @@ pub(super) fn find_installed_remote_herdr(ssh: &RemoteSsh) -> io::Result<RemoteH
     }
     Err(io::Error::new(
         io::ErrorKind::Unsupported,
-        format!(
-            "matching Herdr is not ready on {}; run `herdr --remote {}` interactively to install or update it",
-            ssh.target(),
-            ssh.target()
+        crate::i18n::trf(
+            "matching Herdr is not ready on {0}; run `herdr --remote {1}` interactively to install or update it",
+            &[ssh.target(), ssh.target()],
         ),
     ))
 }
@@ -1470,9 +1537,10 @@ fn prepare_windows_remote_herdr(
     source.cleanup();
     let remote_herdr = install_result?;
     if !remote_binary_supports_endpoint_requirement(ssh, &remote_herdr, require_surface_interest)? {
-        return Err(io::Error::other(format!(
-            "installed remote herdr at {}, but it does not support the required remote hosting capabilities",
-            remote_herdr.executable.display()
+        let installed_at = remote_herdr.executable.display().to_string();
+        return Err(io::Error::other(crate::i18n::trf(
+            "installed remote herdr at {0}, but it does not support the required remote hosting capabilities",
+            &[&installed_at],
         )));
     }
     Ok(PreparedRemoteHerdr {
@@ -1490,7 +1558,10 @@ pub(super) fn discover_remote_api_metadata(
         let output =
             ssh.framed_user_shell_output(&posix_remote_api_discovery_command(&platform, session))?;
         if !output.status.success() {
-            return Err(command_failed("remote binary discovery failed", &output));
+            return Err(command_failed(
+                crate::i18n::tr("remote binary discovery failed"),
+                &output,
+            ));
         }
         let metadata = crate::client::endpoint::SshMachineMetadata {
             os: platform.os.to_owned(),
@@ -1499,7 +1570,7 @@ pub(super) fn discover_remote_api_metadata(
         if !metadata.is_valid() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                "invalid remote Herdr executable path",
+                crate::i18n::tr("invalid remote Herdr executable path"),
             ));
         }
         return Ok(metadata);
@@ -1510,7 +1581,10 @@ pub(super) fn discover_remote_api_metadata(
         let probe =
             ssh.framed_user_shell_output(&remote_api_bridge_command(&candidate, session, true))?;
         if probe.status.code() == Some(255) {
-            return Err(command_failed("remote SSH connection failed", &probe));
+            return Err(command_failed(
+                crate::i18n::tr("remote SSH connection failed"),
+                &probe,
+            ));
         }
         if probe.status.success()
             && String::from_utf8_lossy(&probe.stdout).trim() == "herdr-api-bridge-v1"
@@ -1523,7 +1597,9 @@ pub(super) fn discover_remote_api_metadata(
     }
     Err(io::Error::new(
         io::ErrorKind::Unsupported,
-        "remote Herdr does not support machine API forwarding; update Herdr on this machine",
+        crate::i18n::tr(
+            "remote Herdr does not support machine API forwarding; update Herdr on this machine",
+        ),
     ))
 }
 
@@ -1542,13 +1618,12 @@ fn detect_remote_platform(ssh: &RemoteSsh) -> io::Result<DetectedRemotePlatform>
             });
         }
         windows_uname_hint = looks_like_windows_uname(os);
-        io::Error::other(format!(
-            "unsupported remote platform: {} {}",
-            os.trim(),
-            arch.trim()
+        io::Error::other(crate::i18n::trf(
+            "unsupported remote platform: {0} {1}",
+            &[os.trim(), arch.trim()],
         ))
     } else {
-        command_failed("remote platform detection failed", &output)
+        command_failed(crate::i18n::tr("remote platform detection failed"), &output)
     };
 
     if !should_try_windows_probe(
@@ -1602,7 +1677,12 @@ fn parse_windows_platform_probe(stdout: &str) -> Result<Option<DetectedRemotePla
         "ARM64" => Some(
             "Windows ARM64 support is best-effort and uses x64 emulation; bugs and issues are expected.",
         ),
-        arch => return Err(format!("unsupported remote platform: Windows {arch}")),
+        arch => {
+            return Err(crate::i18n::trf(
+                "unsupported remote platform: Windows {0}",
+                &[arch.trim()],
+            ))
+        }
     };
     Ok(Some(DetectedRemotePlatform {
         platform: RemotePlatform {
@@ -1620,7 +1700,10 @@ fn remote_binary_candidates(
     if remote_herdr.platform.is_windows() {
         let output = ssh.framed_user_shell_output(&windows_remote_binary_candidate_command())?;
         if !output.status.success() {
-            return Err(command_failed("remote binary discovery failed", &output));
+            return Err(command_failed(
+                crate::i18n::tr("remote binary discovery failed"),
+                &output,
+            ));
         }
         return Ok(windows_remote_binary_candidates(
             remote_herdr,
@@ -1638,7 +1721,10 @@ fn remote_binary_candidates(
         &remote_herdr.platform,
     ))?;
     if !output.status.success() {
-        return Err(command_failed("remote binary discovery failed", &output));
+        return Err(command_failed(
+            crate::i18n::tr("remote binary discovery failed"),
+            &output,
+        ));
     }
     let stdout = String::from_utf8_lossy(&output.stdout);
     for candidate in remote_herdrs_from_path_discovery(remote_herdr, &stdout) {
@@ -1790,7 +1876,10 @@ fn remote_client_status(
     let output = ssh.shell_output(&remote_herdr.platform, &command)?;
     if !output.status.success() {
         if output.status.code() == Some(255) {
-            return Err(command_failed("remote SSH connection failed", &output));
+            return Err(command_failed(
+                crate::i18n::tr("remote SSH connection failed"),
+                &output,
+            ));
         }
         return Ok(None);
     }
@@ -1826,7 +1915,7 @@ fn remote_binary_override_path() -> io::Result<Option<PathBuf>> {
     if value.is_empty() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            format!("{REMOTE_BINARY_ENV_VAR} must not be empty"),
+            crate::i18n::trf("{0} must not be empty", &[REMOTE_BINARY_ENV_VAR]),
         ));
     }
 
@@ -1834,18 +1923,22 @@ fn remote_binary_override_path() -> io::Result<Option<PathBuf>> {
     let metadata = fs::metadata(&path).map_err(|err| {
         io::Error::new(
             err.kind(),
-            format!(
-                "failed to inspect {REMOTE_BINARY_ENV_VAR} path {}: {err}",
-                path.display()
+            crate::i18n::trf(
+                "failed to inspect {0} path {1}: {2}",
+                &[
+                    REMOTE_BINARY_ENV_VAR,
+                    &path.display().to_string(),
+                    &err.to_string(),
+                ],
             ),
         )
     })?;
     if !metadata.is_file() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            format!(
-                "{REMOTE_BINARY_ENV_VAR} path is not a file: {}",
-                path.display()
+            crate::i18n::trf(
+                "{0} path is not a file: {1}",
+                &[REMOTE_BINARY_ENV_VAR, &path.display().to_string()],
             ),
         ));
     }
@@ -1871,13 +1964,11 @@ fn install_source_description_for(
     }
 
     if local_binary_can_seed_remote {
-        "the current local herdr binary".to_string()
+        crate::i18n::tr("the current local herdr binary").to_string()
     } else {
-        format!(
-            "the {} {} asset for {}",
-            current_version(),
-            current_channel(),
-            platform.asset_key()
+        crate::i18n::trf(
+            "the {0} {1} asset for {2}",
+            &[&current_version(), current_channel(), &platform.asset_key()],
         )
     }
 }
@@ -1983,8 +2074,14 @@ fn ensure_remote_server_ready(
         match live_handoff_remote_server(ssh, remote_herdr) {
             Ok(()) => return Ok(()),
             Err(err) => {
-                eprintln!("remote live handoff failed: {err}");
-                eprintln!("falling back to remote server restart.");
+                eprintln!(
+                    "{}",
+                    crate::i18n::trf("remote live handoff failed: {0}", &[&err.to_string()])
+                );
+                eprintln!(
+                    "{}",
+                    crate::i18n::tr("falling back to remote server restart.")
+                );
             }
         }
     }
@@ -2011,14 +2108,22 @@ fn confirm_remote_install_with_running_server(
         Ok(status) => status,
         Err(err) => {
             if !io::stdin().is_terminal() {
-                return Err(io::Error::other(format!(
-                    "could not inspect the running remote herdr server on {target} before installing: {err}; run from an interactive terminal to approve updating the remote binary"
+                return Err(io::Error::other(crate::i18n::trf(
+                    "could not inspect the running remote herdr server on {0} before installing: {1}; run from an interactive terminal to approve updating the remote binary",
+                    &[target.as_str(), &err.to_string()],
                 )));
             }
             eprintln!(
-                "could not inspect the running remote herdr server on {target} before installing: {err}"
+                "{}",
+                crate::i18n::trf(
+                    "could not inspect the running remote herdr server on {0} before installing: {1}",
+                    &[target.as_str(), &err.to_string()],
+                )
             );
-            eprint!("continue installing the remote herdr binary? [y/N] ");
+            eprint!(
+                "{}",
+                crate::i18n::tr("continue installing the remote herdr binary? [y/N] ")
+            );
             io::stderr().flush()?;
 
             let mut answer = String::new();
@@ -2027,7 +2132,7 @@ fn confirm_remote_install_with_running_server(
             if answer != "y" && answer != "yes" {
                 return Err(io::Error::new(
                     io::ErrorKind::Interrupted,
-                    "remote herdr install cancelled",
+                    crate::i18n::tr("remote herdr install cancelled"),
                 ));
             }
             return Ok(false);
@@ -2056,11 +2161,23 @@ fn confirm_remote_install_with_running_server(
 
     if plan == RemoteInstallRunningServerPlan::KeepRunning {
         if io::stdin().is_terminal() {
-            eprintln!("remote herdr server on {target} is already compatible:");
-            eprintln!("  server: v{}", version_label(version.as_deref()));
             eprintln!(
-                "Herdr will install {} without stopping the running remote server.",
-                current_version()
+                "{}",
+                crate::i18n::trf(
+                    "remote herdr server on {0} is already compatible:",
+                    &[target.as_str()]
+                )
+            );
+            eprintln!(
+                "{}",
+                crate::i18n::trf("  server: v{0}", &[version_label(version.as_deref())])
+            );
+            eprintln!(
+                "{}",
+                crate::i18n::trf(
+                    "Herdr will install {0} without stopping the running remote server.",
+                    &[&current_version()]
+                )
             );
         }
         return Ok(false);
@@ -2070,9 +2187,9 @@ fn confirm_remote_install_with_running_server(
         match plan {
             RemoteInstallRunningServerPlan::LiveHandoff => return Ok(false),
             RemoteInstallRunningServerPlan::StopRequired(_) => {
-                return Err(io::Error::other(format!(
-                    "remote herdr server on {target} is running v{}; run from an interactive terminal to approve stopping it for the update",
-                    version_label(version.as_deref())
+                return Err(io::Error::other(crate::i18n::trf(
+                    "remote herdr server on {0} is running v{1}; run from an interactive terminal to approve stopping it for the update",
+                    &[target.as_str(), version_label(version.as_deref())],
                 )));
             }
             RemoteInstallRunningServerPlan::KeepRunning => return Ok(false),
@@ -2080,25 +2197,57 @@ fn confirm_remote_install_with_running_server(
     }
 
     if plan == RemoteInstallRunningServerPlan::LiveHandoff {
-        eprintln!("remote herdr server on {target} is currently running:");
-        eprintln!("  server: v{}", version_label(version.as_deref()));
         eprintln!(
-            "Herdr will install {} and hand off live pane processes to the prepared server.",
-            current_version()
+            "{}",
+            crate::i18n::trf(
+                "remote herdr server on {0} is currently running:",
+                &[target.as_str()]
+            )
+        );
+        eprintln!(
+            "{}",
+            crate::i18n::trf("  server: v{0}", &[version_label(version.as_deref())])
+        );
+        eprintln!(
+            "{}",
+            crate::i18n::trf(
+                "Herdr will install {0} and hand off live pane processes to the prepared server.",
+                &[&current_version()]
+            )
         );
         return Ok(false);
     }
 
-    eprintln!("remote herdr server on {target} is currently running:");
-    eprintln!("  server: v{}", version_label(version.as_deref()));
     eprintln!(
-        "To complete the remote update, Herdr must stop the running remote server after installing."
+        "{}",
+        crate::i18n::trf(
+            "remote herdr server on {0} is currently running:",
+            &[target.as_str()]
+        )
     );
-    eprintln!("This stops active remote pane processes, including shells, agents, dev servers, and tests.");
+    eprintln!(
+        "{}",
+        crate::i18n::trf("  server: v{0}", &[version_label(version.as_deref())])
+    );
+    eprintln!(
+        "{}",
+        crate::i18n::tr(
+            "To complete the remote update, Herdr must stop the running remote server after installing."
+        )
+    );
+    eprintln!(
+        "{}",
+        crate::i18n::tr(
+            "This stops active remote pane processes, including shells, agents, dev servers, and tests."
+        )
+    );
     eprintln!();
     eprint!(
-        "Install {} and stop the remote server now? [y/N] ",
-        current_version()
+        "{}",
+        crate::i18n::trf(
+            "Install {0} and stop the remote server now? [y/N] ",
+            &[&current_version()]
+        )
     );
     io::stderr().flush()?;
 
@@ -2108,7 +2257,7 @@ fn confirm_remote_install_with_running_server(
     if answer != "y" && answer != "yes" {
         return Err(io::Error::new(
             io::ErrorKind::Interrupted,
-            "remote herdr install cancelled",
+            crate::i18n::tr("remote herdr install cancelled"),
         ));
     }
 
@@ -2125,7 +2274,10 @@ fn remote_server_status(
         .session_command(&ssh.session_name, &["status", "server", "--json"]);
     let output = ssh.shell_output(&remote_herdr.platform, &command)?;
     if !output.status.success() {
-        return Err(command_failed("remote server status failed", &output));
+        return Err(command_failed(
+            crate::i18n::tr("remote server status failed"),
+            &output,
+        ));
     }
 
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -2249,8 +2401,9 @@ fn parse_client_status_json(status: &str) -> Option<RemoteClientStatusJson> {
 
 fn parse_remote_server_status_json(status: &str) -> io::Result<RemoteServerStatus> {
     let parsed: RemoteServerStatusJson = serde_json::from_str(status).map_err(|err| {
-        io::Error::other(format!(
-            "could not parse remote server status JSON from `{status}`: {err}"
+        io::Error::other(crate::i18n::trf(
+            "could not parse remote server status JSON from `{0}`: {1}",
+            &[status, &err.to_string()],
         ))
     })?;
     if !parsed.running {
@@ -2292,50 +2445,84 @@ fn confirm_remote_server_stop(
     );
     if !io::stdin().is_terminal() {
         if required_upgrade {
-            return Err(io::Error::other(format!(
-                "remote herdr server on {target} needs one final update before this client can attach; run from an interactive terminal to approve updating it"
+            return Err(io::Error::other(crate::i18n::trf(
+                "remote herdr server on {0} needs one final update before this client can attach; run from an interactive terminal to approve updating it",
+                &[target],
             )));
         }
 
         eprintln!(
-            "remote herdr server on {target} is still running v{}; it will use {} after it restarts.",
-            version_label(version),
-            current_version()
+            "{}",
+            crate::i18n::trf(
+                "remote herdr server on {0} is still running v{1}; it will use {2} after it restarts.",
+                &[target, version_label(version), &current_version()],
+            )
         );
         return Ok(false);
     }
 
-    eprintln!("remote herdr server on {target} is currently running:");
-    eprintln!("  server: v{}", version_label(version));
-    eprintln!("  prepared binary: {}", current_version());
+    eprintln!(
+        "{}",
+        crate::i18n::trf(
+            "remote herdr server on {0} is currently running:",
+            &[target]
+        )
+    );
+    eprintln!(
+        "{}",
+        crate::i18n::trf("  server: v{0}", &[version_label(version)])
+    );
+    eprintln!(
+        "{}",
+        crate::i18n::trf("  prepared binary: {0}", &[&current_version()])
+    );
     eprintln!();
 
     match reason {
         RemoteServerRestartReason::EndpointProtocol => {
             eprintln!(
-                "the remote server predates Herdr's stable endpoint protocol and must update before this client can attach."
+                "{}",
+                crate::i18n::tr(
+                    "the remote server predates Herdr's stable endpoint protocol and must update before this client can attach."
+                )
             );
         }
         RemoteServerRestartReason::SurfaceInterest => {
             eprintln!(
-                "the remote server must restart before it can join saved SSH endpoint federation."
+                "{}",
+                crate::i18n::tr(
+                    "the remote server must restart before it can join saved SSH endpoint federation."
+                )
             );
         }
         RemoteServerRestartReason::HealthCheck => {
-            eprintln!("the remote server must restart to enable saved SSH endpoint health checks.");
+            eprintln!(
+                "{}",
+                crate::i18n::tr(
+                    "the remote server must restart to enable saved SSH endpoint health checks."
+                )
+            );
         }
         RemoteServerRestartReason::DaemonDetach => {
             eprintln!(
-                "the remote server was started by a herdr build that may not survive SSH connection loss. restart it so network drops disconnect only this client."
+                "{}",
+                crate::i18n::tr(
+                    "the remote server was started by a herdr build that may not survive SSH connection loss. restart it so network drops disconnect only this client."
+                )
             );
         }
     }
 
-    eprintln!("This stops active remote pane processes, including shells, agents, dev servers, and tests.");
+    eprintln!(
+        "{}",
+        crate::i18n::tr(
+            "This stops active remote pane processes, including shells, agents, dev servers, and tests."
+        )
+    );
     let prompt = if required_upgrade {
-        "stop and update the remote server, then continue attaching? [y/N] "
+        crate::i18n::tr("stop and update the remote server, then continue attaching? [y/N] ")
     } else {
-        "restart the remote server now? [y/N] "
+        crate::i18n::tr("restart the remote server now? [y/N] ")
     };
     eprint!("{prompt}");
     io::stderr().flush()?;
@@ -2346,7 +2533,7 @@ fn confirm_remote_server_stop(
     if required_upgrade {
         return Err(io::Error::new(
             io::ErrorKind::Interrupted,
-            "remote herdr server stop cancelled",
+            crate::i18n::tr("remote herdr server stop cancelled"),
         ));
     }
 
@@ -2355,27 +2542,41 @@ fn confirm_remote_server_stop(
 
 fn live_handoff_remote_server(ssh: &RemoteSsh, remote_herdr: &RemoteHerdr) -> io::Result<()> {
     let status = remote_client_status(ssh, remote_herdr)?.ok_or_else(|| {
-        io::Error::other("could not inspect the prepared remote herdr binary before live handoff")
+        io::Error::other(crate::i18n::tr(
+            "could not inspect the prepared remote herdr binary before live handoff",
+        ))
     })?;
     let protocol = status.protocol.ok_or_else(|| {
-        io::Error::other("prepared remote herdr did not report its private protocol")
+        io::Error::other(crate::i18n::tr(
+            "prepared remote herdr did not report its private protocol",
+        ))
     })?;
     let version = status
         .version
         .filter(|version| !version.is_empty())
-        .ok_or_else(|| io::Error::other("prepared remote herdr did not report its version"))?;
+        .ok_or_else(|| {
+            io::Error::other(crate::i18n::tr(
+                "prepared remote herdr did not report its version",
+            ))
+        })?;
     let command =
         remote_herdr
             .executable
             .live_handoff_command(&ssh.session_name, protocol, &version);
     let output = ssh.shell_output(&remote_herdr.platform, &command)?;
     if !output.status.success() {
-        return Err(command_failed("remote server live handoff failed", &output));
+        return Err(command_failed(
+            crate::i18n::tr("remote server live handoff failed"),
+            &output,
+        ));
     }
 
     eprintln!(
-        "handed off the remote herdr server on {}; reconnecting to the prepared server.",
-        ssh.target()
+        "{}",
+        crate::i18n::trf(
+            "handed off the remote herdr server on {0}; reconnecting to the prepared server.",
+            &[ssh.target()]
+        )
     );
     Ok(())
 }
@@ -2386,13 +2587,19 @@ fn stop_remote_server(ssh: &RemoteSsh, remote_herdr: &RemoteHerdr) -> io::Result
         .session_command(&ssh.session_name, &["server", "stop"]);
     let output = ssh.shell_output(&remote_herdr.platform, &command)?;
     if !output.status.success() {
-        return Err(command_failed("remote server stop failed", &output));
+        return Err(command_failed(
+            crate::i18n::tr("remote server stop failed"),
+            &output,
+        ));
     }
 
     wait_for_remote_server_shutdown(ssh, remote_herdr)?;
     eprintln!(
-        "stopped the remote herdr server on {}; it will restart when the remote client bridge attaches.",
-        ssh.target()
+        "{}",
+        crate::i18n::trf(
+            "stopped the remote herdr server on {0}; it will restart when the remote client bridge attaches.",
+            &[ssh.target()]
+        )
     );
     Ok(())
 }
@@ -2406,10 +2613,12 @@ fn wait_for_remote_server_shutdown(ssh: &RemoteSsh, remote_herdr: &RemoteHerdr) 
         if Instant::now() >= deadline {
             return Err(io::Error::new(
                 io::ErrorKind::TimedOut,
-                format!(
-                    "shutdown was requested, but the old remote herdr server on {target} is still responding after {} seconds",
-                    REMOTE_SERVER_SHUTDOWN_CONFIRM_TIMEOUT.as_secs(),
-                    target = ssh.target()
+                crate::i18n::trf(
+                    "shutdown was requested, but the old remote herdr server on {0} is still responding after {1} seconds",
+                    &[
+                        ssh.target(),
+                        &REMOTE_SERVER_SHUTDOWN_CONFIRM_TIMEOUT.as_secs().to_string(),
+                    ],
                 ),
             ));
         }
@@ -2430,7 +2639,10 @@ fn warn_if_remote_bin_not_on_path(ssh: &RemoteSsh) -> io::Result<()> {
     }
 
     eprintln!(
-        "herdr: installed remote binary to ~/.local/bin/herdr, but the remote shell does not resolve `herdr` to that path"
+        "{}",
+        crate::i18n::tr(
+            "herdr: installed remote binary to ~/.local/bin/herdr, but the remote shell does not resolve `herdr` to that path"
+        )
     );
     Ok(())
 }
@@ -2454,17 +2666,25 @@ fn download_release_asset(platform: &RemotePlatform) -> io::Result<InstallSource
         .arg(&path)
         .arg(&asset.url)
         .status()
-        .map_err(|err| io::Error::new(err.kind(), format!("download failed: {err}")))?;
+        .map_err(|err| {
+            io::Error::new(
+                err.kind(),
+                crate::i18n::trf("download failed: {0}", &[&err.to_string()]),
+            )
+        })?;
     if !status.success() {
         let _ = fs::remove_dir_all(&dir);
-        return Err(io::Error::other("download failed"));
+        return Err(io::Error::other(crate::i18n::tr("download failed")));
     }
     if let Some(expected) = &asset.sha256 {
         if let Err(err) = crate::checksum::verify_sha256(&path, expected) {
             let _ = fs::remove_dir_all(&dir);
             return Err(io::Error::new(
                 err.kind(),
-                format!("downloaded remote asset checksum verification failed: {err}"),
+                crate::i18n::trf(
+                    "downloaded remote asset checksum verification failed: {0}",
+                    &[&err.to_string()],
+                ),
             ));
         }
     }
@@ -2485,9 +2705,17 @@ fn fetch_remote_manifest(url: &str) -> io::Result<Vec<u8>> {
             url,
         ])
         .output()
-        .map_err(|err| io::Error::new(err.kind(), format!("curl failed: {err}")))?;
+        .map_err(|err| {
+            io::Error::new(
+                err.kind(),
+                crate::i18n::trf("curl failed: {0}", &[&err.to_string()]),
+            )
+        })?;
     if !output.status.success() {
-        return Err(command_failed("failed to fetch update manifest", &output));
+        return Err(command_failed(
+            crate::i18n::tr("failed to fetch update manifest"),
+            &output,
+        ));
     }
     Ok(output.stdout)
 }
@@ -2507,8 +2735,9 @@ fn preview_assets_for_build<'a>(
         return Ok((manifest.protocol, &manifest.assets));
     }
     let build = manifest.builds.get(build_id).ok_or_else(|| {
-        io::Error::other(format!(
-            "preview manifest no longer includes build {build_id}; run `herdr update` locally or set {REMOTE_BINARY_ENV_VAR}=target/release/herdr"
+        io::Error::other(crate::i18n::trf(
+            "preview manifest no longer includes build {0}; run `herdr update` locally or set {1}=target/release/herdr",
+            &[build_id, REMOTE_BINARY_ENV_VAR],
         ))
     })?;
     Ok((build.protocol, &build.assets))
@@ -2517,46 +2746,70 @@ fn preview_assets_for_build<'a>(
 fn remote_release_asset(asset_key: &str) -> io::Result<RemoteReleaseAsset> {
     if crate::build_info::is_preview() {
         let build_id = crate::build_info::build_id().ok_or_else(|| {
-            io::Error::other("preview client has no build id; set HERDR_REMOTE_BINARY or install Herdr on the remote manually")
+            io::Error::other(crate::i18n::tr(
+                "preview client has no build id; set HERDR_REMOTE_BINARY or install Herdr on the remote manually",
+            ))
         })?;
         let manifest_bytes = fetch_remote_manifest(PREVIEW_UPDATE_MANIFEST_URL)?;
         let manifest: RemotePreviewManifest =
             serde_json::from_slice(&manifest_bytes).map_err(|err| {
-                io::Error::other(format!("failed to parse preview manifest JSON: {err}"))
+                io::Error::other(crate::i18n::trf(
+                    "failed to parse preview manifest JSON: {0}",
+                    &[&err.to_string()],
+                ))
             })?;
         let (protocol, assets) = preview_assets_for_build(&manifest, build_id)?;
         if protocol != CURRENT_PROTOCOL {
-            return Err(io::Error::other(format!(
-                "preview manifest has build {build_id} protocol {protocol}, but this client needs protocol {CURRENT_PROTOCOL}; set {REMOTE_BINARY_ENV_VAR}=target/release/herdr or install a matching Herdr on the remote host manually"
+            return Err(io::Error::other(crate::i18n::trf(
+                "preview manifest has build {0} protocol {1}, but this client needs protocol {2}; set {3}=target/release/herdr or install a matching Herdr on the remote host manually",
+                &[
+                    build_id,
+                    &protocol.to_string(),
+                    &CURRENT_PROTOCOL.to_string(),
+                    REMOTE_BINARY_ENV_VAR,
+                ],
             )));
         }
         return assets.get(asset_key).map(remote_asset_info).ok_or_else(|| {
-            io::Error::other(format!(
-                "no {asset_key} binary in the preview manifest for build {build_id}"
+            io::Error::other(crate::i18n::trf(
+                "no {0} binary in the preview manifest for build {1}",
+                &[asset_key, build_id],
             ))
         });
     }
 
     let current_version = current_version();
     let manifest_bytes = fetch_remote_manifest(STABLE_UPDATE_MANIFEST_URL)?;
-    let manifest: RemoteUpdateManifest = serde_json::from_slice(&manifest_bytes)
-        .map_err(|err| io::Error::other(format!("failed to parse update manifest JSON: {err}")))?;
+    let manifest: RemoteUpdateManifest =
+        serde_json::from_slice(&manifest_bytes).map_err(|err| {
+            io::Error::other(crate::i18n::trf(
+                "failed to parse update manifest JSON: {0}",
+                &[&err.to_string()],
+            ))
+        })?;
     let release = manifest.release_for_version(&current_version).ok_or_else(|| {
-        io::Error::other(format!(
-            "release manifest does not include herdr {current_version}; build herdr for {} or install it there manually",
-            asset_key
+        io::Error::other(crate::i18n::trf(
+            "release manifest does not include herdr {0}; build herdr for {1} or install it there manually",
+            &[&current_version, asset_key],
         ))
     })?;
     if let Some(protocol) = release.protocol {
         if protocol != CURRENT_PROTOCOL {
-            return Err(io::Error::other(format!(
-                "release manifest has herdr {current_version} protocol {protocol}, but this client needs protocol {CURRENT_PROTOCOL}; set {REMOTE_BINARY_ENV_VAR}=target/release/herdr or install a matching herdr on the remote host manually"
+            return Err(io::Error::other(crate::i18n::trf(
+                "release manifest has herdr {0} protocol {1}, but this client needs protocol {2}; set {3}=target/release/herdr or install a matching herdr on the remote host manually",
+                &[
+                    &current_version,
+                    &protocol.to_string(),
+                    &CURRENT_PROTOCOL.to_string(),
+                    REMOTE_BINARY_ENV_VAR,
+                ],
             )));
         }
     }
     let asset = release.assets.get(asset_key).ok_or_else(|| {
-        io::Error::other(format!(
-            "no {asset_key} binary in the release manifest for herdr {current_version}"
+        io::Error::other(crate::i18n::trf(
+            "no {0} binary in the release manifest for herdr {1}",
+            &[asset_key, &current_version],
         ))
     })?;
     let mut asset = remote_asset_info(asset);
@@ -2564,8 +2817,9 @@ fn remote_release_asset(asset_key: &str) -> io::Result<RemoteReleaseAsset> {
         .sha256
         .or_else(|| release.sha256.get(asset_key).cloned());
     if asset.sha256.is_none() {
-        return Err(io::Error::other(format!(
-            "release manifest asset {asset_key} is missing a SHA-256 checksum"
+        return Err(io::Error::other(crate::i18n::trf(
+            "release manifest asset {0} is missing a SHA-256 checksum",
+            &[asset_key],
         )));
     }
     Ok(asset)
@@ -2589,7 +2843,7 @@ fn private_download_dir(asset_key: &str) -> io::Result<PathBuf> {
 
     Err(io::Error::new(
         io::ErrorKind::AlreadyExists,
-        "failed to create private herdr remote download directory",
+        crate::i18n::tr("failed to create private herdr remote download directory"),
     ))
 }
 
@@ -2598,7 +2852,7 @@ fn read_remote_confirmation(reader: &mut impl io::BufRead, default: bool) -> io:
     if reader.read_line(&mut answer)? == 0 {
         return Err(io::Error::new(
             io::ErrorKind::Interrupted,
-            "remote setup cancelled",
+            crate::i18n::tr("remote setup cancelled"),
         ));
     }
     match answer.trim().to_ascii_lowercase().as_str() {
@@ -2607,7 +2861,7 @@ fn read_remote_confirmation(reader: &mut impl io::BufRead, default: bool) -> io:
         "" => Ok(default),
         _ => Err(io::Error::new(
             io::ErrorKind::Interrupted,
-            "remote setup cancelled: expected yes or no",
+            crate::i18n::tr("remote setup cancelled: expected yes or no"),
         )),
     }
 }
@@ -2618,29 +2872,41 @@ fn confirm_remote_install(
     source_description: &str,
 ) -> io::Result<()> {
     if !io::stdin().is_terminal() {
-        return Err(io::Error::other(format!(
-            "matching remote herdr {} is not installed at {}; run from an interactive terminal to approve installation",
-            current_version(),
-            remote_herdr.executable.display()
+        let installed_at = remote_herdr.executable.display().to_string();
+        return Err(io::Error::other(crate::i18n::trf(
+            "matching remote herdr {0} is not installed at {1}; run from an interactive terminal to approve installation",
+            &[
+                &current_version(),
+                &installed_at,
+            ],
         )));
     }
 
     eprintln!(
-        "matching herdr {} is not installed on {target} for {}.",
-        current_version(),
-        remote_herdr.platform.asset_key()
+        "{}",
+        crate::i18n::trf(
+            "matching herdr {0} is not installed on {1} for {2}.",
+            &[
+                &current_version(),
+                target,
+                &remote_herdr.platform.asset_key()
+            ],
+        )
     );
+    let installed_at = remote_herdr.executable.display().to_string();
     eprint!(
-        "Install {} to {}? [Y/n] ",
-        source_description,
-        remote_herdr.executable.display()
+        "{}",
+        crate::i18n::trf(
+            "Install {0} to {1}? [Y/n] ",
+            &[source_description, &installed_at],
+        )
     );
     io::stderr().flush()?;
 
     if !read_remote_confirmation(&mut io::stdin().lock(), true)? {
         return Err(io::Error::new(
             io::ErrorKind::Interrupted,
-            "remote herdr installation cancelled",
+            crate::i18n::tr("remote herdr installation cancelled"),
         ));
     }
 
@@ -2800,7 +3066,10 @@ impl SshStdioBridge {
         noninteractive: bool,
     ) -> io::Result<Self> {
         crate::ipc::prepare_socket_path(&local_socket, |path| {
-            format!("remote bridge is already listening at {}", path.display())
+            crate::i18n::trf(
+                "remote bridge is already listening at {0}",
+                &[&path.display().to_string()],
+            )
         })?;
         let listener = crate::ipc::bind_private_local_listener(&local_socket)?;
         let socket_identity = crate::ipc::socket_file_identity(&local_socket)?;
@@ -2846,7 +3115,13 @@ impl SshStdioBridge {
                             if noninteractive {
                                 tracing::warn!(error = %err, "saved SSH endpoint bridge failed");
                             } else {
-                                eprintln!("herdr: remote bridge failed: {err}");
+                                eprintln!(
+                                    "{}",
+                                    crate::i18n::trf(
+                                        "herdr: remote bridge failed: {0}",
+                                        &[&err.to_string()],
+                                    )
+                                );
                             }
                         }
                     }
@@ -2857,7 +3132,13 @@ impl SshStdioBridge {
                         if noninteractive {
                             tracing::warn!(error = %err, "saved SSH endpoint listener failed");
                         } else {
-                            eprintln!("herdr: remote bridge listener failed: {err}");
+                            eprintln!(
+                                "{}",
+                                crate::i18n::trf(
+                                    "herdr: remote bridge listener failed: {0}",
+                                    &[&err.to_string()],
+                                )
+                            );
                         }
                         break;
                     }
@@ -3064,20 +3345,23 @@ fn bridge_connection(
             Stdio::inherit()
         });
 
-    let mut child = command
-        .spawn()
-        .map_err(|err| io::Error::new(err.kind(), format!("failed to start ssh bridge: {err}")))?;
+    let mut child = command.spawn().map_err(|err| {
+        io::Error::new(
+            err.kind(),
+            crate::i18n::trf("failed to start ssh bridge: {0}", &[&err.to_string()]),
+        )
+    })?;
     let mut child_stdin = match child.stdin.take() {
         Some(stdin) => stdin,
-        None => return terminate_bridge_child(child, "ssh bridge stdin missing"),
+        None => return terminate_bridge_child(child, crate::i18n::tr("ssh bridge stdin missing")),
     };
     let child_stdout = match child.stdout.take() {
         Some(stdout) => stdout,
-        None => return terminate_bridge_child(child, "ssh bridge stdout missing"),
+        None => return terminate_bridge_child(child, crate::i18n::tr("ssh bridge stdout missing")),
     };
     let stderr_reader = if noninteractive {
         let Some(child_stderr) = child.stderr.take() else {
-            return terminate_bridge_child(child, "ssh bridge stderr missing");
+            return terminate_bridge_child(child, crate::i18n::tr("ssh bridge stderr missing"));
         };
         Some(thread::spawn(move || capture_ssh_stderr(child_stderr)))
     } else {
@@ -3178,14 +3462,14 @@ fn bridge_connection(
     }
     let upload_result = upload
         .join()
-        .map_err(|_| io::Error::other("remote bridge upload worker panicked"))?;
+        .map_err(|_| io::Error::other(crate::i18n::tr("remote bridge upload worker panicked")))?;
     let download_result = download
         .join()
-        .map_err(|_| io::Error::other("remote bridge download worker panicked"))?;
+        .map_err(|_| io::Error::other(crate::i18n::tr("remote bridge download worker panicked")))?;
     let stderr = match stderr_reader {
         Some(reader) => reader
             .join()
-            .map_err(|_| io::Error::other("SSH stderr reader panicked"))??,
+            .map_err(|_| io::Error::other(crate::i18n::tr("SSH stderr reader panicked")))??,
         None => Vec::new(),
     };
     let status = status_result?;
@@ -3197,10 +3481,16 @@ fn bridge_connection(
     }
     if !stopping && !client_closed {
         upload_result.map_err(|err| {
-            io::Error::new(err.kind(), format!("remote bridge upload failed: {err}"))
+            io::Error::new(
+                err.kind(),
+                crate::i18n::trf("remote bridge upload failed: {0}", &[&err.to_string()]),
+            )
         })?;
         download_result.map_err(|err| {
-            io::Error::new(err.kind(), format!("remote bridge download failed: {err}"))
+            io::Error::new(
+                err.kind(),
+                crate::i18n::trf("remote bridge download failed: {0}", &[&err.to_string()]),
+            )
         })?;
     }
 
@@ -3215,9 +3505,9 @@ fn ssh_bridge_exit_error(status: std::process::ExitStatus, stderr: &[u8]) -> io:
     let stderr = String::from_utf8_lossy(stderr);
     let stderr = stderr.trim();
     let message = if stderr.is_empty() {
-        format!("ssh bridge exited with {status}")
+        crate::i18n::trf("ssh bridge exited with {0}", &[&status.to_string()])
     } else {
-        format!("remote SSH connection failed: {stderr}")
+        crate::i18n::trf("remote SSH connection failed: {0}", &[stderr])
     };
     io::Error::new(io::ErrorKind::ConnectionAborted, message)
 }
@@ -3248,7 +3538,7 @@ fn discard_remote_output_preamble(reader: &mut impl io::BufRead) -> io::Result<(
                 }
                 return Err(io::Error::new(
                     io::ErrorKind::UnexpectedEof,
-                    "remote command exited before producing its output marker",
+                    crate::i18n::tr("remote command exited before producing its output marker"),
                 ));
             }
 
@@ -3386,7 +3676,7 @@ fn run_client_process(
     } else {
         Err(io::Error::new(
             io::ErrorKind::Interrupted,
-            format!("remote client exited with {status}"),
+            crate::i18n::trf("remote client exited with {0}", &[&status.to_string()]),
         ))
     }
 }
@@ -4469,6 +4759,45 @@ mod tests {
         let args = vec!["herdr".into(), "--remote".into(), "-oProxyCommand=x".into()];
         let err = extract_remote_args(&args).unwrap_err();
         assert_eq!(err, "--remote target must not start with '-'");
+    }
+
+    #[test]
+    fn extract_remote_args_errors_follow_the_interface_language() {
+        let _restore = crate::i18n::testing::RestoreLang::new(crate::i18n::Lang::Zh);
+        let error = |args: &[&str]| {
+            let args = args.iter().map(|arg| arg.to_string()).collect::<Vec<_>>();
+            extract_remote_args(&args).unwrap_err()
+        };
+
+        assert_eq!(
+            error(&["herdr", "--remote-keybindings=server"]),
+            "--remote-keybindings requires --remote（--remote-keybindings 需要同时指定 --remote）"
+        );
+        assert_eq!(
+            error(&[
+                "herdr",
+                "--remote=a",
+                "--remote-keybindings=local",
+                "--remote-keybindings=server"
+            ]),
+            "--remote-keybindings can only be specified once（--remote-keybindings 只能指定一次）"
+        );
+        assert_eq!(
+            error(&["herdr", "--remote"]),
+            "missing value for --remote（--remote 缺少值）"
+        );
+        assert_eq!(
+            error(&["herdr", "--remote="]),
+            "missing value for --remote（--remote 缺少值）"
+        );
+        assert_eq!(
+            error(&["herdr", "--remote=dev", "--remote=prod"]),
+            "--remote can only be specified once（--remote 只能指定一次）"
+        );
+        assert_eq!(
+            error(&["herdr", "--remote", "-oProxyCommand=x"]),
+            "--remote target must not start with '-'（--remote 的目标不能以 '-' 开头）"
+        );
     }
 
     #[test]
@@ -5718,5 +6047,17 @@ function Get-Process {
         InstallSource::temporary(path, dir.clone()).cleanup();
 
         assert!(!dir.exists());
+    }
+
+    // The expected English text is the line of the upstream Herdr source:
+    // `into_setup_platform` in src/remote/attach.rs.
+    #[test]
+    fn setup_note_line_keeps_the_upstream_sentence() {
+        let note = "Windows ARM64 support is best-effort and uses x64 emulation; bugs and issues are expected.";
+        crate::i18n::testing::assert_two_part_message(
+            || setup_note_line(note),
+            &["note: ", note],
+            &format!("note: {note}"),
+        );
     }
 }

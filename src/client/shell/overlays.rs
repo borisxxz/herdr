@@ -677,7 +677,7 @@ fn render_onboarding_overlay(
     let content = stack.content;
     for (offset, line) in crate::ui::ONBOARDING_DESCRIPTION
         .iter()
-        .map(|line| crate::i18n::tr(*line))
+        .map(|line| crate::i18n::tr(line))
         .enumerate()
     {
         put_text(
@@ -919,7 +919,7 @@ fn render_navigator_overlay(
             body.x,
             body.y,
             body.width,
-            " No matching agents or terminals",
+            crate::i18n::tr(" No matching agents or terminals"),
             Style::default().fg(p.overlay0).bg(p.panel_bg),
         );
     }
@@ -1050,7 +1050,7 @@ fn render_navigator_overlay(
                     rect.y,
                     11,
                     if r.agent.is_some() {
-                        status_text(status)
+                        crate::i18n::tr(status_text(status))
                     } else {
                         crate::i18n::tr("shell")
                     },
@@ -1123,7 +1123,7 @@ fn render_navigator_overlay(
         i.bottom() - 1,
         i.width,
         if n.search_focused {
-            " search type · move ↑↓/ctrl+n/p · open enter · back esc"
+            crate::i18n::tr(" search type · move ↑↓/ctrl+n/p · open enter · back esc")
         } else {
             crate::i18n::tr(" ↑↓/j/k rows · ←→ workspace · / search · a/b/w/i/d filter · enter open · esc close")
         },
@@ -1163,7 +1163,7 @@ fn help_lines(
         .max()
         .unwrap_or(8);
     if groups.is_empty() {
-        let message = " no matching keybinds";
+        let message = crate::i18n::tr(" no matching keybinds");
         return vec![(
             message.chars().count(),
             Line::from(Span::styled(
@@ -1228,7 +1228,7 @@ fn render_help_overlay(
         i.x,
         i.y,
         i.width,
-        "keybinds",
+        crate::i18n::tr("keybinds"),
         Style::default()
             .fg(p.text)
             .bg(p.panel_bg)
@@ -1332,9 +1332,9 @@ fn render_help_overlay(
         i.bottom() - 1,
         i.width,
         if h.search_focused {
-            " edit ←→/home/end · kill ^u/^k · yank ^y · scroll ↑↓ · back esc"
+            crate::i18n::tr(" edit ←→/home/end · kill ^u/^k · yank ^y · scroll ↑↓ · back esc")
         } else {
-            " search / · scroll j/k/↑↓/pgup/pgdn · close esc/enter"
+            crate::i18n::tr(" search / · scroll j/k/↑↓/pgup/pgdn · close esc/enter")
         },
         Style::default().fg(p.overlay0).bg(p.panel_bg),
     );

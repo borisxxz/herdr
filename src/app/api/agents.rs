@@ -112,7 +112,11 @@ impl App {
                     encode_error(id, "timeout", err.to_string())
                 }
                 Ok(Err(err)) => encode_error(id, "agent_prompt_failed", err.to_string()),
-                Err(_) => encode_error(id, "agent_prompt_failed", "pty actor closed"),
+                Err(_) => encode_error(
+                    id,
+                    "agent_prompt_failed",
+                    crate::i18n::tr("pty actor closed"),
+                ),
             };
             let _ = waiter_respond_to.send(response);
         });
@@ -121,7 +125,10 @@ impl App {
             let _ = respond_to.send(encode_error(
                 validated.id,
                 "agent_prompt_failed",
-                format!("could not start prompt completion waiter: {err}"),
+                crate::i18n::trf(
+                    "could not start prompt completion waiter: {0}",
+                    &[&err.to_string()],
+                ),
             ));
             return true;
         }
@@ -169,9 +176,9 @@ impl App {
             return Err(encode_error(
                 id,
                 "agent_blocked",
-                format!(
-                    "agent {} is blocked and requires interactive input",
-                    params.target
+                crate::i18n::trf(
+                    "agent {0} is blocked and requires interactive input",
+                    &[&params.target],
                 ),
             ));
         }
@@ -188,9 +195,9 @@ impl App {
             return Err(encode_error(
                 id,
                 "agent_not_ready",
-                format!(
-                    "agent {} is no longer the pane foreground process",
-                    params.target
+                crate::i18n::trf(
+                    "agent {0} is no longer the pane foreground process",
+                    &[&params.target],
                 ),
             ));
         }
@@ -357,9 +364,9 @@ impl App {
             return encode_error(
                 id,
                 "agent_explain_unavailable",
-                format!(
-                    "agent target {} does not have a detected agent label",
-                    target.target
+                crate::i18n::trf(
+                    "agent target {0} does not have a detected agent label",
+                    &[&target.target],
                 ),
             );
         };
@@ -414,7 +421,11 @@ impl App {
         let encoded = match super::super::api_helpers::encode_api_keys(runtime, &params.keys) {
             Ok(encoded) => encoded,
             Err(key) => {
-                return encode_error(id, "invalid_key", format!("unsupported key {key}"));
+                return encode_error(
+                    id,
+                    "invalid_key",
+                    crate::i18n::trf("unsupported key {0}", &[&key]),
+                );
             }
         };
         let bytes: Vec<u8> = encoded.into_iter().flatten().collect();
@@ -438,7 +449,7 @@ fn agent_not_ready(id: String, target: &str) -> String {
     encode_error(
         id,
         "agent_not_ready",
-        format!("agent {target} is not an active named agent"),
+        crate::i18n::trf("agent {0} is not an active named agent", &[target]),
     )
 }
 
@@ -446,7 +457,7 @@ fn agent_not_found(id: String, target: &str) -> String {
     encode_error(
         id,
         "agent_not_found",
-        format!("agent target {target} not found"),
+        crate::i18n::trf("agent target {0} not found", &[target]),
     )
 }
 

@@ -132,7 +132,7 @@ pub(crate) fn load_plugin_manifest(
         crate::platform::plugin_runtime_path(manifest_path.parent().ok_or_else(|| {
             (
                 "invalid_plugin_manifest_path",
-                "manifest path has no parent directory".to_string(),
+                crate::i18n::tr("manifest path has no parent directory").to_string(),
             )
         })?);
     let content = std::fs::read_to_string(&manifest_path)
@@ -140,12 +140,16 @@ pub(crate) fn load_plugin_manifest(
     let raw: RawPluginManifest = toml::from_str(&content)
         .map_err(|err| ("plugin_manifest_parse_failed", err.to_string()))?;
     let plugin_id = normalize_plugin_id(&raw.id)
-        .ok_or_else(|| ("invalid_plugin_id", "invalid plugin id".to_string()))?;
-    let name = non_empty_trimmed(&raw.name, "invalid_plugin_name", "plugin name is required")?;
+        .ok_or_else(|| ("invalid_plugin_id", crate::i18n::tr("invalid plugin id").to_string()))?;
+    let name = non_empty_trimmed(
+        &raw.name,
+        "invalid_plugin_name",
+        crate::i18n::tr("plugin name is required"),
+    )?;
     let version = non_empty_trimmed(
         &raw.version,
         "invalid_plugin_version",
-        "plugin version is required",
+        crate::i18n::tr("plugin version is required"),
     )?;
     let min_herdr_version = validate_min_herdr_version(raw.min_herdr_version.as_deref())?;
     let description = raw
@@ -228,20 +232,20 @@ fn validate_min_herdr_version(value: Option<&str>) -> Result<String, (&'static s
     let Some(value) = value else {
         return Err((
             "invalid_plugin_min_herdr_version",
-            "plugin min_herdr_version is required".to_string(),
+            crate::i18n::tr("plugin min_herdr_version is required").to_string(),
         ));
     };
     let value = non_empty_trimmed(
         value,
         "invalid_plugin_min_herdr_version",
-        "plugin min_herdr_version is required",
+        crate::i18n::tr("plugin min_herdr_version is required"),
     )?;
     let required = crate::update::Version::parse(&value).ok_or_else(|| {
         (
             "invalid_plugin_min_herdr_version",
-            format!(
-                "plugin min_herdr_version must be a semantic version like {}",
-                crate::build_info::BASE_VERSION
+            crate::i18n::trf(
+                "plugin min_herdr_version must be a semantic version like {0}",
+                &[crate::build_info::BASE_VERSION],
             ),
         )
     })?;
@@ -249,7 +253,10 @@ fn validate_min_herdr_version(value: Option<&str>) -> Result<String, (&'static s
     if required > current {
         return Err((
             "plugin_requires_newer_herdr",
-            format!("plugin requires Herdr {required} or newer; current Herdr is {current}"),
+            crate::i18n::trf(
+                "plugin requires Herdr {0} or newer; current Herdr is {1}",
+                &[&required.to_string(), &current.to_string()],
+            ),
         ));
     }
     Ok(required.to_string())
@@ -281,7 +288,7 @@ pub(super) fn normalize_plugin_source(
     let Some(managed_path) = source.managed_path.as_deref() else {
         return Err((
             "invalid_plugin_source",
-            "GitHub plugin source requires managed_path".to_string(),
+            crate::i18n::tr("GitHub plugin source requires managed_path").to_string(),
         ));
     };
     let managed_path = std::path::PathBuf::from(managed_path)
@@ -305,13 +312,13 @@ pub(super) fn normalize_plugin_source(
     if !is_installation && !legacy.as_ref().is_ok_and(|path| path == &managed_path) {
         return Err((
             "invalid_plugin_source",
-            "GitHub plugin managed_path does not match the plugin id".to_string(),
+            crate::i18n::tr("GitHub plugin managed_path does not match the plugin id").to_string(),
         ));
     }
     if !plugin_root.starts_with(&managed_path) {
         return Err((
             "invalid_plugin_source",
-            "plugin manifest is not inside the managed checkout".to_string(),
+            crate::i18n::tr("plugin manifest is not inside the managed checkout").to_string(),
         ));
     }
     Ok(source)
@@ -325,7 +332,7 @@ fn reject_duplicate_action_ids(
         if !seen.insert(action.id.as_str()) {
             return Err((
                 "duplicate_plugin_action_id",
-                format!("duplicate action id '{}'", action.id),
+                crate::i18n::trf("duplicate action id '{0}'", &[&action.id]),
             ));
         }
     }
@@ -337,7 +344,7 @@ fn validate_event_names(events: &[crate::api::schema::PluginManifestEventHook]) 
     events
         .iter()
         .filter(|hook| !known.contains(&hook.on.as_str()))
-        .map(|hook| format!("unknown event '{}'", hook.on))
+        .map(|hook| crate::i18n::trf("unknown event '{0}'", &[&hook.on]))
         .collect()
 }
 
@@ -347,7 +354,7 @@ fn reject_duplicate_pane_ids(panes: &[PluginManifestPane]) -> Result<(), (&'stat
         if !seen.insert(pane.id.as_str()) {
             return Err((
                 "duplicate_plugin_pane_id",
-                format!("duplicate pane id '{}'", pane.id),
+                crate::i18n::trf("duplicate pane id '{0}'", &[&pane.id]),
             ));
         }
     }
@@ -362,7 +369,7 @@ fn reject_duplicate_link_handler_ids(
         if !seen.insert(handler.id.as_str()) {
             return Err((
                 "duplicate_plugin_link_handler_id",
-                format!("duplicate link handler id '{}'", handler.id),
+                crate::i18n::trf("duplicate link handler id '{0}'", &[&handler.id]),
             ));
         }
     }
@@ -377,9 +384,9 @@ fn validate_link_handler_actions(
         if !actions.iter().any(|action| action.id == handler.action) {
             return Err((
                 "invalid_plugin_link_handler_action",
-                format!(
-                    "link handler '{}' references unknown action '{}'",
-                    handler.id, handler.action
+                crate::i18n::trf(
+                    "link handler '{0}' references unknown action '{1}'",
+                    &[&handler.id, &handler.action],
                 ),
             ));
         }
@@ -390,12 +397,13 @@ fn validate_link_handler_actions(
 fn normalize_manifest_action(
     action: RawPluginManifestAction,
 ) -> Result<PluginManifestAction, (&'static str, String)> {
-    let id = normalize_action_id(&action.id)
-        .ok_or_else(|| ("invalid_plugin_action_id", "invalid action id".to_string()))?;
+    let id = normalize_action_id(&action.id).ok_or_else(|| {
+        ("invalid_plugin_action_id", crate::i18n::tr("invalid action id").to_string())
+    })?;
     let title = non_empty_trimmed(
         &action.title,
         "invalid_plugin_action_title",
-        "action title is required",
+        crate::i18n::tr("action title is required"),
     )?;
     let description = action
         .description
@@ -417,11 +425,11 @@ fn normalize_manifest_pane(
     pane: RawPluginManifestPane,
 ) -> Result<PluginManifestPane, (&'static str, String)> {
     let id = normalize_action_id(&pane.id)
-        .ok_or_else(|| ("invalid_plugin_pane_id", "invalid pane id".to_string()))?;
+        .ok_or_else(|| ("invalid_plugin_pane_id", crate::i18n::tr("invalid pane id").to_string()))?;
     let title = non_empty_trimmed(
         &pane.title,
         "invalid_plugin_pane_title",
-        "pane title is required",
+        crate::i18n::tr("pane title is required"),
     )?;
     let description = pane
         .description
@@ -434,7 +442,8 @@ fn normalize_manifest_pane(
     {
         return Err((
             "invalid_plugin_pane_size",
-            "pane width and height are only supported when placement is popup".to_string(),
+            crate::i18n::tr("pane width and height are only supported when placement is popup")
+                .to_string(),
         ));
     }
     Ok(PluginManifestPane {
@@ -452,7 +461,11 @@ fn normalize_manifest_pane(
 fn normalize_manifest_event(
     event: RawPluginManifestEventHook,
 ) -> Result<PluginManifestEventHook, (&'static str, String)> {
-    let on = non_empty_trimmed(&event.on, "invalid_plugin_event", "event name is required")?;
+    let on = non_empty_trimmed(
+        &event.on,
+        "invalid_plugin_event",
+        crate::i18n::tr("event name is required"),
+    )?;
     let platforms = normalize_platforms(event.platforms)?;
     let command = normalize_command(event.command)?;
     Ok(PluginManifestEventHook {
@@ -468,25 +481,25 @@ fn normalize_manifest_link_handler(
     let id = normalize_action_id(&handler.id).ok_or_else(|| {
         (
             "invalid_plugin_link_handler_id",
-            "invalid link handler id".to_string(),
+            crate::i18n::tr("invalid link handler id").to_string(),
         )
     })?;
     let title = non_empty_trimmed(
         &handler.title,
         "invalid_plugin_link_handler_title",
-        "link handler title is required",
+        crate::i18n::tr("link handler title is required"),
     )?;
     let pattern = non_empty_trimmed(
         &handler.pattern,
         "invalid_plugin_link_handler_pattern",
-        "link handler pattern is required",
+        crate::i18n::tr("link handler pattern is required"),
     )?;
     regex::Regex::new(&pattern)
         .map_err(|err| ("invalid_plugin_link_handler_pattern", err.to_string()))?;
     let action = normalize_action_id(&handler.action).ok_or_else(|| {
         (
             "invalid_plugin_link_handler_action",
-            "invalid link handler action".to_string(),
+            crate::i18n::tr("invalid link handler action").to_string(),
         )
     })?;
     let platforms = normalize_platforms(handler.platforms)?;
@@ -506,8 +519,10 @@ fn normalize_platforms(
         None => Ok(None),
         Some(list) if list.is_empty() => Err((
             "invalid_plugin_platform",
-            "platforms must not be an empty array; omit the field to leave platforms undeclared"
-                .to_string(),
+            crate::i18n::tr(
+                "platforms must not be an empty array; omit the field to leave platforms undeclared",
+            )
+            .to_string(),
         )),
         Some(list) => Ok(Some(list.into_iter().map(|p| p.0).collect())),
     }
@@ -547,9 +562,9 @@ pub(super) fn ensure_platform_supported(
         if !platforms.contains(&host) {
             return Err((
                 "platform_unsupported",
-                format!(
-                    "{subject} does not support the current platform ({})",
-                    platform_name(host)
+                crate::i18n::trf(
+                    "{0} does not support the current platform ({1})",
+                    &[subject, platform_name(host)],
                 ),
             ));
         }
@@ -569,7 +584,7 @@ fn normalize_command(command: Vec<String>) -> Result<Vec<String>, (&'static str,
     if command.is_empty() || command.iter().any(|arg| arg.is_empty()) {
         return Err((
             "invalid_plugin_command",
-            "command must contain non-empty argv strings".to_string(),
+            crate::i18n::tr("command must contain non-empty argv strings").to_string(),
         ));
     }
     Ok(command)

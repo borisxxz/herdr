@@ -54,7 +54,7 @@ fn resolve_write_target(path: &Path) -> std::io::Result<PathBuf> {
             target.parent().unwrap_or_else(|| Path::new(".")).join(link)
         };
     }
-    Err(std::io::Error::other("too many plugin registry symlinks"))
+    Err(std::io::Error::other(crate::i18n::tr("too many plugin registry symlinks")))
 }
 
 fn save_json_to_path<T: serde::Serialize + ?Sized>(path: &Path, value: &T) -> std::io::Result<()> {

@@ -60,7 +60,7 @@ impl App {
         } else if let Some(active) = self.state.active {
             active
         } else {
-            return encode_error(id, "workspace_not_found", "no active workspace");
+            return encode_error(id, "workspace_not_found", crate::i18n::tr("no active workspace"));
         };
         let cwd = cwd.map(PathBuf::from).unwrap_or_else(|| {
             self.resolve_new_terminal_cwd(self.focused_pane_cwd_in_workspace(ws_idx))
@@ -78,7 +78,7 @@ impl App {
             .state
             .workspaces
             .get_mut(ws_idx)
-            .ok_or_else(|| std::io::Error::other("workspace disappeared"))
+            .ok_or_else(|| std::io::Error::other(crate::i18n::tr("workspace disappeared")))
             .and_then(|ws| {
                 ws.create_tab(
                     rows,
@@ -182,7 +182,10 @@ impl App {
             return encode_error(
                 id,
                 "tab_move_failed",
-                format!("insert_index {} is out of bounds", params.insert_index),
+                crate::i18n::trf(
+                    "insert_index {0} is out of bounds",
+                    &[&params.insert_index.to_string()],
+                ),
             );
         }
 
@@ -243,7 +246,7 @@ impl App {
                 return encode_error(
                     id,
                     "confirmation_required",
-                    "closing this tab would close a worktree group",
+                    crate::i18n::tr("closing this tab would close a worktree group"),
                 );
             }
             let workspace = self.workspace_info(ws_idx);
@@ -275,7 +278,7 @@ impl App {
             return encode_error(
                 id,
                 "tab_close_failed",
-                format!("tab {} could not be closed", target.tab_id),
+                crate::i18n::trf("tab {0} could not be closed", &[&target.tab_id]),
             );
         }
         self.state.remove_plugin_pane_records(pane_ids);
@@ -310,12 +313,16 @@ fn workspace_not_found(id: String, workspace_id: &str) -> String {
     encode_error(
         id,
         "workspace_not_found",
-        format!("workspace {workspace_id} not found"),
+        crate::i18n::trf("workspace {0} not found", &[workspace_id]),
     )
 }
 
 fn tab_not_found(id: String, tab_id: &str) -> String {
-    encode_error(id, "tab_not_found", format!("tab {tab_id} not found"))
+    encode_error(
+        id,
+        "tab_not_found",
+        crate::i18n::trf("tab {0} not found", &[tab_id]),
+    )
 }
 
 #[cfg(test)]

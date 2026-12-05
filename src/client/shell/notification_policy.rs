@@ -70,7 +70,7 @@ impl ClientShellState {
             && !self.endpoint_is_online(&notification.endpoint_id)
         {
             let label = self.endpoint_label(&notification.endpoint_id).to_owned();
-            self.receive_endpoint_unavailable(format!("{label} is unavailable"));
+            self.receive_endpoint_unavailable(crate::i18n::trf("{0} is unavailable", &[&label]));
             outcome.repaint = true;
             return;
         }
@@ -224,7 +224,7 @@ impl ClientShellState {
                 crate::config::ToastDelivery::Herdr => {}
                 crate::config::ToastDelivery::Terminal if !suppress_external => {
                     effects.push(ClientShellNotificationEffect::Terminal {
-                        title: pending.event.title,
+                        title: super::notifications::notification_title(&pending.event),
                         body: pending.event.body,
                     });
                 }
@@ -239,8 +239,9 @@ impl ClientShellState {
                             }
                         })
                     });
+                    let title = super::notifications::notification_title(&pending.event);
                     effects.push(ClientShellNotificationEffect::System {
-                        title: pending.event.title,
+                        title,
                         body: pending.event.body,
                         #[cfg(windows)]
                         target,

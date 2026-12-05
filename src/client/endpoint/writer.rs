@@ -89,7 +89,7 @@ impl NativeEndpointTransport {
         if let Some(batch) = &self.pending_batch {
             let mut batch = batch
                 .lock()
-                .map_err(|_| io::Error::other("endpoint batch lock poisoned"))?;
+                .map_err(|_| io::Error::other(crate::i18n::tr("endpoint batch lock poisoned")))?;
             // An empty batch has already been claimed by the worker. Never append to it.
             if !batch.frames.is_empty()
                 && frame.len() <= MAX_BATCH_BYTES.saturating_sub(batch.bytes)
@@ -108,7 +108,10 @@ impl NativeEndpointTransport {
             .map_err(|error| match error {
                 mpsc::TrySendError::Full(_) => queue_full(),
                 mpsc::TrySendError::Disconnected(_) => {
-                    io::Error::new(io::ErrorKind::BrokenPipe, "endpoint writer stopped")
+                    io::Error::new(
+                        io::ErrorKind::BrokenPipe,
+                        crate::i18n::tr("endpoint writer stopped"),
+                    )
                 }
             })?;
         self.pending_batch = Some(batch);
@@ -125,7 +128,7 @@ impl EndpointTransport for NativeEndpointTransport {
         if self.stopped.load(Ordering::Acquire) {
             return Err(io::Error::new(
                 io::ErrorKind::BrokenPipe,
-                "endpoint writer stopped",
+                crate::i18n::tr("endpoint writer stopped"),
             ));
         }
         let mut frame = Vec::new();
@@ -163,10 +166,16 @@ impl EndpointTransport for NativeEndpointTransport {
             .recv_timeout(deadline.saturating_duration_since(Instant::now()))
             .map_err(|error| match error {
                 mpsc::RecvTimeoutError::Timeout => {
-                    io::Error::new(io::ErrorKind::TimedOut, "endpoint flush timed out")
+                    io::Error::new(
+                        io::ErrorKind::TimedOut,
+                        crate::i18n::tr("endpoint flush timed out"),
+                    )
                 }
                 mpsc::RecvTimeoutError::Disconnected => {
-                    io::Error::new(io::ErrorKind::BrokenPipe, "endpoint writer stopped")
+                    io::Error::new(
+                        io::ErrorKind::BrokenPipe,
+                        crate::i18n::tr("endpoint writer stopped"),
+                    )
                 }
             })
     }
@@ -187,7 +196,7 @@ fn queue_full() -> io::Error {
     // lose input ordering; revoke the connection and recover through the normal lifecycle.
     io::Error::new(
         io::ErrorKind::ConnectionAborted,
-        "endpoint output queue is full",
+        crate::i18n::tr("endpoint output queue is full"),
     )
 }
 
@@ -201,7 +210,7 @@ fn write_batch(
     let batch = std::mem::take(
         &mut *batch
             .lock()
-            .map_err(|_| io::Error::other("endpoint batch lock poisoned"))?,
+            .map_err(|_| io::Error::other(crate::i18n::tr("endpoint batch lock poisoned")))?,
     );
     for frame in batch.frames {
         if stopped.load(Ordering::Acquire) {
@@ -246,7 +255,7 @@ fn write_frame(
         if Instant::now() >= deadline {
             return Err(io::Error::new(
                 io::ErrorKind::TimedOut,
-                "endpoint write timed out",
+                crate::i18n::tr("endpoint write timed out"),
             ));
         }
         std::thread::sleep(IO_POLL_INTERVAL);

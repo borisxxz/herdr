@@ -179,7 +179,10 @@ impl EndpointSupervisors {
                         endpoint_id: task_endpoint_id,
                         generation,
                         status: ClientEndpointStatus::Reconnecting,
-                        message: format!("endpoint connection task stopped unexpectedly: {error}"),
+                        message: crate::i18n::trf(
+                            "endpoint connection task stopped unexpectedly: {0}",
+                            &[&error.to_string()],
+                        ),
                     },
                 };
                 if !shutdown.load(Ordering::Acquire) {
@@ -276,7 +279,7 @@ fn connect_once(
                 if error.kind() == std::io::ErrorKind::NotFound {
                     std::io::Error::new(
                         std::io::ErrorKind::ConnectionRefused,
-                        "Local is unavailable; start its server to reconnect",
+                        crate::i18n::tr("Local is unavailable; start its server to reconnect"),
                     )
                 } else {
                     error
@@ -313,7 +316,7 @@ fn connect_once(
     if handshake.encoding != RenderEncoding::SemanticFrame {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
-            "endpoint did not negotiate the semantic client shell",
+            crate::i18n::tr("endpoint did not negotiate the semantic client shell"),
         ));
     }
     let negotiation = EndpointNegotiation::new(
@@ -325,7 +328,9 @@ fn connect_once(
     {
         return Err(std::io::Error::new(
             std::io::ErrorKind::Unsupported,
-            "this machine needs a server update before it can participate in multi-machine viewing",
+            crate::i18n::tr(
+                "this machine needs a server update before it can participate in multi-machine viewing",
+            ),
         ));
     }
     let reader = stream.try_clone()?;
@@ -357,7 +362,7 @@ fn handshake_error(error: crate::client::ClientError) -> std::io::Error {
         }
         ClientError::ServerShutdown { reason } => std::io::Error::new(
             std::io::ErrorKind::ConnectionAborted,
-            reason.unwrap_or_else(|| "server shut down during handshake".into()),
+            reason.unwrap_or_else(|| crate::i18n::tr("server shut down during handshake").into()),
         ),
     }
 }

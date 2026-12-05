@@ -211,14 +211,18 @@ impl Deref for Workspace {
 
     fn deref(&self) -> &Self::Target {
         self.active_tab()
-            .expect("workspace must always have at least one active tab")
+            .unwrap_or_else(|| {
+                panic!("{}", crate::i18n::tr("workspace must always have at least one active tab"))
+            })
     }
 }
 
 impl DerefMut for Workspace {
     fn deref_mut(&mut self) -> &mut Self::Target {
         self.active_tab_mut()
-            .expect("workspace must always have at least one active tab")
+            .unwrap_or_else(|| {
+                panic!("{}", crate::i18n::tr("workspace must always have at least one active tab"))
+            })
     }
 }
 
@@ -526,15 +530,21 @@ impl Workspace {
         let events = self
             .active_tab()
             .map(|tab| tab.events.clone())
-            .expect("workspace must always have at least one tab");
+            .unwrap_or_else(|| {
+                panic!("{}", crate::i18n::tr("workspace must always have at least one tab"))
+            });
         let render_notify = self
             .active_tab()
             .map(|tab| tab.render_notify.clone())
-            .expect("workspace must always have at least one tab");
+            .unwrap_or_else(|| {
+                panic!("{}", crate::i18n::tr("workspace must always have at least one tab"))
+            });
         let render_dirty = self
             .active_tab()
             .map(|tab| tab.render_dirty.clone())
-            .expect("workspace must always have at least one tab");
+            .unwrap_or_else(|| {
+                panic!("{}", crate::i18n::tr("workspace must always have at least one tab"))
+            });
 
         let (tab, terminal, runtime) = if let Some(argv) = argv {
             Tab::new_argv_command(
@@ -635,11 +645,15 @@ impl Workspace {
         let tab_number = self
             .active_tab()
             .map(|tab| tab.number)
-            .expect("workspace must always have at least one tab");
+            .unwrap_or_else(|| {
+                panic!("{}", crate::i18n::tr("workspace must always have at least one tab"))
+            });
         let launch_env = self.launch_env_for_new_pane(tab_number, pane_number, extra_env);
         let new_pane = self
             .active_tab_mut()
-            .expect("workspace must always have at least one tab")
+            .unwrap_or_else(|| {
+                panic!("{}", crate::i18n::tr("workspace must always have at least one tab"))
+            })
             .split_focused_command(
                 direction,
                 rows,

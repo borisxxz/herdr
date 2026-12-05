@@ -20,7 +20,9 @@ impl HeadlessServer {
                 boot_id,
                 request_id,
                 "unsupported_endpoint_command",
-                "this method is not available through the client shell command lane",
+                crate::i18n::tr(
+                    "this method is not available through the client shell command lane",
+                ),
             );
             self.send_to_client(client_id, message);
             return false;
@@ -30,7 +32,7 @@ impl HeadlessServer {
                 boot_id,
                 request_id,
                 "stale_boot",
-                "endpoint command targeted an earlier server boot",
+                crate::i18n::tr("endpoint command targeted an earlier server boot"),
             );
             self.send_to_client(client_id, message);
             return false;
@@ -60,7 +62,7 @@ impl HeadlessServer {
                 boot_id,
                 request_id,
                 "endpoint_busy",
-                "this endpoint is still processing another command",
+                crate::i18n::tr("this endpoint is still processing another command"),
             );
             self.send_to_client(client_id, message);
             return false;
@@ -70,7 +72,7 @@ impl HeadlessServer {
                 boot_id,
                 request_id,
                 "surface_inactive",
-                "this method requires an active client shell surface",
+                crate::i18n::tr("this method requires an active client shell surface"),
             );
             self.send_to_client(client_id, message);
             return false;
@@ -93,7 +95,10 @@ impl HeadlessServer {
                 boot_id,
                 request_id,
                 "server_unavailable",
-                format!("failed to start endpoint response bridge: {err}"),
+                crate::i18n::trf(
+                    "failed to start endpoint response bridge: {0}",
+                    &[&err.to_string()],
+                ),
             );
             self.send_to_client(client_id, message);
             return false;

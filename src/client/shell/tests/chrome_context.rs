@@ -408,8 +408,36 @@ fn global_menu_opens_from_sidebar_and_routes_client_actions() {
     assert!(text.contains("keybinds"));
     assert!(text.contains("reload config"));
     assert!(text.contains("detach"));
+    assert!(text.contains("search"));
+    assert!(text.contains("exit server"));
 
-    let keybinds = state.hits.global_menu_rows[1].0;
+    use super::super::global_menu::ClientGlobalMenuAction;
+    let items =
+        super::super::global_menu::global_menu_items(state.snapshot.as_deref().expect("snapshot"));
+    let keybinds_index = items
+        .iter()
+        .position(|(_, action)| {
+            *action == ClientGlobalMenuAction::Binding(crate::input::KeybindAction::Help)
+        })
+        .expect("keybinds row");
+    let detach_index = items
+        .iter()
+        .position(|(_, action)| {
+            *action == ClientGlobalMenuAction::Binding(crate::input::KeybindAction::Detach)
+        })
+        .expect("detach row");
+    assert_eq!(
+        items[detach_index + 1].1,
+        ClientGlobalMenuAction::StopServer
+    );
+    let keybinds = state
+        .hits
+        .global_menu_rows
+        .iter()
+        .find(|(_, index)| *index == keybinds_index)
+        .expect("rendered keybinds row")
+        .0;
+
     let help = state.handle_raw_events(vec![RawInputEvent::Mouse(crossterm::event::MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
         column: keybinds.x,
@@ -420,7 +448,7 @@ fn global_menu_opens_from_sidebar_and_routes_client_actions() {
     assert!(matches!(state.overlay, Some(ClientShellOverlay::Help(_))));
 
     state.overlay = Some(ClientShellOverlay::GlobalMenu(ClientGlobalMenuOverlay {
-        highlighted: 3,
+        highlighted: detach_index,
     }));
     let detach = state.handle_input_bytes(b"\r");
     assert!(detach.detach);

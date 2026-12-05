@@ -31,9 +31,9 @@ pub(super) fn response(request_id: &str, socket_path: &Path) -> ErrorResponse {
         id: request_id.to_string(),
         error: ErrorBody {
             code: "server_not_running".into(),
-            message: format!(
-                "no herdr server is running at {}; run `{attach_command}` to start or attach it",
-                socket_path.display()
+            message: crate::i18n::trf(
+                "no herdr server is running at {0}; run `{1}` to start or attach it",
+                &[&socket_path.display().to_string(), &attach_command],
             ),
         },
     }
@@ -71,4 +71,44 @@ pub(super) fn reported_response(err: &std::io::Error) -> Option<&ErrorResponse> 
     err.get_ref()
         .and_then(|source| source.downcast_ref::<ServerNotRunningReported>())
         .map(|reported| &reported.response)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn response_keeps_upstream_message_in_english() {
+        let _restore = crate::i18n::testing::RestoreLang::new(crate::i18n::Lang::En);
+        let socket_path = Path::new("/tmp/herdr-test.sock");
+
+        let response = response("cli:test", socket_path);
+
+        assert_eq!(response.error.code, "server_not_running");
+        assert_eq!(
+            response.error.message,
+            format!(
+                "no herdr server is running at {}; run `{}` to start or attach it",
+                socket_path.display(),
+                startup_command(socket_path)
+            )
+        );
+    }
+
+    #[test]
+    fn response_adds_chinese_note_in_chinese() {
+        let _restore = crate::i18n::testing::RestoreLang::new(crate::i18n::Lang::Zh);
+        let socket_path = Path::new("/tmp/herdr-test.sock");
+
+        let message = response("cli:test", socket_path).error.message;
+
+        assert_eq!(
+            message,
+            format!(
+                "no herdr server is running at {0}; run `{1}` to start or attach it（没有正在运行的 herdr 服务：{0}；请运行 `{1}` 来启动或连接）",
+                socket_path.display(),
+                startup_command(socket_path)
+            )
+        );
+    }
 }

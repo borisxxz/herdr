@@ -232,7 +232,10 @@ pub(crate) fn checkout_has_dirty_files(
     } else if !stdout.is_empty() {
         Err(stdout)
     } else {
-        Err(format!("git status failed with status {}", output.status))
+        Err(crate::i18n::trf(
+            "git status failed with status {0}",
+            &[&output.status.to_string()],
+        ))
     }
 }
 
@@ -302,7 +305,10 @@ fn local_branch_exists(
     } else if !stdout.is_empty() {
         Err(stdout)
     } else {
-        Err(format!("git show-ref failed with status {}", output.status))
+        Err(crate::i18n::trf(
+            "git show-ref failed with status {0}",
+            &[&output.status.to_string()],
+        ))
     }
 }
 
@@ -337,7 +343,10 @@ pub(crate) fn run_worktree_command(command: &WorktreeCommand) -> Result<(), Stri
     let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
     let message = if stderr.is_empty() { stdout } else { stderr };
     Err(if message.is_empty() {
-        format!("{} failed with status {}", command.program, output.status)
+        crate::i18n::trf(
+            "{0} failed with status {1}",
+            &[&command.program, &output.status.to_string()],
+        )
     } else {
         message
     })
@@ -361,9 +370,9 @@ pub(crate) fn run_worktree_remove_command_with_recovery(
                     return Err(err);
                 }
                 std::fs::remove_dir_all(path).map_err(|remove_err| {
-                    format!(
-                        "{err}; failed to remove leftover checkout {}: {remove_err}",
-                        path.display()
+                    crate::i18n::trf(
+                        "{0}; failed to remove leftover checkout {1}: {2}",
+                        &[&err, &path.display().to_string(), &remove_err.to_string()],
                     )
                 })?;
             }
@@ -509,7 +518,10 @@ pub(crate) fn list_existing_worktrees(
 
     let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
     Err(if stderr.is_empty() {
-        format!("git worktree list failed with status {}", output.status)
+        crate::i18n::trf(
+            "git worktree list failed with status {0}",
+            &[&output.status.to_string()],
+        )
     } else {
         stderr
     })

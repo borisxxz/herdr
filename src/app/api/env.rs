@@ -6,24 +6,24 @@ pub(super) fn normalize_launch_env(
     let mut normalized = Vec::with_capacity(env.len());
     for (key, value) in env {
         if key.is_empty() {
-            return Err(("invalid_env".into(), "env key must not be empty".into()));
+            return Err(("invalid_env".into(), crate::i18n::tr("env key must not be empty").into()));
         }
         if key.contains('=') {
             return Err((
                 "invalid_env".into(),
-                format!("env key {key} must not contain '='"),
+                crate::i18n::trf("env key {0} must not contain '='", &[&key]),
             ));
         }
         if key.contains('\0') {
             return Err((
                 "invalid_env".into(),
-                "env key must not contain NUL bytes".into(),
+                crate::i18n::tr("env key must not contain NUL bytes").into(),
             ));
         }
         if value.contains('\0') {
             return Err((
                 "invalid_env".into(),
-                format!("env value for {key} must not contain NUL bytes"),
+                crate::i18n::trf("env value for {0} must not contain NUL bytes", &[&key]),
             ));
         }
         normalized.push((key, value));

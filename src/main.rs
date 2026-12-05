@@ -469,12 +469,24 @@ fn random_nested_message() -> &'static str {
     NESTED_HERDR_MESSAGES[index]
 }
 
+/// The first line of the message that blocks a nested Herdr session.
+fn nested_session_error() -> String {
+    format!(
+        "\x1b[1m{}\x1b[0m {}",
+        i18n::tr("error:"),
+        i18n::tr("nested herdr is disabled by default.")
+    )
+}
+
 fn exit_if_nested_disabled(config: &config::Config) {
     if should_block_nested(config) {
-        eprintln!("\x1b[1merror:\x1b[0m nested herdr is disabled by default.");
-        eprintln!("see configuration if you want to enable it.");
+        eprintln!("{}", nested_session_error());
+        eprintln!(
+            "{}",
+            i18n::tr("see configuration if you want to enable it.")
+        );
         eprintln!();
-        eprintln!("\x1b[2m\"{}\"\x1b[0m", random_nested_message());
+        eprintln!("\x1b[2m\"{}\"\x1b[0m", i18n::tr(random_nested_message()));
         std::process::exit(1);
     }
 }
@@ -487,7 +499,7 @@ where
         .enumerate()
         .map(|(index, arg)| {
             arg.into_string()
-                .map_err(|_| format!("argument {index} is not valid UTF-8"))
+                .map_err(|_| i18n::trf("argument {0} is not valid UTF-8", &[&index.to_string()]))
         })
         .collect()
 }
@@ -509,11 +521,28 @@ fn finish_cli(outcome: io::Result<cli::CommandOutcome>) -> io::Result<()> {
     }
 }
 
+/// The startup error of Herdr. The error text stands for what the failing step
+/// reports.
+fn startup_error(err: impl std::fmt::Display) -> String {
+    format!("{}{err}", i18n::tr("error: "))
+}
+
+/// The error of a `--remote` launch that names another command as well.
+fn remote_with_command_error() -> String {
+    format!(
+        "{}{}",
+        i18n::tr("error: "),
+        i18n::tr("--remote can only be used with the default launch command")
+    )
+}
+
 fn main() -> io::Result<()> {
+    // Startup messages follow the configured language from the first line on.
+    i18n::set_lang(i18n::startup_lang());
     let raw_args: Vec<String> = match args_as_utf8(std::env::args_os()) {
         Ok(args) => args,
         Err(err) => {
-            eprintln!("error: {err}");
+            eprintln!("{}", startup_error(&err));
             eprintln!("run 'herdr --help' for usage");
             std::process::exit(2);
         }
@@ -528,7 +557,7 @@ fn main() -> io::Result<()> {
     let args = match session::configure_from_args(&raw_args) {
         Ok(args) => args,
         Err(err) => {
-            eprintln!("error: {err}");
+            eprintln!("{}", startup_error(&err));
             eprintln!("run 'herdr --help' for usage");
             std::process::exit(2);
         }
@@ -536,7 +565,7 @@ fn main() -> io::Result<()> {
     let (args, remote_launch) = match remote::extract_remote_args(&args) {
         Ok(parsed) => parsed,
         Err(err) => {
-            eprintln!("error: {err}");
+            eprintln!("{}", startup_error(&err));
             eprintln!("run 'herdr --help' for usage");
             std::process::exit(2);
         }
@@ -551,7 +580,7 @@ fn main() -> io::Result<()> {
             )
         })
     {
-        eprintln!("error: --remote can only be used with the default launch command");
+        eprintln!("{}", remote_with_command_error());
         eprintln!("run 'herdr --help' for usage");
         std::process::exit(2);
     }
@@ -717,6 +746,7 @@ fn main() -> io::Result<()> {
         println!("Config: {}", config::config_path().display());
         println!("Logs:   {}", logging::help_log_paths_summary());
         println!("Env:    HERDR_CONFIG_PATH overrides config file path");
+        println!("        HERDR_LANGUAGE sets the language when the config has none (en, zh)");
         println!("Home:   https://herdr.dev");
         println!();
         println!("{}", cli::AGENT_HELP_FOOTER);
@@ -757,7 +787,7 @@ fn main() -> io::Result<()> {
     for arg in &args[1..] {
         let arg_name = arg.split_once('=').map(|(name, _)| name).unwrap_or(arg);
         if arg.starts_with('-') && !known_flags.contains(&arg_name) {
-            eprintln!("unknown option: {arg}");
+            eprintln!("{}", i18n::trf("unknown option: {0}", &[arg.as_str()]));
             eprintln!("run 'herdr --help' for usage");
             std::process::exit(2);
         }
@@ -779,7 +809,7 @@ fn main() -> io::Result<()> {
             ]
             .contains(&arg.as_str())
         {
-            eprintln!("unknown command: {arg}");
+            eprintln!("{}", i18n::trf("unknown command: {0}", &[arg.as_str()]));
             eprintln!("run 'herdr --help' for usage");
             std::process::exit(2);
         }
@@ -788,7 +818,7 @@ fn main() -> io::Result<()> {
     if let Some(remote_launch) = remote_launch {
         let remote_target = remote_launch.target.clone();
         if let Err(err) = remote::run_remote(remote_launch) {
-            eprintln!("error: {err}");
+            eprintln!("{}", startup_error(&err));
             remote::print_remote_error_hint(&err, &remote_target);
             std::process::exit(1);
         }
@@ -810,6 +840,7 @@ fn main() -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::i18n::testing::assert_two_part_message;
 
     #[test]
     fn default_config_lists_ui_accent_before_nested_tables() {
@@ -854,6 +885,44 @@ mod tests {
             .all(|message| !message.starts_with("herdr:")));
     }
 
+    #[test]
+    fn nested_messages_follow_the_interface_language() {
+        let _restore = i18n::testing::RestoreLang::new(i18n::Lang::Zh);
+        for message in NESTED_HERDR_MESSAGES.iter().copied() {
+            let translated = i18n::tr(message);
+            assert_ne!(translated, message);
+            let without_product_name = translated.replace("Herdr", "");
+            assert!(
+                !without_product_name
+                    .chars()
+                    .any(|ch| ch.is_ascii_alphabetic()),
+                "{translated}"
+            );
+        }
+    }
+
+    #[test]
+    fn command_line_errors_keep_the_english_text_and_add_a_chinese_note() {
+        let _restore = i18n::testing::RestoreLang::new(i18n::Lang::Zh);
+
+        assert_eq!(
+            args_as_utf8(vec![std::ffi::OsString::from("herdr"), invalid_utf8_arg(),]).unwrap_err(),
+            "argument 1 is not valid UTF-8（参数 1 不是有效的 UTF-8）"
+        );
+        assert_eq!(
+            i18n::trf("unknown option: {0}", &["--no-such-option"]),
+            "unknown option: --no-such-option（未知的选项：--no-such-option）"
+        );
+        assert_eq!(
+            i18n::trf("unknown command: {0}", &["no-such-command"]),
+            "unknown command: no-such-command（未知的命令：no-such-command）"
+        );
+        assert_eq!(
+            i18n::tr("--remote can only be used with the default launch command"),
+            "--remote can only be used with the default launch command（--remote 只能与默认的启动命令一起使用）"
+        );
+    }
+
     #[cfg(unix)]
     fn invalid_utf8_arg() -> std::ffi::OsString {
         use std::os::unix::ffi::OsStringExt;
@@ -885,6 +954,32 @@ mod tests {
         assert_eq!(
             args_as_utf8(args).unwrap_err(),
             "argument 2 is not valid UTF-8"
+        );
+    }
+
+    // The expected English text is the sentence of the upstream Herdr source: the
+    // functions in src/main.rs that start Herdr. The error text stands for what
+    // the failing step reports.
+    #[test]
+    fn startup_error_messages_keep_the_upstream_sentences() {
+        let err = "argument 2 is not valid UTF-8";
+        assert_two_part_message(
+            || startup_error(&err),
+            &["error: "],
+            &format!("error: {err}"),
+        );
+        assert_two_part_message(
+            remote_with_command_error,
+            &[
+                "error: ",
+                "--remote can only be used with the default launch command",
+            ],
+            "error: --remote can only be used with the default launch command",
+        );
+        assert_two_part_message(
+            nested_session_error,
+            &["error:", "nested herdr is disabled by default."],
+            "\x1b[1merror:\x1b[0m nested herdr is disabled by default.",
         );
     }
 }

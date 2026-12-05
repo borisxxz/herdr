@@ -49,7 +49,7 @@ fn workspace_create(args: &[String]) -> std::io::Result<i32> {
         match args[index].as_str() {
             "--cwd" => {
                 let Some(value) = args.get(index + 1) else {
-                    eprintln!("missing value for --cwd");
+                    eprintln!("{}", crate::i18n::trf("missing value for {0}", &["--cwd"]));
                     return Ok(2);
                 };
                 cwd = Some(value.clone());
@@ -57,7 +57,10 @@ fn workspace_create(args: &[String]) -> std::io::Result<i32> {
             }
             "--label" => {
                 let Some(value) = args.get(index + 1) else {
-                    eprintln!("missing value for --label");
+                    eprintln!(
+                        "{}",
+                        crate::i18n::trf("missing value for {0}", &["--label"])
+                    );
                     return Ok(2);
                 };
                 label = Some(value.clone());
@@ -73,7 +76,7 @@ fn workspace_create(args: &[String]) -> std::io::Result<i32> {
             }
             "--env" => {
                 let Some(value) = args.get(index + 1) else {
-                    eprintln!("missing value for --env");
+                    eprintln!("{}", crate::i18n::trf("missing value for {0}", &["--env"]));
                     return Ok(2);
                 };
                 let (key, value) = match super::parse_env_assignment(value) {
@@ -87,7 +90,7 @@ fn workspace_create(args: &[String]) -> std::io::Result<i32> {
                 index += 2;
             }
             other => {
-                eprintln!("unknown option: {other}");
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&other]));
                 return Ok(2);
             }
         }
@@ -155,7 +158,10 @@ fn workspace_report_metadata(args: &[String]) -> std::io::Result<i32> {
         match args[index].as_str() {
             "--source" => {
                 let Some(value) = args.get(index + 1) else {
-                    eprintln!("missing value for --source");
+                    eprintln!(
+                        "{}",
+                        crate::i18n::trf("missing value for {0}", &["--source"])
+                    );
                     return Ok(2);
                 };
                 source = Some(value.clone());
@@ -163,7 +169,10 @@ fn workspace_report_metadata(args: &[String]) -> std::io::Result<i32> {
             }
             "--token" => {
                 let Some(value) = args.get(index + 1) else {
-                    eprintln!("missing value for --token");
+                    eprintln!(
+                        "{}",
+                        crate::i18n::trf("missing value for {0}", &["--token"])
+                    );
                     return Ok(2);
                 };
                 let (key, value) = match super::parse_token_assignment(value) {
@@ -178,7 +187,10 @@ fn workspace_report_metadata(args: &[String]) -> std::io::Result<i32> {
             }
             "--clear-token" => {
                 let Some(key) = args.get(index + 1) else {
-                    eprintln!("missing value for --clear-token");
+                    eprintln!(
+                        "{}",
+                        crate::i18n::trf("missing value for {0}", &["--clear-token"])
+                    );
                     return Ok(2);
                 };
                 tokens.insert(key.clone(), None);
@@ -186,7 +198,7 @@ fn workspace_report_metadata(args: &[String]) -> std::io::Result<i32> {
             }
             "--seq" => {
                 let Some(value) = args.get(index + 1) else {
-                    eprintln!("missing value for --seq");
+                    eprintln!("{}", crate::i18n::trf("missing value for {0}", &["--seq"]));
                     return Ok(2);
                 };
                 seq = Some(super::parse_u64_flag("--seq", value)?);
@@ -194,24 +206,30 @@ fn workspace_report_metadata(args: &[String]) -> std::io::Result<i32> {
             }
             "--ttl-ms" => {
                 let Some(value) = args.get(index + 1) else {
-                    eprintln!("missing value for --ttl-ms");
+                    eprintln!(
+                        "{}",
+                        crate::i18n::trf("missing value for {0}", &["--ttl-ms"])
+                    );
                     return Ok(2);
                 };
                 ttl_ms = Some(super::parse_u64_flag("--ttl-ms", value)?);
                 index += 2;
             }
             other => {
-                eprintln!("unknown option: {other}");
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&other]));
                 return Ok(2);
             }
         }
     }
     let Some(source) = source.filter(|source| !source.trim().is_empty()) else {
-        eprintln!("missing required --source");
+        eprintln!(
+            "{}",
+            crate::i18n::trf("missing required {0}", &["--source"])
+        );
         return Ok(2);
     };
     if tokens.is_empty() {
-        eprintln!("missing token to set or clear");
+        eprintln!("{}", crate::i18n::tr("missing token to set or clear"));
         return Ok(2);
     }
     super::send_ok_request(Method::WorkspaceReportMetadata(

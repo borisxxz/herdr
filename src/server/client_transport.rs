@@ -62,10 +62,14 @@ fn client_shell_geometry_error(
         || surface_size.rows > MAX_CLIENT_SHELL_DIMENSION
         || u32::from(surface_size.cols) * u32::from(surface_size.rows) > MAX_CLIENT_SHELL_CELLS
     {
-        return Some("client shell pane surface exceeds the safe geometry limit");
+        return Some(crate::i18n::tr(
+            "client shell pane surface exceeds the safe geometry limit",
+        ));
     }
     if cell_width_px > MAX_CLIENT_CELL_SIZE_PX || cell_height_px > MAX_CLIENT_CELL_SIZE_PX {
-        return Some("client shell cell pixel size exceeds the safe geometry limit");
+        return Some(crate::i18n::tr(
+            "client shell cell pixel size exceeds the safe geometry limit",
+        ));
     }
     None
 }
@@ -100,7 +104,10 @@ fn decode_endpoint_request(request: &str) -> serde_json::Result<DecodedEndpointR
         return Ok(DecodedEndpointRequest::Error {
             request_id: head.id,
             code: "unsupported_method",
-            message: format!("method {:?} is not available on this machine", head.method),
+            message: crate::i18n::trf(
+                "method {0} is not available on this machine",
+                &[&format!("{:?}", head.method)],
+            ),
         });
     }
     Ok(
@@ -109,7 +116,7 @@ fn decode_endpoint_request(request: &str) -> serde_json::Result<DecodedEndpointR
             Err(error) => DecodedEndpointRequest::Error {
                 request_id: head.id,
                 code: "invalid_request",
-                message: format!("invalid endpoint request: {error}"),
+                message: crate::i18n::trf("invalid endpoint request: {0}", &[&error.to_string()]),
             },
         },
     )
@@ -742,7 +749,7 @@ pub(crate) fn handle_client_handshake(
                     write_endpoint_rejection(
                         &mut stream,
                         "invalid_hello",
-                        format!("invalid endpoint hello: {error}"),
+                        crate::i18n::trf("invalid endpoint hello: {0}", &[&error.to_string()]),
                     );
                     return Ok(());
                 }
@@ -750,15 +757,19 @@ pub(crate) fn handle_client_handshake(
             let incompatibility = if hello.generation != ENDPOINT_PROTOCOL_GENERATION {
                 Some((
                     "unsupported_generation",
-                    format!(
-                        "endpoint generation {} is unsupported; this server supports generation {ENDPOINT_PROTOCOL_GENERATION}",
-                        hello.generation
+                    crate::i18n::trf(
+                        "endpoint generation {0} is unsupported; this server supports generation {1}",
+                        &[
+                            &hello.generation.to_string(),
+                            &ENDPOINT_PROTOCOL_GENERATION.to_string(),
+                        ],
                     ),
                 ))
             } else if !hello.supports_required_codecs() {
                 Some((
                     "no_common_core",
-                    "client and server have no compatible endpoint core codecs".to_owned(),
+                    crate::i18n::tr("client and server have no compatible endpoint core codecs")
+                        .to_owned(),
                 ))
             } else {
                 client_shell_geometry_error(
@@ -795,8 +806,10 @@ pub(crate) fn handle_client_handshake(
                 version: PROTOCOL_VERSION,
                 encoding: RenderEncoding::SemanticFrame,
                 error: Some(
-                    "this client predates the stable endpoint protocol; upgrade the Herdr client"
-                        .to_owned(),
+                    crate::i18n::tr(
+                        "this client predates the stable endpoint protocol; upgrade the Herdr client",
+                    )
+                    .to_owned(),
                 ),
             };
             let _ = protocol::write_message(&mut stream, &welcome);
@@ -808,7 +821,10 @@ pub(crate) fn handle_client_handshake(
                 version: PROTOCOL_VERSION,
                 encoding: RenderEncoding::SemanticFrame,
                 error: Some(
-                    "expected TerminalHello or ClientShellHello as first message".to_owned(),
+                    crate::i18n::tr(
+                        "expected TerminalHello or ClientShellHello as first message",
+                    )
+                    .to_owned(),
                 ),
             };
             let _ = protocol::write_message(&mut stream, &welcome);
@@ -938,7 +954,7 @@ fn send_shutdown_to_unregistered_client(writer: &ClientWriter) {
     if protocol::write_message(
         &mut framed,
         &ServerMessage::ServerShutdown {
-            reason: Some("server is shutting down".to_owned()),
+            reason: Some(crate::i18n::tr("server is shutting down").to_owned()),
         },
     )
     .is_ok()

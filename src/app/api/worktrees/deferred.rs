@@ -117,7 +117,7 @@ impl App {
         if branch.is_empty() {
             Self::send_api_response(
                 respond_to,
-                encode_error(id, "invalid_request", "branch is required"),
+                encode_error(id, "invalid_request", crate::i18n::tr("branch is required")),
             );
             return;
         }
@@ -156,7 +156,7 @@ impl App {
                 encode_error(
                     id,
                     "worktree_operation_in_progress",
-                    "worktree operation is already in progress for this checkout",
+                    crate::i18n::tr("worktree operation is already in progress for this checkout"),
                 ),
             );
             return;
@@ -219,7 +219,10 @@ impl App {
             },
         );
         if let Err((mut finished, err)) = spawned {
-            finished.result = Err(format!("could not start worktree creation: {err}"));
+            finished.result = Err(crate::i18n::trf(
+                "could not start worktree creation: {0}",
+                &[&err.to_string()],
+            ));
             self.queue_worktree_spawn_failure(AppEvent::WorktreeAddFinished(Box::new(finished)));
         }
     }
@@ -254,7 +257,7 @@ impl App {
                 encode_error(
                     id,
                     "workspace_not_found",
-                    format!("workspace {} not found", params.workspace_id),
+                    crate::i18n::trf("workspace {0} not found", &[&params.workspace_id]),
                 ),
             );
             return;
@@ -274,7 +277,7 @@ impl App {
                 encode_error(
                     id,
                     "not_linked_worktree",
-                    "workspace is not a Herdr-managed worktree checkout",
+                    crate::i18n::tr("workspace is not a Herdr-managed worktree checkout"),
                 ),
             );
             return;
@@ -285,7 +288,7 @@ impl App {
                 encode_error(
                     id,
                     "not_linked_worktree",
-                    "workspace is not a linked worktree checkout",
+                    crate::i18n::tr("workspace is not a linked worktree checkout"),
                 ),
             );
             return;
@@ -337,7 +340,7 @@ impl App {
                 encode_error(
                     id,
                     "worktree_operation_in_progress",
-                    "worktree operation is already in progress for this checkout",
+                    crate::i18n::tr("worktree operation is already in progress for this checkout"),
                 ),
             );
             return;
@@ -398,7 +401,10 @@ impl App {
             },
         );
         if let Err((mut finished, err)) = spawned {
-            finished.result = Err(format!("could not start worktree removal: {err}"));
+            finished.result = Err(crate::i18n::trf(
+                "could not start worktree removal: {0}",
+                &[&err.to_string()],
+            ));
             self.queue_worktree_spawn_failure(AppEvent::WorktreeRemoveFinished(Box::new(finished)));
         }
     }
@@ -421,7 +427,7 @@ impl App {
                 encode_error(
                     api.id,
                     "stale_worktree_operation",
-                    "worktree create completed after the operation was superseded",
+                    crate::i18n::tr("worktree create completed after the operation was superseded"),
                 ),
             );
             return;
@@ -464,7 +470,10 @@ impl App {
                             encode_error(
                                 api.id,
                                 "worktree_open_failed",
-                                format!("created worktree but failed to open workspace: {err}"),
+                                crate::i18n::trf(
+                                    "created worktree but failed to open workspace: {0}",
+                                    &[&err.to_string()],
+                                ),
                             ),
                         );
                         return;
@@ -494,7 +503,7 @@ impl App {
                 encode_error(
                     api.id,
                     "worktree_open_failed",
-                    "created worktree but failed to record workspace membership",
+                    crate::i18n::tr("created worktree but failed to record workspace membership"),
                 ),
             );
             return;
@@ -505,12 +514,18 @@ impl App {
             api.id,
             ResponseResult::WorktreeCreated {
                 workspace: self.workspace_info(ws_idx),
-                tab: self
-                    .tab_info(ws_idx, tab_idx)
-                    .expect("created worktree workspace should have an active tab"),
-                root_pane: self
-                    .root_pane_info(ws_idx, tab_idx)
-                    .expect("created worktree workspace should have an active root pane"),
+                tab: self.tab_info(ws_idx, tab_idx).unwrap_or_else(|| {
+                                                       panic!(
+                                                           "{}",
+                                                           crate::i18n::tr("created worktree workspace should have an active tab")
+                                                       )
+                                                   }),
+                root_pane: self.root_pane_info(ws_idx, tab_idx).unwrap_or_else(|| {
+                                                                   panic!(
+                                                                       "{}",
+                                                                       crate::i18n::tr("created worktree workspace should have an active root pane")
+                                                                   )
+                                                               }),
                 worktree,
             },
         );
@@ -538,7 +553,7 @@ impl App {
                 encode_error(
                     api.id,
                     "stale_worktree_operation",
-                    "worktree remove completed after the operation was superseded",
+                    crate::i18n::tr("worktree remove completed after the operation was superseded"),
                 ),
             );
             return Vec::new();
@@ -615,7 +630,7 @@ impl App {
                 encode_error(
                     api.id,
                     "worktree_remove_failed",
-                    "removed worktree but lost worktree snapshot",
+                    crate::i18n::tr("removed worktree but lost worktree snapshot"),
                 ),
             );
             return pane_updates;

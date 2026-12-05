@@ -151,4 +151,22 @@ mod tests {
         }
         let _ = std::fs::remove_dir_all(temp_root);
     }
+
+    // Clients and scripts match on these words, so they are protocol text
+    // and stay English whatever the language of the server is.
+    #[test]
+    fn protocol_notification_text_stays_english_in_chinese() {
+        let _restore = crate::i18n::testing::RestoreLang::new(crate::i18n::Lang::Zh);
+        use crate::app::state::ToastKind;
+
+        assert_eq!(
+            super::toast_event_text(ToastKind::NeedsAttention),
+            "needs attention"
+        );
+        assert_eq!(super::toast_event_text(ToastKind::Finished), "finished");
+        assert_eq!(
+            super::toast_event_text(ToastKind::UpdateInstalled),
+            "updated"
+        );
+    }
 }

@@ -168,13 +168,13 @@ impl App {
             let Some(ws_idx) = self.parse_workspace_id(workspace_id) else {
                 return Err((
                     "workspace_not_found".into(),
-                    format!("workspace {workspace_id} not found"),
+                    crate::i18n::trf("workspace {0} not found", &[workspace_id]),
                 ));
             };
             let Some(ws) = self.state.workspaces.get(ws_idx) else {
                 return Err((
                     "workspace_not_found".into(),
-                    format!("workspace {workspace_id} not found"),
+                    crate::i18n::trf("workspace {0} not found", &[workspace_id]),
                 ));
             };
             Ok(ws

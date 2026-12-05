@@ -93,7 +93,7 @@ pub(crate) fn success_message_with_result(
         error_response(
             request_id.clone(),
             "serialization_error",
-            "failed to serialize endpoint response",
+            crate::i18n::tr("failed to serialize endpoint response"),
         )
     });
     crate::protocol::ServerMessage::ClientShellEndpointResponseChunk {
@@ -147,7 +147,7 @@ pub(crate) fn spawn_response_waiter(
                 error_response(
                     request_id.clone(),
                     "server_unavailable",
-                    "endpoint command ended without a response",
+                    crate::i18n::tr("endpoint command ended without a response"),
                 )
             });
             let response = correlate_response_id(response, &request_id).into_bytes();

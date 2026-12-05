@@ -52,6 +52,9 @@ impl ClientShellState {
             ClientSettingsSection::Sound => usize::from(!self.config.sound_enabled),
             ClientSettingsSection::Toast => toast_index(self.config.toast_delivery),
             ClientSettingsSection::Integrations => 0,
+            ClientSettingsSection::Language => {
+                usize::from(crate::i18n::lang() == crate::i18n::Lang::Zh)
+            }
         }
     }
 
@@ -100,6 +103,7 @@ impl ClientShellState {
                 ClientSettingsSection::Indicators | ClientSettingsSection::Sound => 2,
                 ClientSettingsSection::Toast => 4,
                 ClientSettingsSection::Integrations => settings.integrations.len(),
+                ClientSettingsSection::Language => 2,
             },
             _ => 0,
         }
@@ -221,6 +225,21 @@ impl ClientShellState {
                     crate::config::ConfigEdit::ToastDelivery(delivery),
                     outcome,
                 );
+            }
+            ClientSettingsSection::Language => {
+                let language = if selected == 0 {
+                    crate::i18n::Lang::En
+                } else {
+                    crate::i18n::Lang::Zh
+                };
+                if self.save_settings_edit(crate::config::ConfigEdit::Language(language), outcome) {
+                    // The page is now shown in the new language. The highlight
+                    // stays on the choice that was just applied.
+                    let selected = self.selected_index_for_settings_section(section);
+                    if let Some(ClientShellOverlay::Settings(settings)) = self.overlay.as_mut() {
+                        settings.selected = selected;
+                    }
+                }
             }
             ClientSettingsSection::Integrations => self.install_recommended_integrations(outcome),
         }

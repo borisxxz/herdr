@@ -113,6 +113,14 @@ pub(crate) fn agent_rows(
                     let style = kind
                         .text_value()
                         .map_or(Some(style), |value| configured.style_for_value(value))?;
+                    // Sidebar rules match the machine name as it is stored;
+                    // the row shows the name in the interface language.
+                    let kind = match kind {
+                        ResolvedTokenKind::Machine(value) => ResolvedTokenKind::Machine(
+                            crate::i18n::machine_label(&value).to_string(),
+                        ),
+                        other => other,
+                    };
                     Some(ResolvedToken::new(kind, style))
                 })
                 .collect::<Vec<_>>();
@@ -228,6 +236,32 @@ mod tests {
             canonical_agent: entry.canonical_agent,
             tokens: &entry.tokens,
         }
+    }
+
+    /// A sidebar rule matches the machine name as it is stored, while the
+    /// row shows the name in the interface language.
+    #[test]
+    fn machine_token_keeps_rule_matching_on_the_stored_name_in_chinese() {
+        let config: AgentsSidebarConfig = toml::from_str(r##"
+rows = [[{ token = "machine", rules = [{ equals = "Local", fg = "#f00" }] }]]
+"##)
+        .unwrap();
+        let entry = entry();
+        let mut context = context(&entry);
+        context.machine = Some("Local");
+        let _restore = crate::i18n::testing::RestoreLang::new(crate::i18n::Lang::Zh);
+        let rows = agent_rows(&config, context, "working");
+        assert_eq!(rows.len(), 1);
+        let token = &rows[0][0];
+        assert_eq!(
+            token.kind,
+            ResolvedTokenKind::Machine(crate::i18n::zh("Local").into())
+        );
+        assert_ne!(token.kind, ResolvedTokenKind::Machine("Local".into()));
+        assert_eq!(
+            token.style.fg.unwrap().ratatui(),
+            ratatui::style::Color::Rgb(255, 0, 0)
+        );
     }
 
     #[test]

@@ -25,7 +25,7 @@ impl App {
         let Some(program) = command.first().cloned() else {
             return Err((
                 "invalid_plugin_command",
-                "command must not be empty".to_string(),
+                crate::i18n::tr("command must not be empty").to_string(),
             ));
         };
         let args = command.iter().skip(1).cloned().collect::<Vec<_>>();
@@ -147,7 +147,10 @@ impl App {
                 finished_unix_ms: Some(current_unix_ms()),
                 stdout: Some(String::new()),
                 stderr: Some(String::new()),
-                error: Some(format!("could not start plugin command: {err}")),
+                error: Some(crate::i18n::trf(
+                    "could not start plugin command: {0}",
+                    &[&err.to_string()],
+                )),
                 ..log
             };
             self.push_plugin_command_log(log.clone());

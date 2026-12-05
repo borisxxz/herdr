@@ -162,8 +162,12 @@ impl fmt::Display for ApiClientError {
             Self::Io(err) => write!(f, "{err}"),
             Self::Json(err) => write!(f, "{err}"),
             Self::ErrorResponse(response) => write!(f, "{}", response.error.message),
-            Self::EmptyResponse => write!(f, "empty api response"),
-            Self::UnexpectedResult(result) => write!(f, "unexpected api result: {result}"),
+            Self::EmptyResponse => write!(f, "{}", crate::i18n::tr("empty api response")),
+            Self::UnexpectedResult(result) => write!(
+                f,
+                "{}",
+                crate::i18n::trf("unexpected api result: {0}", &[result.as_str()])
+            ),
         }
     }
 }
@@ -203,7 +207,7 @@ impl Read for DeadlineReader<'_> {
             if Instant::now() >= self.deadline {
                 return Err(io::Error::new(
                     io::ErrorKind::TimedOut,
-                    "server status probe timed out",
+                    crate::i18n::tr("server status probe timed out"),
                 ));
             }
             // Windows named pipes have no read timeout; peek-before-read keeps

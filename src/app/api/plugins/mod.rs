@@ -191,7 +191,7 @@ impl App {
             return encode_error(
                 id,
                 "plugin_disabled",
-                format!("plugin {} is disabled", plugin.plugin_id),
+                crate::i18n::trf("plugin {0} is disabled", &[&plugin.plugin_id]),
             );
         }
         if let Err((code, message)) = ensure_platform_supported(
@@ -228,12 +228,12 @@ impl App {
         selected_text: Option<String>,
     ) -> Result<(), String> {
         self.refresh_installed_plugins()
-            .map_err(|err| format!("failed to load plugin registry: {err}"))?;
+            .map_err(|err| crate::i18n::trf("failed to load plugin registry: {0}", &[&err.to_string()]))?;
         let (plugin, action) = self
             .find_plugin_action(None, &action_id)
             .map_err(|(_, message)| message)?;
         if !plugin.enabled {
-            return Err(format!("plugin {} is disabled", plugin.plugin_id));
+            return Err(crate::i18n::trf("plugin {0} is disabled", &[&plugin.plugin_id]));
         }
         ensure_platform_supported(
             effective_platforms(&action.platforms, &plugin.platforms),
@@ -264,16 +264,16 @@ impl App {
     ) -> Result<(crate::layout::PaneId, T), String> {
         let error = |code, message: &str| encode_error(id.to_owned(), code, message);
         let Some((ws_idx, pane_id)) = self.parse_pane_id(&params.pane_id) else {
-            return Err(error("pane_not_found", "pane not found"));
+            return Err(error("pane_not_found", crate::i18n::tr("pane not found")));
         };
         if !self.state.pane_visible_on_active_surface(ws_idx, pane_id) {
-            return Err(error("stale_target", "pane is no longer visible"));
+            return Err(error("stale_target", crate::i18n::tr("pane is no longer visible")));
         }
         let Some(runtime) =
             self.state
                 .runtime_for_pane_in_workspace(&self.terminal_runtimes, ws_idx, pane_id)
         else {
-            return Err(error("pane_not_found", "pane runtime not found"));
+            return Err(error("pane_not_found", crate::i18n::tr("pane runtime not found")));
         };
         let current_offset = runtime
             .scroll_metrics()
@@ -284,7 +284,7 @@ impl App {
         {
             return Err(error(
                 "stale_content",
-                &format!("pane viewport changed before link {operation}"),
+                &crate::i18n::trf("pane viewport changed before link {0}", &[operation]),
             ));
         }
         let content_revision = runtime.content_seq();
@@ -295,7 +295,7 @@ impl App {
         {
             return Err(error(
                 "stale_content",
-                &format!("pane content changed before link {operation}"),
+                &crate::i18n::trf("pane content changed before link {0}", &[operation]),
             ));
         }
         let value = read(runtime, params.col, params.viewport_row);
@@ -307,7 +307,10 @@ impl App {
         {
             return Err(error(
                 "stale_content",
-                &format!("pane content or viewport changed during link {operation}"),
+                &crate::i18n::trf(
+                    "pane content or viewport changed during link {0}",
+                    &[operation],
+                ),
             ));
         }
         Ok((pane_id, value))
@@ -359,7 +362,7 @@ impl App {
         pane_id: crate::layout::PaneId,
     ) -> Result<bool, String> {
         self.refresh_installed_plugins()
-            .map_err(|err| format!("failed to load plugin registry: {err}"))?;
+            .map_err(|err| crate::i18n::trf("failed to load plugin registry: {0}", &[&err.to_string()]))?;
         let Some((plugin, handler)) = self.find_plugin_link_handler(url) else {
             return Ok(false);
         };
@@ -377,9 +380,9 @@ impl App {
             .find(|action| action.id == handler.action)
             .cloned()
             .ok_or_else(|| {
-                format!(
-                    "plugin {} link handler {} references missing action {}",
-                    plugin.plugin_id, handler.id, handler.action
+                crate::i18n::trf(
+                    "plugin {0} link handler {1} references missing action {2}",
+                    &[&plugin.plugin_id, &handler.id, &handler.action],
                 )
             })?;
         ensure_platform_supported(
@@ -445,24 +448,24 @@ impl App {
             return invalid_plugin_id(id);
         };
         let Some(plugin) = self.state.installed_plugins.get(&plugin_id).cloned() else {
-            return encode_error(id, "plugin_not_found", "plugin not found");
+            return encode_error(id, "plugin_not_found", crate::i18n::tr("plugin not found"));
         };
         if !plugin_manifest_available(&plugin) {
             return encode_error(
                 id,
                 "plugin_manifest_unavailable",
-                format!("plugin {plugin_id} manifest is unavailable"),
+                crate::i18n::trf("plugin {0} manifest is unavailable", &[&plugin_id]),
             );
         }
         if !plugin.enabled {
             return encode_error(
                 id,
                 "plugin_disabled",
-                format!("plugin {plugin_id} is disabled"),
+                crate::i18n::trf("plugin {0} is disabled", &[&plugin_id]),
             );
         }
         let Some(entrypoint) = normalize_action_id(&params.entrypoint) else {
-            return encode_error(id, "invalid_plugin_entrypoint", "invalid entrypoint id");
+            return encode_error(id, "invalid_plugin_entrypoint", crate::i18n::tr("invalid entrypoint id"));
         };
         let Some(mut pane) = plugin
             .panes
@@ -473,7 +476,7 @@ impl App {
             return encode_error(
                 id,
                 "plugin_pane_not_found",
-                format!("plugin pane entrypoint '{entrypoint}' not found"),
+                crate::i18n::trf("plugin pane entrypoint '{0}' not found", &[&entrypoint]),
             );
         };
         if let Err((code, message)) = ensure_platform_supported(
@@ -495,11 +498,11 @@ impl App {
             return encode_error(
                 id,
                 "invalid_params",
-                "width and height are only supported when placement is popup",
+                crate::i18n::tr("width and height are only supported when placement is popup"),
             );
         }
         if placement == PluginPanePlacement::Popup && self.state.popup_pane.is_some() {
-            return encode_error(id, "ui_busy", "a popup pane is already open");
+            return encode_error(id, "ui_busy", crate::i18n::tr("a popup pane is already open"));
         }
         match placement {
             PluginPanePlacement::Overlay | PluginPanePlacement::Popup => {
@@ -510,7 +513,7 @@ impl App {
                     return encode_error(
                         id,
                         "invalid_params",
-                        "overlay and popup plugin panes target the active pane",
+                        crate::i18n::tr("overlay and popup plugin panes target the active pane"),
                     );
                 }
             }
@@ -519,7 +522,7 @@ impl App {
                     return encode_error(
                         id,
                         "invalid_params",
-                        "split and zoomed plugin panes target an existing pane; use target_pane_id",
+                        crate::i18n::tr("split and zoomed plugin panes target an existing pane; use target_pane_id"),
                     );
                 }
             }
@@ -528,7 +531,7 @@ impl App {
                     return encode_error(
                         id,
                         "invalid_params",
-                        "tab plugin panes support workspace_id but not target_pane_id or direction",
+                        crate::i18n::tr("tab plugin panes support workspace_id but not target_pane_id or direction"),
                     );
                 }
             }
@@ -552,18 +555,18 @@ impl App {
         params: PluginPaneFocusParams,
     ) -> String {
         let Some((ws_idx, pane_id)) = self.parse_pane_id(&params.pane_id) else {
-            return encode_error(id, "plugin_pane_not_found", "plugin pane not found");
+            return encode_error(id, "plugin_pane_not_found", crate::i18n::tr("plugin pane not found"));
         };
         if !self.state.plugin_panes.contains_key(&pane_id) {
-            return encode_error(id, "plugin_pane_not_found", "plugin pane not found");
+            return encode_error(id, "plugin_pane_not_found", crate::i18n::tr("plugin pane not found"));
         }
         self.state.focus_pane_in_workspace(ws_idx, pane_id);
         self.state.mode = crate::app::Mode::Terminal;
         let Some(record) = self.state.plugin_panes.get(&pane_id).cloned() else {
-            return encode_error(id, "plugin_pane_not_found", "plugin pane not found");
+            return encode_error(id, "plugin_pane_not_found", crate::i18n::tr("plugin pane not found"));
         };
         let Some(pane) = self.pane_info(ws_idx, pane_id) else {
-            return encode_error(id, "plugin_pane_not_found", "plugin pane not found");
+            return encode_error(id, "plugin_pane_not_found", crate::i18n::tr("plugin pane not found"));
         };
         encode_success(
             id,
@@ -583,10 +586,10 @@ impl App {
         params: PluginPaneCloseParams,
     ) -> String {
         let Some((_ws_idx, pane_id)) = self.parse_pane_id(&params.pane_id) else {
-            return encode_error(id, "plugin_pane_not_found", "plugin pane not found");
+            return encode_error(id, "plugin_pane_not_found", crate::i18n::tr("plugin pane not found"));
         };
         if !self.state.plugin_panes.contains_key(&pane_id) {
-            return encode_error(id, "plugin_pane_not_found", "plugin pane not found");
+            return encode_error(id, "plugin_pane_not_found", crate::i18n::tr("plugin pane not found"));
         }
         let pane_id = params.pane_id;
         if let Err(response) = self.close_pane(
@@ -608,19 +611,19 @@ impl App {
     {
         if let Some(plugin_id) = plugin_id {
             let plugin_id = normalize_plugin_id(plugin_id)
-                .ok_or_else(|| ("invalid_plugin_id", "invalid plugin id".to_string()))?;
+                .ok_or_else(|| ("invalid_plugin_id", crate::i18n::tr("invalid plugin id").to_string()))?;
             let action_id = normalize_action_id(action_id)
-                .ok_or_else(|| ("invalid_plugin_action_id", "invalid action id".to_string()))?;
+                .ok_or_else(|| ("invalid_plugin_action_id", crate::i18n::tr("invalid action id").to_string()))?;
             let plugin = self
                 .state
                 .installed_plugins
                 .get(&plugin_id)
-                .ok_or_else(|| ("plugin_not_found", "plugin not found".to_string()))?
+                .ok_or_else(|| ("plugin_not_found", crate::i18n::tr("plugin not found").to_string()))?
                 .clone();
             if !plugin_manifest_available(&plugin) {
                 return Err((
                     "plugin_manifest_unavailable",
-                    format!("plugin {plugin_id} manifest is unavailable"),
+                    crate::i18n::trf("plugin {0} manifest is unavailable", &[&plugin_id]),
                 ));
             }
             let action_info = plugin
@@ -631,7 +634,7 @@ impl App {
                 .ok_or_else(|| {
                     (
                         "plugin_action_not_found",
-                        "plugin action not found".to_string(),
+                        crate::i18n::tr("plugin action not found").to_string(),
                     )
                 })?;
             return Ok((plugin, action_info));
@@ -648,16 +651,16 @@ impl App {
                     .installed_plugins
                     .get(&action.plugin_id)
                     .cloned()
-                    .ok_or_else(|| ("plugin_not_found", "plugin not found".to_string()))?;
+                    .ok_or_else(|| ("plugin_not_found", crate::i18n::tr("plugin not found").to_string()))?;
                 Ok((plugin, action.clone()))
             }
             [] => Err((
                 "plugin_action_not_found",
-                "plugin action not found".to_string(),
+                crate::i18n::tr("plugin action not found").to_string(),
             )),
             _ => Err((
                 "ambiguous_plugin_action",
-                "plugin action id matches more than one action; include plugin_id".to_string(),
+                crate::i18n::tr("plugin action id matches more than one action; include plugin_id").to_string(),
             )),
         }
     }
@@ -728,10 +731,10 @@ impl App {
             }
         };
         if !found {
-            return encode_error(id, "plugin_not_found", "plugin not found");
+            return encode_error(id, "plugin_not_found", crate::i18n::tr("plugin not found"));
         }
         let Some(plugin) = self.state.installed_plugins.get(&plugin_id).cloned() else {
-            return encode_error(id, "plugin_not_found", "plugin not found");
+            return encode_error(id, "plugin_not_found", crate::i18n::tr("plugin not found"));
         };
         if !enabled {
             self.clear_agent_view_for_source(&format!("plugin:{plugin_id}"));
@@ -748,7 +751,7 @@ fn invalid_plugin_id(id: String) -> String {
     encode_error(
         id,
         "invalid_plugin_id",
-        "plugin id must be non-empty, <= 120 characters, and contain only ASCII letters, digits, colon, dot, underscore, or hyphen",
+        crate::i18n::tr("plugin id must be non-empty, <= 120 characters, and contain only ASCII letters, digits, colon, dot, underscore, or hyphen"),
     )
 }
 

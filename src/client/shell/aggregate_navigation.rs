@@ -18,6 +18,11 @@ impl CachedEndpointSnapshot<'_> {
     pub(super) fn stale(self) -> bool {
         self.status != ClientEndpointStatus::Online
     }
+
+    /// The machine name in the interface language, for rows to show.
+    pub(super) fn display_label(&self) -> &str {
+        crate::i18n::machine_label(self.label)
+    }
 }
 
 pub(super) fn cached_endpoint_snapshots(
@@ -303,7 +308,8 @@ pub(super) fn navigator_rows(
 
     for endpoint in endpoints {
         let stale = endpoint.status != ClientEndpointStatus::Online;
-        let endpoint_query_matches = !query.is_empty() && text(&endpoint.label);
+        let endpoint_query_matches =
+            !query.is_empty() && (text(&endpoint.label) || text(endpoint.display_label()));
         let mut endpoint_rows = Vec::new();
         if let Some(snapshot) = endpoint.snapshot.as_deref() {
             let agents = snapshot
@@ -374,12 +380,16 @@ pub(super) fn navigator_rows(
                                 None => workspace.label.clone(),
                             }
                         } else {
-                            let pane_name = name.or(title).or(agent_kind).unwrap_or_else(|| crate::i18n::tr("terminal"));
+                            // The comparison keeps the upstream spelling of the fallback
+                            // word; only what is shown follows the interface language.
+                            let named = name.or(title).or(agent_kind);
+                            let pane_name = named.unwrap_or("terminal");
+                            let shown = named.unwrap_or_else(|| crate::i18n::tr("terminal"));
                             match tab_name {
                                 Some(tab_name) if tab_name != pane_name => {
-                                    format!("{tab_name} · {pane_name} · {}", index + 1)
+                                    format!("{tab_name} · {shown} · {}", index + 1)
                                 }
-                                _ => format!("{pane_name} · {}", index + 1),
+                                _ => format!("{shown} · {}", index + 1),
                             }
                         };
                         let meta = pane
@@ -446,7 +456,7 @@ pub(super) fn navigator_rows(
             if federated {
                 rows.push(ClientNavigatorRow {
                     depth: 0,
-                    label: endpoint.label.to_owned(),
+                    label: endpoint.display_label().to_owned(),
                     meta: String::new(),
                     detail: String::new(),
                     agent: None,

@@ -472,12 +472,44 @@ fn mobile_switcher_create_and_menu_rows_reuse_client_actions() {
 
     state.mode = ClientShellMode::Navigate;
     state.compose(44, 20).expect("mobile menu switcher");
-    let settings = state
-        .hits
-        .mobile_targets
+    use super::super::global_menu::ClientGlobalMenuAction;
+    // Rows follow the launcher menu; locate a row by its action, not by index.
+    let menu_row = |state: &ClientShellState, wanted: ClientGlobalMenuAction| {
+        let index = super::super::global_menu::global_menu_items(
+            state.snapshot.as_deref().expect("snapshot"),
+        )
         .iter()
-        .find_map(|(rect, target)| matches!(target, ClientMobileTarget::Menu(0)).then_some(*rect))
-        .expect("settings hit");
+        .position(|(_, action)| *action == wanted)
+        .expect("menu item exists");
+        state
+            .hits
+            .mobile_targets
+            .iter()
+            .find_map(|(rect, target)| {
+                matches!(target, ClientMobileTarget::Menu(i) if *i == index).then_some(*rect)
+            })
+            .expect("menu row hit")
+    };
+    // Fork addition: the "search" row opens the Navigator overlay.
+    let search = menu_row(&state, ClientGlobalMenuAction::OpenNavigator);
+    state.handle_raw_events(vec![click(search)]);
+    assert!(matches!(
+        state.overlay,
+        Some(ClientShellOverlay::Navigator(_))
+    ));
+    state.handle_raw_events(vec![RawInputEvent::Key(crate::input::TerminalKey::new(
+        KeyCode::Esc,
+        KeyModifiers::empty(),
+    ))]);
+    assert!(state.overlay.is_none());
+    assert_eq!(state.mode, ClientShellMode::Terminal);
+
+    state.mode = ClientShellMode::Navigate;
+    state.compose(44, 20).expect("mobile menu switcher");
+    let settings = menu_row(
+        &state,
+        ClientGlobalMenuAction::Binding(crate::input::KeybindAction::Settings),
+    );
     state.handle_raw_events(vec![click(settings)]);
     assert!(matches!(
         state.overlay,
@@ -499,6 +531,13 @@ fn mobile_menu_keeps_inert_notes_open_and_cancel_without_workspace_in_navigate()
     let mut projected = snapshot();
     projected.latest_release_notes_available = true;
     projected.release_notes = None;
+    // Rows follow global_menu_items (the fork puts "search" first); find the "what's new" row by its action.
+    let whats_new_index = super::super::global_menu::global_menu_items(&projected)
+        .iter()
+        .position(|(_, action)| {
+            *action == super::super::global_menu::ClientGlobalMenuAction::WhatsNew
+        })
+        .expect("what's new entry");
     let mut state = ClientShellState::new(config);
     state.set_snapshot(Box::new(projected));
     state.set_pane_surface(surface());
@@ -508,7 +547,9 @@ fn mobile_menu_keeps_inert_notes_open_and_cancel_without_workspace_in_navigate()
         .hits
         .mobile_targets
         .iter()
-        .find_map(|(rect, target)| matches!(target, ClientMobileTarget::Menu(3)).then_some(*rect))
+        .find_map(|(rect, target)| {
+            matches!(target, ClientMobileTarget::Menu(i) if *i == whats_new_index).then_some(*rect)
+        })
         .expect("what's new row");
     state.handle_raw_events(vec![RawInputEvent::Mouse(crossterm::event::MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),

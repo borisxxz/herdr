@@ -3058,9 +3058,9 @@ const VK_HANGUL: u16 = 0x15;
 /// Primary language id (low 10 bits of a LANGID) for Korean.
 const LANG_KOREAN: u32 = 0x12;
 
-/// Whether the OS user interface language is Chinese. Used to preselect
-/// herdr's display language on first run; this reads the UI language of
-/// the current user profile, not the foreground keyboard layout.
+/// Whether the OS user interface language is Chinese. Used when the
+/// config names no display language; this reads the UI language of the
+/// current user profile, not the foreground keyboard layout.
 pub(crate) fn system_ui_language_is_zh() -> bool {
     use windows_sys::Win32::Globalization::GetUserDefaultUILanguage;
 

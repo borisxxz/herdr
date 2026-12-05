@@ -287,16 +287,16 @@ fn retired_pane_graphics_method_error(line: &str, id: &str) -> Option<ErrorRespo
         id: id.into(),
         error: ErrorBody {
             code: "unknown_method".into(),
-            message: format!("unknown method: {method}"),
+            message: crate::i18n::trf("unknown method: {0}", &[method]),
         },
     })
 }
 
 fn prepare_socket_path(path: &Path) -> std::io::Result<()> {
     crate::ipc::prepare_socket_path(path, |path| {
-        format!(
-            "herdr is already running (socket busy at {})",
-            path.display()
+        crate::i18n::trf(
+            "herdr is already running (socket busy at {0})",
+            &[&path.display().to_string()],
         )
     })
 }
@@ -575,7 +575,8 @@ fn handle_request(
         return error_response_json(
             request.id,
             "connection_local_only",
-            "client_shell.surface.set is only available through a client shell endpoint".into(),
+            crate::i18n::tr("client_shell.surface.set is only available through a client shell endpoint")
+                .into(),
         );
     }
 
@@ -594,7 +595,7 @@ fn handle_request(
         return error_response_json(
             request.id,
             "server_unavailable",
-            "server is shutting down".into(),
+            crate::i18n::tr("server is shutting down").into(),
         );
     }
 
@@ -1074,7 +1075,7 @@ fn dispatch_to_app(
         return error_response_json(
             request_id,
             "server_unavailable",
-            format!("failed to dispatch request: {err}"),
+            crate::i18n::trf("failed to dispatch request: {0}", &[&err.to_string()]),
         );
     }
 
@@ -1082,14 +1083,14 @@ fn dispatch_to_app(
         Some(timeout) => response_rx.recv_timeout(timeout).map_err(|err| match err {
             std::sync::mpsc::RecvTimeoutError::Timeout => std::io::Error::new(
                 std::io::ErrorKind::TimedOut,
-                format!(
-                    "timed out waiting for app response after {} ms",
-                    timeout.as_millis()
+                crate::i18n::trf(
+                    "timed out waiting for app response after {0} ms",
+                    &[&timeout.as_millis().to_string()],
                 ),
             ),
             std::sync::mpsc::RecvTimeoutError::Disconnected => std::io::Error::new(
                 std::io::ErrorKind::BrokenPipe,
-                "app response channel closed",
+                crate::i18n::tr("app response channel closed"),
             ),
         }),
         None => response_rx
@@ -1108,7 +1109,7 @@ fn dispatch_to_app(
             error_response_json(
                 request_id,
                 "server_unavailable",
-                format!("request handling failed: {err}"),
+                crate::i18n::trf("request handling failed: {0}", &[&err.to_string()]),
             )
         }
     }

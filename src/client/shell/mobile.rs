@@ -227,11 +227,11 @@ fn compact_tab_status(snapshot: &ClientShellSnapshot, workspace: &ClientShellWor
         .map(|tab| tab.label.as_str())
         .unwrap_or("1");
     if tabs.len() <= 1 {
-        crate::i18n::trf("tab {0}", &[&label])
+        crate::i18n::trf("tab {0}", &[label])
     } else {
         crate::i18n::trf(
             "tab {0} · {1}/{2}",
-            &[&label, &(active + 1).to_string(), &tabs.len().to_string()],
+            &[label, &(active + 1).to_string(), &tabs.len().to_string()],
         )
     }
 }
@@ -410,7 +410,7 @@ pub(super) fn render_mobile_switcher(
         area.x,
         area.y,
         close.x.saturating_sub(area.x),
-        " switch",
+        crate::i18n::tr(" switch"),
         Style::default()
             .fg(palette.text)
             .bg(palette.panel_bg)
@@ -596,7 +596,7 @@ fn mobile_items(
                         Span::styled("  ", Style::default().bg(background)),
                         Span::styled(symbol, Style::default().fg(color).bg(background)),
                         Span::styled(
-                            format!(" {}", endpoint.label),
+                            format!(" {}", endpoint.display_label()),
                             Style::default()
                                 .fg(palette.text)
                                 .bg(background)
@@ -680,7 +680,7 @@ fn mobile_items(
                         if agent.agent_status == crate::api::schema::AgentStatus::Unknown {
                             crate::i18n::tr("idle").to_owned()
                         } else {
-                            status_key.to_owned()
+                            crate::i18n::tr_str(status_key)
                         }
                     }),
             );
@@ -721,7 +721,7 @@ fn mobile_items(
                         Span::styled(" ", Style::default().bg(background)),
                         Span::styled(
                             crate::ui::truncate_end(
-                                &format!("{} · {primary}", endpoint.label),
+                                &format!("{} · {primary}", endpoint.display_label()),
                                 usize::from(content_width.saturating_sub(5)),
                             ),
                             Style::default()
@@ -846,7 +846,7 @@ fn mobile_items(
                         Span::styled(" ", Style::default().bg(background)),
                         Span::styled(
                             crate::ui::truncate_end(
-                                &format!("{} · {name}", endpoint.label),
+                                &format!("{} · {name}", endpoint.display_label()),
                                 usize::from(content_width.saturating_sub(if entry.indented {
                                     8
                                 } else {
@@ -903,7 +903,7 @@ fn mobile_items(
             let label = if tab.custom_label {
                 format!("{} · {}", index + 1, tab.label)
             } else {
-                format!("tab {}", tab.label)
+                crate::i18n::trf("tab {0}", &[&tab.label])
             };
             let label = format!(
                 "  {}",

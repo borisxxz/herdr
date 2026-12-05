@@ -22,10 +22,10 @@ impl App {
         params: LayoutExportParams,
     ) -> String {
         let Some((ws_idx, tab_idx)) = self.resolve_layout_export_target(&params) else {
-            return encode_error(id, "layout_not_found", "layout target not found");
+            return encode_error(id, "layout_not_found", crate::i18n::tr("layout target not found"));
         };
         let Some(layout) = self.layout_description(ws_idx, tab_idx) else {
-            return encode_error(id, "layout_not_found", "layout unavailable");
+            return encode_error(id, "layout_not_found", crate::i18n::tr("layout unavailable"));
         };
 
         encode_success(id, ResponseResult::LayoutExport { layout })
@@ -36,7 +36,11 @@ impl App {
             Some(tab_id) => match self.parse_tab_id(tab_id) {
                 Some(target) => Some(target),
                 None => {
-                    return encode_error(id, "tab_not_found", format!("tab {tab_id} not found"))
+                    return encode_error(
+                        id,
+                        "tab_not_found",
+                        crate::i18n::trf("tab {0} not found", &[tab_id]),
+                    )
                 }
             },
             None => None,
@@ -45,7 +49,7 @@ impl App {
             return encode_error(
                 id,
                 "invalid_target",
-                "use either tab_id or workspace_id, not both",
+                crate::i18n::tr("use either tab_id or workspace_id, not both"),
             );
         }
 
@@ -56,14 +60,14 @@ impl App {
                 return encode_error(
                     id,
                     "workspace_not_found",
-                    format!("workspace {workspace_id} not found"),
+                    crate::i18n::trf("workspace {0} not found", &[workspace_id]),
                 );
             };
             ws_idx
         } else if let Some(active) = self.state.active {
             active
         } else {
-            return encode_error(id, "workspace_not_found", "no active workspace");
+            return encode_error(id, "workspace_not_found", crate::i18n::tr("no active workspace"));
         };
         if let Err(message) = validate_layout_tree(&params.root) {
             return encode_error(id, "invalid_layout", message);
@@ -94,7 +98,7 @@ impl App {
             .new_layout_pane_sizes(&final_tile_layout(&params.root));
         // Sizes come from the same tree the panes are built from, in pane order.
         let Some(&(rows, cols)) = pane_sizes.first() else {
-            return encode_error(id, "invalid_layout", "layout has no panes");
+            return encode_error(id, "invalid_layout", crate::i18n::tr("layout has no panes"));
         };
         let default_shell = self.state.default_shell.clone();
         let scrollback_limit_bytes = self.state.pane_scrollback_limit_bytes;
@@ -111,7 +115,11 @@ impl App {
 
         let created = {
             let Some(ws) = self.state.workspaces.get_mut(ws_idx) else {
-                return encode_error(id, "workspace_not_found", "workspace not found");
+                return encode_error(
+                    id,
+                    "workspace_not_found",
+                    crate::i18n::tr("workspace not found"),
+                );
             };
             if let Some(argv) = command.as_deref() {
                 ws.create_tab_argv_command(
@@ -172,7 +180,7 @@ impl App {
                 .terminal_ids_for_tab(target_ws_idx, target_tab_idx);
             let plugin_pane_ids = self.state.pane_ids_for_tab(target_ws_idx, target_tab_idx);
             let Some(ws) = self.state.workspaces.get_mut(target_ws_idx) else {
-                return encode_error(id, "tab_not_found", "tab not found");
+                return encode_error(id, "tab_not_found", crate::i18n::tr("tab not found"));
             };
             if ws.close_tab(target_tab_idx) {
                 self.state.remove_plugin_pane_records(plugin_pane_ids);
@@ -193,7 +201,7 @@ impl App {
             .iter()
             .position(|tab| tab.root_pane == new_root_pane)
         else {
-            return encode_error(id, "layout_apply_failed", "new layout tab disappeared");
+            return encode_error(id, "layout_apply_failed", crate::i18n::tr("new layout tab disappeared"));
         };
 
         if params.focus || replace_was_active {
@@ -221,7 +229,7 @@ impl App {
         self.emit_layout_updated_event(ws_idx, new_tab_idx);
 
         let Some(layout) = self.layout_description(ws_idx, new_tab_idx) else {
-            return encode_error(id, "layout_apply_failed", "new layout unavailable");
+            return encode_error(id, "layout_apply_failed", crate::i18n::tr("new layout unavailable"));
         };
         encode_success(id, ResponseResult::LayoutApply { layout })
     }
@@ -232,13 +240,13 @@ impl App {
         params: LayoutSetSplitRatioParams,
     ) -> String {
         if !params.ratio.is_finite() {
-            return encode_error(id, "invalid_ratio", "ratio must be finite");
+            return encode_error(id, "invalid_ratio", crate::i18n::tr("ratio must be finite"));
         }
         let Some((ws_idx, tab_idx)) = self.resolve_layout_export_target(&LayoutExportParams {
             tab_id: params.tab_id,
             pane_id: params.pane_id,
         }) else {
-            return encode_error(id, "layout_not_found", "layout target not found");
+            return encode_error(id, "layout_not_found", crate::i18n::tr("layout target not found"));
         };
 
         let changed = self
@@ -248,12 +256,12 @@ impl App {
             .and_then(|ws| ws.tabs.get_mut(tab_idx))
             .is_some_and(|tab| tab.layout.set_ratio_at(&params.path, params.ratio));
         if !changed {
-            return encode_error(id, "split_not_found", "split path not found");
+            return encode_error(id, "split_not_found", crate::i18n::tr("split path not found"));
         }
 
         self.schedule_session_save();
         let Some(layout) = self.layout_description(ws_idx, tab_idx) else {
-            return encode_error(id, "layout_not_found", "layout unavailable");
+            return encode_error(id, "layout_not_found", crate::i18n::tr("layout unavailable"));
         };
         self.emit_layout_updated_event(ws_idx, tab_idx);
         encode_success(id, ResponseResult::LayoutSplitRatioSet { layout })
@@ -386,7 +394,7 @@ impl App {
                 let (first_sizes, second_sizes) =
                     pane_sizes.split_at(layout_leaf_count(first).min(pane_sizes.len()));
                 let Some(&size) = second_sizes.first() else {
-                    return Err("layout pane sizes do not match the layout".into());
+                    return Err(crate::i18n::tr("layout pane sizes do not match the layout").into());
                 };
                 let new_pane = self.layout_split_pane(
                     ws_idx,
@@ -426,7 +434,7 @@ impl App {
         let command = layout_command(pane)?;
         let result = {
             let Some(ws) = self.state.workspaces.get_mut(ws_idx) else {
-                return Err("workspace not found".into());
+                return Err(crate::i18n::tr("workspace not found").into());
             };
             if let Some(argv) = command.as_deref() {
                 ws.split_pane_argv_command_with_ratio(
@@ -461,7 +469,7 @@ impl App {
             }
         };
         let (_, new_pane) = result
-            .ok_or_else(|| "pane not found".to_string())?
+            .ok_or_else(|| crate::i18n::tr("pane not found").to_string())?
             .map_err(|err| err.to_string())?;
         let new_pane_id = new_pane.pane_id;
         self.attach_new_layout_pane(new_pane);
@@ -576,7 +584,9 @@ fn first_layout_leaf(node: &LayoutNode) -> &LayoutPane {
 
 fn layout_command(pane: &LayoutPane) -> Result<Option<Vec<String>>, String> {
     match pane.command.as_ref() {
-        Some(command) if command.is_empty() => Err("pane command must not be empty".into()),
+        Some(command) if command.is_empty() => {
+            Err(crate::i18n::tr("pane command must not be empty").into())
+        }
         Some(command) => Ok(Some(command.clone())),
         None => Ok(None),
     }
@@ -589,15 +599,15 @@ fn validate_layout_tree(root: &LayoutNode) -> Result<(), String> {
     };
     validate_layout_node(root, 1, &mut stats)?;
     if stats.panes > MAX_LAYOUT_PANES {
-        return Err(format!(
-            "layout has {} panes; maximum is {}",
-            stats.panes, MAX_LAYOUT_PANES
+        return Err(crate::i18n::trf(
+            "layout has {0} panes; maximum is {1}",
+            &[&stats.panes.to_string(), &MAX_LAYOUT_PANES.to_string()],
         ));
     }
     if stats.max_depth > MAX_LAYOUT_DEPTH {
-        return Err(format!(
-            "layout depth is {}; maximum is {}",
-            stats.max_depth, MAX_LAYOUT_DEPTH
+        return Err(crate::i18n::trf(
+            "layout depth is {0}; maximum is {1}",
+            &[&stats.max_depth.to_string(), &MAX_LAYOUT_DEPTH.to_string()],
         ));
     }
     Ok(())
@@ -615,16 +625,19 @@ fn validate_layout_node(
 ) -> Result<(), String> {
     stats.max_depth = stats.max_depth.max(depth);
     if depth > MAX_LAYOUT_DEPTH {
-        return Err(format!(
-            "layout depth is {}; maximum is {}",
-            depth, MAX_LAYOUT_DEPTH
+        return Err(crate::i18n::trf(
+            "layout depth is {0}; maximum is {1}",
+            &[&depth.to_string(), &MAX_LAYOUT_DEPTH.to_string()],
         ));
     }
     match node {
         LayoutNode::Pane { pane } => {
             stats.panes += 1;
             if stats.panes > MAX_LAYOUT_PANES {
-                return Err(format!("layout has more than {} panes", MAX_LAYOUT_PANES));
+                return Err(crate::i18n::trf(
+                    "layout has more than {0} panes",
+                    &[&MAX_LAYOUT_PANES.to_string()],
+                ));
             }
             layout_command(pane)?;
             super::env::normalize_launch_env(pane.env.clone())
@@ -638,7 +651,7 @@ fn validate_layout_node(
             ..
         } => {
             if !ratio.is_finite() {
-                return Err("split ratio must be finite".into());
+                return Err(crate::i18n::tr("split ratio must be finite").into());
             }
             validate_layout_node(first, depth + 1, stats)?;
             validate_layout_node(second, depth + 1, stats)

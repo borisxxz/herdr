@@ -213,34 +213,37 @@ pub fn config_diagnostic_summary(diagnostics: &[String]) -> Option<String> {
     let read_error = diagnostics
         .iter()
         .any(|diagnostic| diagnostic.starts_with("config read error:"));
-    let impact = if diagnostics
+    let template = if diagnostics
         .iter()
         .any(|diagnostic| diagnostic.contains("using defaults"))
     {
         if read_error {
-            " unreadable; using defaults"
+            "{0} unreadable; using defaults; herdr config check"
         } else {
-            " invalid; using defaults"
+            "{0} invalid; using defaults; herdr config check"
         }
     } else if diagnostics
         .iter()
         .any(|diagnostic| diagnostic.contains("keeping current config"))
     {
         if read_error {
-            " unreadable; keeping current config"
+            "{0} unreadable; keeping current config; herdr config check"
         } else {
-            " invalid; keeping current config"
+            "{0} invalid; keeping current config; herdr config check"
         }
     } else if diagnostics
         .iter()
         .all(|diagnostic| diagnostic.starts_with("unknown config key "))
     {
-        " has unknown keys"
+        "{0} has unknown keys; herdr config check"
     } else {
-        ""
+        "{0}; herdr config check"
     };
 
-    Some(format!("{target}{impact}; herdr config check"))
+    // The banner is interface text and follows the interface language. The
+    // impact above is chosen from the diagnostics themselves, which stay in
+    // English for logs and scripts.
+    Some(crate::i18n::trf(template, &[&target]))
 }
 
 pub fn load_live_config() -> Result<LoadedConfig, Vec<String>> {
@@ -282,8 +285,9 @@ fn load_live_config_from_str(content: &str) -> Result<LoadedConfig, Vec<String>>
     if let Some(value) = table.get("onboarding") {
         match value.clone().try_into::<Option<bool>>() {
             Ok(onboarding) => config.onboarding = onboarding,
-            Err(err) => diagnostics.push(format!(
-                "invalid onboarding setting: {err}; keeping current onboarding state"
+            Err(err) => diagnostics.push(crate::i18n::trf(
+                "invalid onboarding setting: {0}; keeping current onboarding state",
+                &[&err.to_string()],
             )),
         }
     }
@@ -292,7 +296,7 @@ fn load_live_config_from_str(content: &str) -> Result<LoadedConfig, Vec<String>>
         match value.as_str() {
             Some(language) => config.language = Some(language.to_string()),
             None => diagnostics.push(
-                "invalid language setting: expected a string; keeping current language state"
+                crate::i18n::tr("invalid language setting: expected a string; keeping current language state")
                     .to_string(),
             ),
         }
@@ -915,6 +919,50 @@ mod tests {
         assert_eq!(
             config_diagnostic_summary(&diagnostics).as_deref(),
             Some("config.toml invalid; keeping current config; herdr config check")
+        );
+    }
+
+    /// The banner follows the interface language. The name of the command to
+    /// run is kept as it is.
+    #[test]
+    fn config_diagnostic_summary_follows_the_interface_language() {
+        let _restore = crate::i18n::testing::RestoreLang::new(crate::i18n::Lang::Zh);
+        let summary = |diagnostics: &[&str]| {
+            config_diagnostic_summary(
+                &diagnostics
+                    .iter()
+                    .map(|diagnostic| diagnostic.to_string())
+                    .collect::<Vec<_>>(),
+            )
+        };
+
+        assert_eq!(
+            summary(&["config read error: permission denied; using defaults"]).as_deref(),
+            Some("config.toml 无法读取；已改用默认配置。请运行 herdr config check 查看")
+        );
+        assert_eq!(
+            summary(&["config parse error: unexpected key; using defaults"]).as_deref(),
+            Some("config.toml 无效；已改用默认配置。请运行 herdr config check 查看")
+        );
+        assert_eq!(
+            summary(&["config read error: permission denied; keeping current config"]).as_deref(),
+            Some("config.toml 无法读取；沿用当前配置。请运行 herdr config check 查看")
+        );
+        assert_eq!(
+            summary(&["config parse error: unexpected key; keeping current config"]).as_deref(),
+            Some("config.toml 无效；沿用当前配置。请运行 herdr config check 查看")
+        );
+        assert_eq!(
+            summary(&[
+                "unknown config key ui.mouse_captur; ignoring key",
+                "unknown config key keys.new_tabb; ignoring key",
+            ])
+            .as_deref(),
+            Some("config.toml 含有未知的配置项。请运行 herdr config check 查看")
+        );
+        assert_eq!(
+            summary(&["invalid ui config: invalid type: string"]).as_deref(),
+            Some("config.toml 有问题。请运行 herdr config check 查看")
         );
     }
 

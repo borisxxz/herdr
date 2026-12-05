@@ -29,8 +29,9 @@ pub(crate) fn validate_agent_view(spec: &mut AgentViewSetParams) -> Result<(), S
         validate_filter(filter, 1, &mut nodes)?;
     }
     if spec.sort.len() > MAX_SORT_FIELDS {
-        return Err(format!(
-            "agent view sort may contain at most {MAX_SORT_FIELDS} fields"
+        return Err(crate::i18n::trf(
+            "agent view sort may contain at most {0} fields",
+            &[&MAX_SORT_FIELDS.to_string()],
         ));
     }
     for sort in &spec.sort {
@@ -183,8 +184,9 @@ fn normalize_source(source: &str) -> Result<String, String> {
             .chars()
             .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, ':' | '.' | '_' | '-'))
     {
-        return Err(format!(
-            "agent view source must be non-empty, at most {MAX_SOURCE_CHARS} characters, and contain only ASCII letters, digits, colon, dot, underscore, or hyphen"
+        return Err(crate::i18n::trf(
+            "agent view source must be non-empty, at most {0} characters, and contain only ASCII letters, digits, colon, dot, underscore, or hyphen",
+            &[&MAX_SOURCE_CHARS.to_string()],
         ));
     }
     Ok(source.to_string())
@@ -197,8 +199,9 @@ fn normalize_label(label: &str) -> Result<String, String> {
         .filter(|ch| !ch.is_control())
         .collect::<String>();
     if label.is_empty() || label.chars().count() > MAX_LABEL_CHARS {
-        return Err(format!(
-            "agent view label must be non-empty and at most {MAX_LABEL_CHARS} characters"
+        return Err(crate::i18n::trf(
+            "agent view label must be non-empty and at most {0} characters",
+            &[&MAX_LABEL_CHARS.to_string()],
         ));
     }
     Ok(label)
@@ -210,21 +213,23 @@ fn validate_filter(
     nodes: &mut usize,
 ) -> Result<(), String> {
     if depth > MAX_FILTER_DEPTH {
-        return Err(format!(
-            "agent view filter may be nested at most {MAX_FILTER_DEPTH} levels"
+        return Err(crate::i18n::trf(
+            "agent view filter may be nested at most {0} levels",
+            &[&MAX_FILTER_DEPTH.to_string()],
         ));
     }
     *nodes += 1;
     if *nodes > MAX_FILTER_NODES {
-        return Err(format!(
-            "agent view filter may contain at most {MAX_FILTER_NODES} nodes"
+        return Err(crate::i18n::trf(
+            "agent view filter may contain at most {0} nodes",
+            &[&MAX_FILTER_NODES.to_string()],
         ));
     }
 
     match filter {
         AgentViewFilter::All { filters } | AgentViewFilter::Any { filters } => {
             if filters.is_empty() {
-                return Err("agent view all/any filters must not be empty".to_string());
+                return Err(crate::i18n::tr("agent view all/any filters must not be empty").to_string());
             }
             for filter in filters {
                 validate_filter(filter, depth + 1, nodes)?;
@@ -234,8 +239,9 @@ fn validate_filter(
         AgentViewFilter::Eq { field, value } => validate_field_value(field, value)?,
         AgentViewFilter::In { field, values } => {
             if values.is_empty() || values.len() > MAX_FILTER_VALUES {
-                return Err(format!(
-                    "agent view in filters require 1 to {MAX_FILTER_VALUES} values"
+                return Err(crate::i18n::trf(
+                    "agent view in filters require 1 to {0} values",
+                    &[&MAX_FILTER_VALUES.to_string()],
                 ));
             }
             for value in values {
@@ -270,7 +276,10 @@ fn validate_field_value(field: &AgentViewField, value: &AgentViewValue) -> Resul
             },
         ) => Ok(()),
         (_, AgentViewValue::Context { .. }) => {
-            Err("agent view context type does not match the selected field".to_string())
+            Err(
+                crate::i18n::tr("agent view context type does not match the selected field")
+                    .to_string(),
+            )
         }
         (AgentViewField::Builtin(AgentViewBuiltinField::Seen), AgentViewValue::Bool(_))
         | (
@@ -295,11 +304,16 @@ fn validate_field_value(field: &AgentViewField, value: &AgentViewValue) -> Resul
                 value.as_str(),
                 "idle" | "working" | "blocked" | "done" | "unknown"
             ) {
-                return Err(format!("unknown agent status `{value}`"));
+                return Err(crate::i18n::trf(
+                    "unknown agent status `{0}`",
+                    &[value.as_str()],
+                ));
             }
             Ok(())
         }
-        _ => Err("agent view value type does not match the selected field".to_string()),
+        _ => Err(
+            crate::i18n::tr("agent view value type does not match the selected field").to_string(),
+        ),
     }
 }
 
@@ -317,7 +331,7 @@ fn validate_token(token: &str) -> Result<(), String> {
             .chars()
             .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-'))
     {
-        return Err(format!("invalid agent view token `{token}`"));
+        return Err(crate::i18n::trf("invalid agent view token `{0}`", &[token]));
     }
     Ok(())
 }

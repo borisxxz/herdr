@@ -467,9 +467,9 @@ mod macos;
 #[cfg(target_os = "macos")]
 pub use macos::*;
 
-/// Whether the OS reports a Chinese user interface language. Used to
-/// preselect the display language on first run; platforms without a
-/// probe answer false.
+/// Whether the OS reports a Chinese user interface language. Used when
+/// the config names no display language; platforms without a probe
+/// answer false.
 pub(crate) fn system_ui_language_is_zh() -> bool {
     #[cfg(windows)]
     {

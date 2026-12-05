@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::fmt;
-use std::io::{self, IsTerminal, Read, Write};
+use std::io::{self, IsTerminal, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -67,7 +67,7 @@ fn plugin_link(args: &[String]) -> std::io::Result<i32> {
                 index += 1;
             }
             other => {
-                eprintln!("unknown option: {other}");
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&other]));
                 return Ok(2);
             }
         }
@@ -120,7 +120,7 @@ fn plugin_list(args: &[String]) -> std::io::Result<i32> {
                 plugin_id = Some(value);
             }
             other => {
-                eprintln!("unknown option: {other}");
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&other]));
                 return Ok(2);
             }
         }
@@ -169,7 +169,9 @@ fn parse_plugin_install_args(args: &[String]) -> Result<PluginInstallArgs, Strin
     while index < args.len() {
         match args[index].as_str() {
             "--ref" => {
-                let value = args.get(index + 1).ok_or("missing value for --ref")?;
+                let value = args
+                    .get(index + 1)
+                    .ok_or(crate::i18n::trf("missing value for {0}", &["--ref"]))?;
                 requested_ref = Some(value.clone());
                 index += 2;
             }
@@ -178,7 +180,7 @@ fn parse_plugin_install_args(args: &[String]) -> Result<PluginInstallArgs, Strin
                 index += 1;
             }
             other if other.starts_with('-') || source_arg.is_some() => {
-                return Err(format!("unknown option: {other}"));
+                return Err(crate::i18n::trf("unknown option: {0}", &[&other]));
             }
             other => {
                 source_arg = Some(other);
@@ -208,7 +210,10 @@ fn plugin_install(args: &[String]) -> std::io::Result<i32> {
     };
 
     if !yes && !io::stdin().is_terminal() {
-        eprintln!("remote plugin install requires --yes when stdin is not interactive");
+        eprintln!(
+            "{}",
+            crate::i18n::tr("remote plugin install requires --yes when stdin is not interactive")
+        );
         return Ok(2);
     }
 
@@ -228,7 +233,7 @@ fn plugin_update(args: &[String]) -> std::io::Result<i32> {
         match arg.as_str() {
             "--yes" | "-y" => yes = true,
             other if other.starts_with('-') => {
-                eprintln!("unknown option: {other}");
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&other]));
                 return Ok(2);
             }
             _ => targets.push(arg.as_str()),
@@ -263,11 +268,20 @@ fn plugin_update(args: &[String]) -> std::io::Result<i32> {
                 installed.iter().find(|plugin| plugin.plugin_id == target)
             };
             let Some(plugin) = plugin else {
-                eprintln!("plugin not installed: {target}");
+                eprintln!(
+                    "{}",
+                    crate::i18n::trf("plugin not installed: {0}", &[target])
+                );
                 return Ok(1);
             };
             if plugin.source.kind != PluginSourceKind::Github {
-                eprintln!("plugin is locally linked and cannot be updated: {target}");
+                eprintln!(
+                    "{}",
+                    crate::i18n::trf(
+                        "plugin is locally linked and cannot be updated: {0}",
+                        &[target]
+                    )
+                );
                 return Ok(1);
             }
             if !plugins
@@ -285,7 +299,10 @@ fn plugin_update(args: &[String]) -> std::io::Result<i32> {
         return Ok(0);
     }
     if !yes && !io::stdin().is_terminal() {
-        eprintln!("plugin update requires --yes when stdin is not interactive");
+        eprintln!(
+            "{}",
+            crate::i18n::tr("plugin update requires --yes when stdin is not interactive")
+        );
         return Ok(2);
     }
 
@@ -295,7 +312,7 @@ fn plugin_update(args: &[String]) -> std::io::Result<i32> {
         let source = match GithubPluginSource::from_installed(&plugin) {
             Ok(source) => source,
             Err(err) => {
-                eprintln!("error updating {plugin_id}: {err}");
+                eprintln!("{}", plugin_update_error_line(&plugin_id, &err));
                 exit_code = 1;
                 continue;
             }
@@ -309,7 +326,7 @@ fn plugin_update(args: &[String]) -> std::io::Result<i32> {
         ) {
             Ok(code) => exit_code = exit_code.max(code),
             Err(err) => {
-                eprintln!("error updating {plugin_id}: {err}");
+                eprintln!("{}", plugin_update_error_line(&plugin_id, &err));
                 exit_code = 1;
             }
         }
@@ -334,9 +351,9 @@ fn install_github_plugin(
         let preview_plugin = load_cli_plugin_manifest(&manifest_root, enabled)?;
         if let Some(plugin) = updating_plugin {
             if preview_plugin.plugin_id != plugin.plugin_id {
-                return Err(io::Error::other(format!(
-                    "update source now contains plugin {}, expected {}",
-                    preview_plugin.plugin_id, plugin.plugin_id
+                return Err(io::Error::other(crate::i18n::trf(
+                    "update source now contains plugin {0}, expected {1}",
+                    &[preview_plugin.plugin_id.as_str(), plugin.plugin_id.as_str()],
                 )));
             }
         }
@@ -359,15 +376,15 @@ fn install_github_plugin(
         let mut source_info =
             source.to_source_info(requested_ref, resolved_commit, None, current_unix_ms());
         print_install_preview(&preview_plugin, &source_info, existing.as_ref(), updating);
-        let prompt = if updating {
-            "Update this plugin?"
-        } else {
-            "Install this plugin?"
-        };
+        let prompt = confirmation_prompt(updating);
         if !yes && !confirm(prompt)? {
             eprintln!(
-                "plugin {} cancelled",
-                if updating { "update" } else { "install" }
+                "{}",
+                if updating {
+                    crate::i18n::tr("plugin update cancelled")
+                } else {
+                    crate::i18n::tr("plugin install cancelled")
+                }
             );
             return Ok(false);
         }
@@ -385,8 +402,12 @@ fn install_github_plugin(
             preview_plugin.plugin_root = relocated_plugin.plugin_root;
             run_plugin_build_commands(&preview_plugin, &final_manifest_root).map_err(|err| {
                 io::Error::other(format!(
-                    "{err}\n\nPlugin was not {}.",
-                    if updating { "updated" } else { "installed" }
+                    "{err}\n\n{}",
+                    if updating {
+                        crate::i18n::tr("Plugin was not updated.")
+                    } else {
+                        crate::i18n::tr("Plugin was not installed.")
+                    }
                 ))
             })?;
             let mut plugin = load_cli_plugin_manifest(&final_manifest_root, enabled)?;
@@ -409,8 +430,11 @@ fn install_github_plugin(
                 // that a server or a plugin process could already be using.
                 if activation_attempted {
                     return Err(io::Error::other(format!(
-                        "{err}; plugin files retained at {}",
-                        final_checkout.display()
+                        "{err}; {}",
+                        crate::i18n::trf(
+                            "plugin files retained at {0}",
+                            &[&final_checkout.display().to_string()]
+                        )
                     )));
                 }
                 if let Err(cleanup_err) =
@@ -418,10 +442,11 @@ fn install_github_plugin(
                         std::fs::remove_dir_all(&installation)
                     })
                 {
-                    return Err(io::Error::other(format!(
-                        "{err}; could not remove failed installation at {}: {cleanup_err}",
-                        installation.display()
-                    )));
+                    return Err(failed_installation_kept_error(
+                        &err,
+                        &installation,
+                        &cleanup_err,
+                    ));
                 }
                 return Err(err);
             }
@@ -442,11 +467,43 @@ fn install_github_plugin(
     install_result.map(|cleanup| {
         if cleanup {
             if let Err(err) = crate::plugin_installations::cleanup() {
-                eprintln!("Plugin cleanup deferred: {err}");
+                eprintln!("{}", plugin_cleanup_deferred_line(&err));
             }
         }
         0
     })
+}
+
+/// The line that reports a plugin whose update failed. The error text stands
+/// for what the update reports.
+fn plugin_update_error_line(plugin_id: &str, err: impl std::fmt::Display) -> String {
+    format!(
+        "{}: {err}",
+        crate::i18n::trf("error updating {0}", &[plugin_id])
+    )
+}
+
+/// The error of a plugin installation that failed and whose files could not
+/// be removed. The error texts stand for what the installation and the file
+/// system report.
+fn failed_installation_kept_error(
+    err: &std::io::Error,
+    installation: &Path,
+    cleanup_err: &std::io::Error,
+) -> std::io::Error {
+    io::Error::other(format!(
+        "{err}; {}{cleanup_err}",
+        crate::i18n::trf(
+            "could not remove failed installation at {0}: ",
+            &[&installation.display().to_string()]
+        )
+    ))
+}
+
+/// The line that reports a cleanup of plugin installations that was deferred.
+/// The error text stands for what the cleanup reports.
+fn plugin_cleanup_deferred_line(err: &std::io::Error) -> String {
+    format!("{}{err}", crate::i18n::tr("Plugin cleanup deferred: "))
 }
 
 fn plugin_uninstall(args: &[String]) -> std::io::Result<i32> {
@@ -463,7 +520,13 @@ fn plugin_uninstall(args: &[String]) -> std::io::Result<i32> {
         Ok(source) => {
             let existing = installed_plugin_by_github_source(&source)?;
             let Some(existing) = existing else {
-                eprintln!("plugin not installed: {}", source.display());
+                eprintln!(
+                    "{}",
+                    crate::i18n::trf(
+                        "plugin not installed: {0}",
+                        &[&source.display().to_string()]
+                    )
+                );
                 return Ok(1);
             };
             (existing.plugin_id.clone(), Some(existing))
@@ -494,7 +557,10 @@ fn plugin_uninstall(args: &[String]) -> std::io::Result<i32> {
                 return super::print_response(&response);
             }
             if response["result"]["removed"].as_bool() == Some(false) {
-                eprintln!("plugin not installed: {target}");
+                eprintln!(
+                    "{}",
+                    crate::i18n::trf("plugin not installed: {0}", &[target.as_str()])
+                );
                 return Ok(1);
             }
         }
@@ -505,7 +571,10 @@ fn plugin_uninstall(args: &[String]) -> std::io::Result<i32> {
                 before != plugins.len()
             })?;
             if !removed {
-                eprintln!("plugin not installed: {target}");
+                eprintln!(
+                    "{}",
+                    crate::i18n::trf("plugin not installed: {0}", &[target.as_str()])
+                );
                 return Ok(1);
             }
         }
@@ -559,13 +628,16 @@ fn plugin_log_list(args: &[String]) -> std::io::Result<i32> {
                     return Ok(2);
                 };
                 let Ok(parsed) = raw.parse::<usize>() else {
-                    eprintln!("invalid --limit value: {raw}");
+                    eprintln!(
+                        "{}",
+                        crate::i18n::trf("invalid --limit value: {0}", &[&raw])
+                    );
                     return Ok(2);
                 };
                 limit = Some(parsed);
             }
             other => {
-                eprintln!("unknown option: {other}");
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&other]));
                 return Ok(2);
             }
         }
@@ -608,7 +680,7 @@ fn plugin_action_list(args: &[String]) -> std::io::Result<i32> {
                 plugin_id = Some(value);
             }
             other => {
-                eprintln!("unknown option: {other}");
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&other]));
                 return Ok(2);
             }
         }
@@ -635,7 +707,7 @@ fn plugin_action_invoke(args: &[String]) -> std::io::Result<i32> {
                 plugin_id = Some(value);
             }
             other => {
-                eprintln!("unknown option: {other}");
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&other]));
                 return Ok(2);
             }
         }
@@ -789,18 +861,24 @@ fn plugin_pane_open(args: &[String]) -> std::io::Result<i32> {
                 index += 1;
             }
             other => {
-                eprintln!("unknown option: {other}");
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&other]));
                 return Ok(2);
             }
         }
     }
 
     let Some(plugin_id) = plugin_id else {
-        eprintln!("missing required --plugin");
+        eprintln!(
+            "{}",
+            crate::i18n::trf("missing required {0}", &["--plugin"])
+        );
         return Ok(2);
     };
     let Some(entrypoint) = entrypoint else {
-        eprintln!("missing required --entrypoint");
+        eprintln!(
+            "{}",
+            crate::i18n::trf("missing required {0}", &["--entrypoint"])
+        );
         return Ok(2);
     };
 
@@ -859,7 +937,7 @@ fn plugin_pane_close(args: &[String]) -> std::io::Result<i32> {
 
 fn required_value(args: &[String], index: &mut usize, flag: &str) -> Option<String> {
     let Some(value) = args.get(*index + 1) else {
-        eprintln!("missing value for {flag}");
+        eprintln!("{}", crate::i18n::trf("missing value for {0}", &[&flag]));
         return None;
     };
     *index += 2;
@@ -874,7 +952,10 @@ fn parse_pane_placement(value: &str) -> Option<PluginPanePlacement> {
         "tab" => Some(PluginPanePlacement::Tab),
         "zoomed" | "fullscreen" => Some(PluginPanePlacement::Zoomed),
         _ => {
-            eprintln!("invalid pane placement: {value}");
+            eprintln!(
+                "{}",
+                crate::i18n::trf("invalid pane placement: {0}", &[&value])
+            );
             None
         }
     }
@@ -885,7 +966,10 @@ fn parse_split_direction(value: &str) -> Option<SplitDirection> {
         "right" => Some(SplitDirection::Right),
         "down" => Some(SplitDirection::Down),
         _ => {
-            eprintln!("invalid split direction: {value}");
+            eprintln!(
+                "{}",
+                crate::i18n::trf("invalid split direction: {0}", &[&value])
+            );
             None
         }
     }
@@ -898,7 +982,7 @@ fn normalize_plugin_path_arg(value: &str) -> std::io::Result<String> {
         }
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
-            "remote plugin paths must be absolute",
+            crate::i18n::tr("remote plugin paths must be absolute"),
         ));
     }
     let path = crate::worktree::expand_tilde_path(value);
@@ -924,7 +1008,10 @@ impl GithubPluginSource {
             || value.starts_with("git@")
             || value.contains(':')
         {
-            return Err("plugin install v1 accepts only owner/repo[/subdir] shorthand".into());
+            return Err(crate::i18n::tr(
+                "plugin install v1 accepts only owner/repo[/subdir] shorthand",
+            )
+            .into());
         }
         let parts = value.split('/').collect::<Vec<_>>();
         if parts.len() < 2 {
@@ -955,15 +1042,16 @@ impl GithubPluginSource {
     }
 
     fn from_installed(plugin: &InstalledPluginInfo) -> std::io::Result<Self> {
-        let owner = plugin
-            .source
-            .owner
-            .clone()
-            .ok_or_else(|| io::Error::other("installed GitHub plugin has no source owner"))?;
-        let repo =
-            plugin.source.repo.clone().ok_or_else(|| {
-                io::Error::other("installed GitHub plugin has no source repository")
-            })?;
+        let owner = plugin.source.owner.clone().ok_or_else(|| {
+            io::Error::other(crate::i18n::tr(
+                "installed GitHub plugin has no source owner",
+            ))
+        })?;
+        let repo = plugin.source.repo.clone().ok_or_else(|| {
+            io::Error::other(crate::i18n::tr(
+                "installed GitHub plugin has no source repository",
+            ))
+        })?;
         Ok(Self {
             owner,
             repo,
@@ -1013,9 +1101,9 @@ fn ensure_replacement_allowed(
         return Ok(());
     };
     if existing.source.kind != PluginSourceKind::Github {
-        return Err(std::io::Error::other(format!(
-            "plugin {} is already linked from a local path; uninstall/unlink it before installing from GitHub",
-            plugin.plugin_id
+        return Err(std::io::Error::other(crate::i18n::trf(
+            "plugin {0} is already linked from a local path; uninstall/unlink it before installing from GitHub",
+            &[plugin.plugin_id.as_str()],
         )));
     }
     Ok(())
@@ -1028,9 +1116,9 @@ fn ensure_update_target_unchanged(
     if current.is_some_and(|current| same_update_target(expected, current)) {
         return Ok(());
     }
-    Err(io::Error::other(format!(
-        "plugin {} changed while its update was in progress; retry the update",
-        expected.plugin_id
+    Err(io::Error::other(crate::i18n::trf(
+        "plugin {0} changed while its update was in progress; retry the update",
+        &[expected.plugin_id.as_str()],
     )))
 }
 
@@ -1040,17 +1128,21 @@ fn same_update_target(expected: &InstalledPluginInfo, current: &InstalledPluginI
 
 fn validate_github_segment(label: &str, value: &str) -> Result<(), String> {
     if value.is_empty() {
-        return Err(format!("GitHub {label} must not be empty"));
+        return Err(crate::i18n::trf("GitHub {0} must not be empty", &[&label]));
     }
     if value == "." || value == ".." {
-        return Err(format!("GitHub {label} is invalid: {value}"));
+        return Err(crate::i18n::trf(
+            "GitHub {0} is invalid: {1}",
+            &[&label, &value],
+        ));
     }
     if !value
         .chars()
         .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'))
     {
-        return Err(format!(
-            "GitHub {label} contains invalid characters: {value}"
+        return Err(crate::i18n::trf(
+            "GitHub {0} contains invalid characters: {1}",
+            &[&label, &value],
         ));
     }
     Ok(())
@@ -1058,10 +1150,16 @@ fn validate_github_segment(label: &str, value: &str) -> Result<(), String> {
 
 fn validate_subdir_segment(value: &str) -> Result<(), String> {
     if value.is_empty() || value == "." || value == ".." {
-        return Err(format!("invalid plugin subdir segment: {value}"));
+        return Err(crate::i18n::trf(
+            "invalid plugin subdir segment: {0}",
+            &[&value],
+        ));
     }
     if value.contains('\\') || value.contains('\0') {
-        return Err(format!("invalid plugin subdir segment: {value}"));
+        return Err(crate::i18n::trf(
+            "invalid plugin subdir segment: {0}",
+            &[&value],
+        ));
     }
     Ok(())
 }
@@ -1124,11 +1222,15 @@ fn git_output<const N: usize>(cwd: &Path, args: [&str; N]) -> std::io::Result<St
 
 fn command_failure_message(program: &str, output: &std::process::Output) -> String {
     let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-    if stderr.is_empty() {
-        format!("{program} failed with status {}", output.status)
-    } else {
-        format!("{program} failed with status {}: {stderr}", output.status)
+    let mut message = crate::i18n::trf(
+        "{0} failed with status {1}",
+        &[program, &output.status.to_string()],
+    );
+    if !stderr.is_empty() {
+        message.push_str(": ");
+        message.push_str(&stderr);
     }
+    message
 }
 
 fn load_cli_plugin_manifest(path: &Path, enabled: bool) -> std::io::Result<InstalledPluginInfo> {
@@ -1179,9 +1281,9 @@ fn persist_updated_plugin(
     if updated {
         Ok(())
     } else {
-        Err(io::Error::other(format!(
-            "plugin {} changed while its update was in progress; retry the update",
-            expected.plugin_id
+        Err(io::Error::other(crate::i18n::trf(
+            "plugin {0} changed while its update was in progress; retry the update",
+            &[expected.plugin_id.as_str()],
         )))
     }
 }
@@ -1256,7 +1358,9 @@ fn plugin_list_from_response(
     let parsed: SuccessResponse =
         serde_json::from_value(response).map_err(std::io::Error::other)?;
     let ResponseResult::PluginList { mut plugins } = parsed.result else {
-        return Err(std::io::Error::other("expected plugin_list response"));
+        return Err(std::io::Error::other(crate::i18n::tr(
+            "expected plugin_list response",
+        )));
     };
     plugins.sort_by(|a, b| a.plugin_id.cmp(&b.plugin_id));
     Ok(plugins)
@@ -1395,66 +1499,124 @@ fn print_install_preview(
     existing: Option<&InstalledPluginInfo>,
     updating: bool,
 ) {
-    eprintln!(
-        "Plugin {} preview:",
-        if updating { "update" } else { "install" }
+    eprint!(
+        "{}",
+        install_preview_text(plugin, source, existing, updating)
     );
-    eprintln!("  id: {}", plugin.plugin_id);
-    eprintln!("  name: {}", plugin.name);
-    eprintln!("  version: {}", plugin.version);
+}
+
+/// Renders the plugin install or update preview that is printed before the
+/// confirmation prompt. The text holds one line per upstream `eprintln!` call,
+/// each ending with a newline, so printing it with a single `eprint!` writes the
+/// same bytes as the per-line calls wrote in English. Every line comes from
+/// its table entry, the warning lines included: in Chinese the fixed words
+/// of a line carry a Chinese note, and the warning text stays as it was.
+fn install_preview_text(
+    plugin: &InstalledPluginInfo,
+    source: &PluginSourceInfo,
+    existing: Option<&InstalledPluginInfo>,
+    updating: bool,
+) -> String {
+    let heading = if updating {
+        crate::i18n::tr("Plugin update preview:")
+    } else {
+        crate::i18n::tr("Plugin install preview:")
+    };
+    let mut lines = vec![heading.to_string()];
+    lines.push(crate::i18n::trf("  id: {0}", &[&plugin.plugin_id]));
+    lines.push(crate::i18n::trf("  name: {0}", &[&plugin.name]));
+    lines.push(crate::i18n::trf("  version: {0}", &[&plugin.version]));
     if let (Some(owner), Some(repo)) = (&source.owner, &source.repo) {
         let subdir = source
             .subdir
             .as_deref()
             .map(|subdir| format!("/{subdir}"))
             .unwrap_or_default();
-        eprintln!("  source: {owner}/{repo}{subdir}");
+        lines.push(crate::i18n::trf(
+            "  source: {0}/{1}{2}",
+            &[owner, repo, &subdir],
+        ));
     }
     if let Some(reference) = &source.requested_ref {
-        eprintln!("  ref: {reference}");
+        lines.push(crate::i18n::trf("  ref: {0}", &[reference]));
     }
     if let Some(commit) = &source.resolved_commit {
-        eprintln!("  commit: {commit}");
+        lines.push(crate::i18n::trf("  commit: {0}", &[commit]));
     }
-    eprintln!("  actions: {}", plugin.actions.len());
-    eprintln!("  startup commands: {}", plugin.startup.len());
-    eprintln!("  events: {}", plugin.events.len());
-    eprintln!("  panes: {}", plugin.panes.len());
-    eprintln!("  link handlers: {}", plugin.link_handlers.len());
-    eprintln!("  build commands: {}", plugin.build.len());
+    lines.push(crate::i18n::trf(
+        "  actions: {0}",
+        &[&plugin.actions.len().to_string()],
+    ));
+    lines.push(crate::i18n::trf(
+        "  startup commands: {0}",
+        &[&plugin.startup.len().to_string()],
+    ));
+    lines.push(crate::i18n::trf(
+        "  events: {0}",
+        &[&plugin.events.len().to_string()],
+    ));
+    lines.push(crate::i18n::trf(
+        "  panes: {0}",
+        &[&plugin.panes.len().to_string()],
+    ));
+    lines.push(crate::i18n::trf(
+        "  link handlers: {0}",
+        &[&plugin.link_handlers.len().to_string()],
+    ));
+    lines.push(crate::i18n::trf(
+        "  build commands: {0}",
+        &[&plugin.build.len().to_string()],
+    ));
     for build in &plugin.build {
         let support = if build_platform_supported(&build.platforms, &plugin.platforms) {
             String::new()
         } else {
-            format!(
-                " (skipped on {})",
-                plugin_platform_name(current_plugin_platform())
+            crate::i18n::trf(
+                " (skipped on {0})",
+                &[plugin_platform_name(current_plugin_platform())],
             )
         };
-        eprintln!("    build{}: {}", support, build.command.join(" "));
+        lines.push(crate::i18n::trf(
+            "    build{0}: {1}",
+            &[&support, &build.command.join(" ")],
+        ));
     }
     for startup in &plugin.startup {
-        eprintln!("    startup: {}", startup.command.join(" "));
+        lines.push(crate::i18n::trf(
+            "    startup: {0}",
+            &[&startup.command.join(" ")],
+        ));
     }
     for action in &plugin.actions {
-        eprintln!("    action {}: {}", action.id, action.command.join(" "));
+        lines.push(crate::i18n::trf(
+            "    action {0}: {1}",
+            &[&action.id, &action.command.join(" ")],
+        ));
     }
     for event in &plugin.events {
-        eprintln!("    event {}: {}", event.on, event.command.join(" "));
+        lines.push(crate::i18n::trf(
+            "    event {0}: {1}",
+            &[&event.on, &event.command.join(" ")],
+        ));
     }
     for pane in &plugin.panes {
-        eprintln!("    pane {}: {}", pane.id, pane.command.join(" "));
+        lines.push(crate::i18n::trf(
+            "    pane {0}: {1}",
+            &[&pane.id, &pane.command.join(" ")],
+        ));
     }
     for warning in &plugin.warnings {
-        eprintln!("  warning: {warning}");
+        lines.push(crate::i18n::trf("  warning: {0}", &[warning.as_str()]));
     }
     if let Some(existing) = existing {
-        eprintln!(
-            "  replaces: {} from {}",
-            existing.plugin_id,
-            source_display(existing)
-        );
+        lines.push(crate::i18n::trf(
+            "  replaces: {0} from {1}",
+            &[&existing.plugin_id, &source_display(existing)],
+        ));
     }
+    let mut text = lines.join("\n");
+    text.push('\n');
+    text
 }
 
 fn run_plugin_build_commands(
@@ -1484,9 +1646,9 @@ fn ensure_manifest_unchanged_after_build(
     if before == after {
         return Ok(());
     }
-    Err(io::Error::other(
+    Err(io::Error::other(crate::i18n::tr(
         "plugin build changed herdr-plugin.toml after install preview; aborting install",
-    ))
+    )))
 }
 
 fn run_plugin_build_command(
@@ -1503,7 +1665,7 @@ fn run_plugin_build_command(
             kind: PluginBuildFailureKind::Start {
                 error: io::Error::new(
                     io::ErrorKind::InvalidInput,
-                    "build command must not be empty",
+                    crate::i18n::tr("build command must not be empty"),
                 ),
             },
         }));
@@ -1610,23 +1772,42 @@ enum PluginBuildFailureKind {
     },
 }
 
+/// The line that reports a build command of a plugin that could not be
+/// started. The error text stands for what the operating system reports.
+fn plugin_build_start_failure_line(error: &std::io::Error) -> String {
+    format!("{}{error}", crate::i18n::tr("  error: failed to start: "))
+}
+
+/// The line that reports a build command of a plugin whose end could not be
+/// awaited. The error text stands for what the operating system reports.
+fn plugin_build_wait_failure_line(error: &std::io::Error) -> String {
+    format!(
+        "{}{error}",
+        crate::i18n::tr("  error: failed to wait for command: ")
+    )
+}
+
 impl fmt::Display for PluginBuildFailure {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        writeln!(f, "error: plugin build failed")?;
+        writeln!(f, "{}", crate::i18n::tr("error: plugin build failed"))?;
         write_build_context(f, &self.context)?;
         match &self.kind {
             PluginBuildFailureKind::Start { error } => {
-                writeln!(f, "  error: failed to start: {error}")?;
+                writeln!(f, "{}", plugin_build_start_failure_line(error))?;
             }
             PluginBuildFailureKind::Wait { error } => {
-                writeln!(f, "  error: failed to wait for command: {error}")?;
+                writeln!(f, "{}", plugin_build_wait_failure_line(error))?;
             }
             PluginBuildFailureKind::Exit {
                 status,
                 stdout,
                 stderr,
             } => {
-                writeln!(f, "  status: {status}")?;
+                writeln!(
+                    f,
+                    "{}",
+                    crate::i18n::trf("  status: {0}", &[&status.to_string()])
+                )?;
                 write_output_section(f, "stderr", stderr)?;
                 write_output_section(f, "stdout", stdout)?;
             }
@@ -1636,14 +1817,28 @@ impl fmt::Display for PluginBuildFailure {
 }
 
 fn write_build_context(f: &mut fmt::Formatter<'_>, context: &PluginBuildContext) -> fmt::Result {
-    writeln!(f, "  plugin: {}", context.plugin_id)?;
     writeln!(
         f,
-        "  build: {}/{}",
-        context.build_index, context.build_total
+        "{}",
+        crate::i18n::trf("  plugin: {0}", &[&context.plugin_id])
     )?;
-    writeln!(f, "  cwd: {}", context.cwd)?;
-    writeln!(f, "  command: {}", context.command.join(" "))
+    writeln!(
+        f,
+        "{}",
+        crate::i18n::trf(
+            "  build: {0}/{1}",
+            &[
+                &context.build_index.to_string(),
+                &context.build_total.to_string(),
+            ],
+        )
+    )?;
+    writeln!(f, "{}", crate::i18n::trf("  cwd: {0}", &[&context.cwd]))?;
+    writeln!(
+        f,
+        "{}",
+        crate::i18n::trf("  command: {0}", &[&context.command.join(" ")])
+    )
 }
 
 fn write_output_section(
@@ -1659,7 +1854,11 @@ fn write_output_section(
     if output.truncated {
         writeln!(
             f,
-            "{label}: showing last {PLUGIN_BUILD_OUTPUT_MAX_BYTES} bytes; earlier output omitted"
+            "{}",
+            crate::i18n::trf(
+                "{0}: showing last {1} bytes; earlier output omitted",
+                &[label, &PLUGIN_BUILD_OUTPUT_MAX_BYTES.to_string()]
+            )
         )?;
     } else {
         writeln!(f, "{label}:")?;
@@ -1740,11 +1939,32 @@ fn plugin_platform_name(platform: PluginPlatform) -> &'static str {
     }
 }
 
+/// The yes/no question printed before a plugin is installed or updated.
+///
+/// The prompt is interface text and is translated together with its `[y/N]`
+/// suffix; `confirm_with` writes it unchanged.
+fn confirmation_prompt(updating: bool) -> &'static str {
+    if updating {
+        crate::i18n::tr("Update this plugin? [y/N] ")
+    } else {
+        crate::i18n::tr("Install this plugin? [y/N] ")
+    }
+}
+
 fn confirm(prompt: &str) -> std::io::Result<bool> {
-    eprint!("{prompt} [y/N] ");
-    io::stderr().flush()?;
+    confirm_with(io::stderr(), io::stdin().lock(), prompt)
+}
+
+/// Writes `prompt`, reads one line of input and reports whether it is a yes.
+fn confirm_with(
+    mut out: impl io::Write,
+    mut input: impl io::BufRead,
+    prompt: &str,
+) -> std::io::Result<bool> {
+    write!(out, "{prompt}")?;
+    out.flush()?;
     let mut line = String::new();
-    io::stdin().read_line(&mut line)?;
+    input.read_line(&mut line)?;
     Ok(matches!(line.trim(), "y" | "Y" | "yes" | "YES" | "Yes"))
 }
 
@@ -1838,6 +2058,7 @@ fn print_plugin_pane_help() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::i18n::testing::assert_two_part_message;
 
     #[test]
     fn machine_plugin_connection_errors_never_use_local_offline_state() {
@@ -2102,5 +2323,412 @@ mod tests {
         let _ = std::fs::remove_dir_all(config_dir);
         let _ = std::fs::remove_dir_all(state_dir);
         let _ = std::fs::remove_dir_all(legacy_dir);
+    }
+
+    fn exit_status(code: i32) -> ExitStatus {
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::ExitStatusExt;
+            ExitStatus::from_raw(code as u32)
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::ExitStatusExt;
+            ExitStatus::from_raw(code)
+        }
+    }
+
+    fn without_chinese_notes(line: &str) -> String {
+        let mut text = String::new();
+        let mut rest = line;
+        while let Some(start) = rest.find('（') {
+            let Some(len) = rest[start..].find('）') else {
+                panic!("unclosed Chinese note in {line:?}");
+            };
+            let end = start + len + '）'.len_utf8();
+            text.push_str(&rest[..start]);
+            rest = &rest[end..];
+        }
+        text.push_str(rest);
+        text
+    }
+
+    fn preview_fixture() -> (InstalledPluginInfo, PluginSourceInfo, InstalledPluginInfo) {
+        let unsupported = match current_plugin_platform() {
+            crate::api::schema::PluginPlatform::Windows => {
+                crate::api::schema::PluginPlatform::Linux
+            }
+            _ => crate::api::schema::PluginPlatform::Windows,
+        };
+        let mut plugin = github_plugin("examples.preview", "owner", "repo", Some("plugins/demo"));
+        plugin.build = vec![
+            crate::api::schema::PluginManifestBuild {
+                platforms: None,
+                command: vec!["cargo".to_string(), "build".to_string()],
+            },
+            crate::api::schema::PluginManifestBuild {
+                platforms: Some(vec![unsupported]),
+                command: vec!["make".to_string()],
+            },
+        ];
+        plugin.startup = vec![serde_json::from_value(serde_json::json!({
+            "command": ["echo", "startup"]
+        }))
+        .unwrap()];
+        plugin.actions = vec![serde_json::from_value(serde_json::json!({
+            "id": "open",
+            "title": "Open",
+            "command": ["echo", "action"]
+        }))
+        .unwrap()];
+        plugin.events = vec![serde_json::from_value(serde_json::json!({
+            "on": "session_start",
+            "command": ["echo", "event"]
+        }))
+        .unwrap()];
+        plugin.panes = vec![serde_json::from_value(serde_json::json!({
+            "id": "main",
+            "title": "Main",
+            "command": ["echo", "pane"]
+        }))
+        .unwrap()];
+        plugin.link_handlers = vec![serde_json::from_value(serde_json::json!({
+            "id": "link",
+            "title": "Link",
+            "pattern": "https://example.com",
+            "action": "open"
+        }))
+        .unwrap()];
+        plugin.warnings = vec!["check the config".to_string()];
+        let source = PluginSourceInfo {
+            owner: Some("owner".to_string()),
+            repo: Some("repo".to_string()),
+            subdir: Some("plugins/demo".to_string()),
+            requested_ref: Some("v1.2.3".to_string()),
+            resolved_commit: Some("abc123".to_string()),
+            ..PluginSourceInfo::default()
+        };
+        let existing = github_plugin("examples.previous", "owner", "repo", None);
+        (plugin, source, existing)
+    }
+
+    #[test]
+    fn install_preview_text_keeps_upstream_lines_in_english() {
+        let _restore = crate::i18n::testing::RestoreLang::new(crate::i18n::Lang::En);
+        let (plugin, source, existing) = preview_fixture();
+
+        let text = install_preview_text(&plugin, &source, Some(&existing), true);
+
+        assert_eq!(
+            text,
+            format!(
+                concat!(
+                    "Plugin {} preview:\n",
+                    "  id: {}\n",
+                    "  name: {}\n",
+                    "  version: {}\n",
+                    "  source: {}/{}{}\n",
+                    "  ref: {}\n",
+                    "  commit: {}\n",
+                    "  actions: {}\n",
+                    "  startup commands: {}\n",
+                    "  events: {}\n",
+                    "  panes: {}\n",
+                    "  link handlers: {}\n",
+                    "  build commands: {}\n",
+                    "    build{}: {}\n",
+                    "    build{}: {}\n",
+                    "    startup: {}\n",
+                    "    action {}: {}\n",
+                    "    event {}: {}\n",
+                    "    pane {}: {}\n",
+                    "  warning: {}\n",
+                    "  replaces: {} from {}\n",
+                ),
+                "update",
+                "examples.preview",
+                "Test Plugin",
+                "0.1.0",
+                "owner",
+                "repo",
+                "/plugins/demo",
+                "v1.2.3",
+                "abc123",
+                1,
+                1,
+                1,
+                1,
+                1,
+                2,
+                "",
+                "cargo build",
+                format!(
+                    " (skipped on {})",
+                    plugin_platform_name(current_plugin_platform())
+                ),
+                "make",
+                "echo startup",
+                "open",
+                "echo action",
+                "session_start",
+                "echo event",
+                "main",
+                "echo pane",
+                "check the config",
+                "examples.previous",
+                "github:owner/repo@abc123"
+            )
+        );
+
+        let text = install_preview_text(&plugin, &source, None, false);
+
+        assert!(text.starts_with("Plugin install preview:\n"), "{text}");
+        assert!(text.ends_with("  warning: check the config\n"), "{text}");
+        assert!(!text.contains("replaces:"), "{text}");
+    }
+
+    #[test]
+    fn install_preview_text_adds_chinese_notes_in_chinese() {
+        let (plugin, source, existing) = preview_fixture();
+        let english = {
+            let _restore = crate::i18n::testing::RestoreLang::new(crate::i18n::Lang::En);
+            install_preview_text(&plugin, &source, Some(&existing), true)
+        };
+        let _restore = crate::i18n::testing::RestoreLang::new(crate::i18n::Lang::Zh);
+
+        let chinese = install_preview_text(&plugin, &source, Some(&existing), true);
+
+        assert_eq!(
+            chinese
+                .lines()
+                .map(without_chinese_notes)
+                .collect::<Vec<_>>(),
+            english.lines().collect::<Vec<_>>()
+        );
+        assert!(
+            chinese.starts_with("Plugin update preview:（插件更新预览：）\n"),
+            "{chinese}"
+        );
+        assert!(
+            chinese.contains(&format!("  id: {}（标识）\n", plugin.plugin_id)),
+            "{chinese}"
+        );
+        assert!(
+            chinese.contains("\n  warning（警告）: check the config\n"),
+            "{chinese}"
+        );
+    }
+
+    fn start_failure(context: &PluginBuildContext) -> PluginBuildFailure {
+        PluginBuildFailure {
+            context: context.clone(),
+            kind: PluginBuildFailureKind::Start {
+                error: io::Error::other("spawn failed"),
+            },
+        }
+    }
+
+    #[test]
+    fn plugin_build_failure_report_keeps_upstream_text_in_english() {
+        let _restore = crate::i18n::testing::RestoreLang::new(crate::i18n::Lang::En);
+        let context = plugin_build_context(
+            "examples.demo",
+            1,
+            2,
+            Path::new("/tmp/demo"),
+            &["cargo".to_string(), "build".to_string()],
+        );
+        let report = "error: plugin build failed\n  plugin: examples.demo\n  build: 1/2\n  cwd: /tmp/demo\n  command: cargo build\n";
+
+        assert_eq!(
+            start_failure(&context).to_string(),
+            format!("{report}  error: failed to start: spawn failed\n")
+        );
+        let wait = PluginBuildFailure {
+            context: context.clone(),
+            kind: PluginBuildFailureKind::Wait {
+                error: io::Error::other("wait failed"),
+            },
+        };
+        assert_eq!(
+            wait.to_string(),
+            format!("{report}  error: failed to wait for command: wait failed\n")
+        );
+        let status = exit_status(7);
+        let exit = PluginBuildFailure {
+            context,
+            kind: PluginBuildFailureKind::Exit {
+                status,
+                stdout: CappedOutput {
+                    text: "ok\n".to_string(),
+                    truncated: false,
+                },
+                stderr: CappedOutput {
+                    text: "boom\n".to_string(),
+                    truncated: true,
+                },
+            },
+        };
+        assert_eq!(
+            exit.to_string(),
+            format!(
+                "{report}  status: {status}\n\nstderr: showing last {} bytes; earlier output omitted\nboom\n\nstdout:\nok\n",
+                PLUGIN_BUILD_OUTPUT_MAX_BYTES
+            )
+        );
+    }
+
+    #[test]
+    fn plugin_build_failure_report_adds_chinese_notes_in_chinese() {
+        let context = plugin_build_context(
+            "examples.demo",
+            1,
+            2,
+            Path::new("/tmp/demo"),
+            &["cargo".to_string(), "build".to_string()],
+        );
+        let english = {
+            let _restore = crate::i18n::testing::RestoreLang::new(crate::i18n::Lang::En);
+            start_failure(&context).to_string()
+        };
+        let _restore = crate::i18n::testing::RestoreLang::new(crate::i18n::Lang::Zh);
+
+        let chinese = start_failure(&context).to_string();
+
+        assert_eq!(
+            chinese,
+            "error: plugin build failed（错误：插件构建失败）\n  plugin: examples.demo（插件）\n  build: 1/2（第 1 个构建，共 2 个）\n  cwd: /tmp/demo（工作目录）\n  command: cargo build（命令）\n  error: failed to start（错误：启动失败）: spawn failed\n"
+        );
+        assert_eq!(without_chinese_notes(&chinese), english);
+    }
+
+    fn command_output(status: ExitStatus, stderr: &[u8]) -> std::process::Output {
+        std::process::Output {
+            status,
+            stdout: Vec::new(),
+            stderr: stderr.to_vec(),
+        }
+    }
+
+    #[test]
+    fn command_failure_message_keeps_upstream_text_in_english() {
+        let _restore = crate::i18n::testing::RestoreLang::new(crate::i18n::Lang::En);
+        let status = exit_status(3);
+
+        assert_eq!(
+            command_failure_message("git", &command_output(status, b"boom\n")),
+            format!("git failed with status {status}: boom")
+        );
+        assert_eq!(
+            command_failure_message("git", &command_output(status, b" \n")),
+            format!("git failed with status {status}")
+        );
+    }
+
+    #[test]
+    fn command_failure_message_adds_chinese_note_in_chinese() {
+        let _restore = crate::i18n::testing::RestoreLang::new(crate::i18n::Lang::Zh);
+        let status = exit_status(3);
+
+        assert_eq!(
+            command_failure_message("git", &command_output(status, b"boom\n")),
+            format!("git failed with status {status}（git 失败，退出状态为 {status}）: boom")
+        );
+    }
+
+    // The expected English text is the sentence of the upstream Herdr source:
+    // the plugin commands in src/cli/plugin.rs. The error texts stand for what
+    // the update, the installation, the cleanup and the operating system
+    // report.
+    #[test]
+    fn plugin_error_lines_keep_the_upstream_sentences() {
+        let plugin_id = "examples.demo";
+        let err = std::io::Error::other("boom");
+        let installation = Path::new("/tmp/demo");
+        let cleanup_err = std::io::Error::other("denied");
+        assert_two_part_message(
+            || plugin_update_error_line(plugin_id, &err),
+            &["error updating {0}"],
+            &format!("error updating {plugin_id}: {err}"),
+        );
+        assert_two_part_message(
+            || failed_installation_kept_error(&err, installation, &cleanup_err).to_string(),
+            &["could not remove failed installation at {0}: "],
+            &format!(
+                "{err}; could not remove failed installation at {}: {cleanup_err}",
+                installation.display()
+            ),
+        );
+        assert_two_part_message(
+            || plugin_cleanup_deferred_line(&err),
+            &["Plugin cleanup deferred: "],
+            &format!("Plugin cleanup deferred: {err}"),
+        );
+        let error = std::io::Error::other("spawn failed");
+        assert_two_part_message(
+            || plugin_build_start_failure_line(&error),
+            &["  error: failed to start: "],
+            &format!("  error: failed to start: {error}"),
+        );
+        assert_two_part_message(
+            || plugin_build_wait_failure_line(&error),
+            &["  error: failed to wait for command: "],
+            &format!("  error: failed to wait for command: {error}"),
+        );
+    }
+
+    #[test]
+    fn command_failure_message_keeps_the_english_text_in_chinese() {
+        let program = "git";
+        let output = command_output(exit_status(3), b"boom\n");
+        let stderr = "boom";
+        assert_two_part_message(
+            || command_failure_message(program, &output),
+            &["{0} failed with status {1}"],
+            &format!("{program} failed with status {}: {stderr}", output.status),
+        );
+        let output = command_output(exit_status(3), b" \n");
+        assert_two_part_message(
+            || command_failure_message(program, &output),
+            &["{0} failed with status {1}"],
+            &format!("{program} failed with status {}", output.status),
+        );
+    }
+
+    #[test]
+    fn plugin_confirmation_prompts_follow_the_language() {
+        // Upstream printed the question and then " [y/N] " in one write (src/cli/plugin.rs:
+        // the caller of `confirm`, and `fn confirm`).
+        let upstream_line = |question: &str| format!("{question} [y/N] ");
+        let asked = |updating: bool, answer: &str| {
+            let mut line = Vec::new();
+            let accepted =
+                confirm_with(&mut line, answer.as_bytes(), confirmation_prompt(updating))
+                    .expect("the prompt is written and one line is read");
+            (String::from_utf8(line).expect("UTF-8"), accepted)
+        };
+        // The two prompts are interface text: in Chinese they are Chinese only,
+        // with nothing left in English.
+        {
+            let _restore = crate::i18n::testing::RestoreLang::new(crate::i18n::Lang::Zh);
+            assert_eq!(asked(true, "y\n"), ("更新此插件？[y/N] ".to_string(), true));
+            assert_eq!(
+                asked(false, "yes\n"),
+                ("安装此插件？[y/N] ".to_string(), true)
+            );
+            assert_eq!(
+                asked(true, "n\n"),
+                ("更新此插件？[y/N] ".to_string(), false)
+            );
+            assert_eq!(
+                asked(false, "\n"),
+                ("安装此插件？[y/N] ".to_string(), false)
+            );
+        }
+        {
+            let _restore = crate::i18n::testing::RestoreLang::new(crate::i18n::Lang::En);
+            assert_eq!(asked(true, "y\n").0, upstream_line("Update this plugin?"));
+            assert_eq!(asked(false, "n\n").0, upstream_line("Install this plugin?"));
+        }
     }
 }

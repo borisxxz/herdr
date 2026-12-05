@@ -90,18 +90,26 @@ pub(crate) fn test_config_env_lock() -> &'static std::sync::Mutex<()> {
     LOCK.get_or_init(|| std::sync::Mutex::new(()))
 }
 
+/// `test_config_env_lock`, taken so that a test which failed earlier
+/// while holding the lock does not fail the tests that come after it.
+#[cfg(test)]
+pub(crate) fn lock_test_config_env() -> std::sync::MutexGuard<'static, ()> {
+    test_config_env_lock().lock().unwrap_or_else(|e| e.into_inner())
+}
+
 impl Config {
     pub fn should_show_onboarding(&self) -> bool {
         self.onboarding.unwrap_or(true)
     }
 
     /// Display language for user-facing UI text. An explicit `language`
-    /// setting wins; otherwise follow the OS UI language.
+    /// setting wins; otherwise the `HERDR_LANGUAGE` environment variable
+    /// applies when it names a language, and then the OS UI language.
     pub fn language(&self) -> crate::i18n::Lang {
         self.language
             .as_deref()
             .and_then(crate::i18n::Lang::parse)
-            .unwrap_or_else(crate::i18n::Lang::from_system)
+            .unwrap_or_else(crate::i18n::Lang::from_env_or_system)
     }
 
     /// True when the config names a recognized language, i.e. the user
@@ -109,7 +117,7 @@ impl Config {
     pub fn language_is_explicit(&self) -> bool {
         self.language
             .as_deref()
-            .map_or(false, |value| crate::i18n::Lang::parse(value).is_some())
+            .is_some_and(|value| crate::i18n::Lang::parse(value).is_some())
     }
 
     pub fn kitty_graphics_enabled(&self) -> bool {

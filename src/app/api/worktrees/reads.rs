@@ -52,9 +52,13 @@ impl SourceInput {
                     ApiFailure::new(
                         "not_git_worktree",
                         if self.workspace_id.is_some() {
-                            "Herdr worktree actions require a workspace inside a Git work tree"
+                            crate::i18n::tr(
+                                "Herdr worktree actions require a workspace inside a Git work tree",
+                            )
                         } else {
-                            crate::i18n::tr("Herdr worktree actions require a path inside a Git work tree")
+                            crate::i18n::tr(
+                                "Herdr worktree actions require a path inside a Git work tree",
+                            )
                         },
                     )
                 })?;
@@ -73,7 +77,7 @@ impl SourceInput {
 fn linked_source_error() -> ApiFailure {
     ApiFailure::new(
         "linked_worktree_source",
-        "New and open worktree actions start from the repo parent workspace.",
+        crate::i18n::tr("New and open worktree actions start from the repo parent workspace."),
     )
 }
 
@@ -86,7 +90,7 @@ impl App {
         if workspace_id.is_some() && cwd.is_some() {
             return Err(ApiFailure::new(
                 "invalid_request",
-                "only one of workspace_id or cwd may be supplied",
+                crate::i18n::tr("only one of workspace_id or cwd may be supplied"),
             ));
         }
         if let Some(cwd) = cwd {
@@ -101,7 +105,7 @@ impl App {
             self.parse_workspace_id(workspace_id).ok_or_else(|| {
                 ApiFailure::new(
                     "workspace_not_found",
-                    format!("workspace {workspace_id} not found"),
+                    crate::i18n::trf("workspace {0} not found", &[workspace_id]),
                 )
             })?
         } else {
@@ -116,7 +120,9 @@ impl App {
                 .ok_or_else(|| {
                     ApiFailure::new(
                         "invalid_request",
-                        "workspace_id or cwd is required when no workspace is active",
+                        crate::i18n::tr(
+                            "workspace_id or cwd is required when no workspace is active",
+                        ),
                     )
                 })?
         };
@@ -176,7 +182,7 @@ impl App {
             let _ = respond_to.send(encode_error(
                 request.id,
                 "worktree_busy",
-                "too many worktree checks are pending; retry shortly",
+                crate::i18n::tr("too many worktree checks are pending; retry shortly"),
             ));
             return;
         };
@@ -229,7 +235,10 @@ impl App {
             let _ = spawn_error_response.send(encode_error(
                 request_id,
                 "worktree_list_failed",
-                format!("could not start worktree discovery: {err}"),
+                crate::i18n::trf(
+                    "could not start worktree discovery: {0}",
+                    &[&err.to_string()],
+                ),
             ));
         }
     }
@@ -287,7 +296,9 @@ impl App {
                         data.entries
                             .into_iter()
                             .next()
-                            .expect("open discovery selects one worktree"),
+                            .unwrap_or_else(|| {
+                                panic!("{}", crate::i18n::tr("open discovery selects one worktree"))
+                            }),
                     ),
                     _ => unreachable!("only worktree list/open use background discovery"),
                 }

@@ -112,7 +112,7 @@ fn server_update_agent_manifests(args: &[String]) -> std::io::Result<i32> {
             if json {
                 return super::print_response(&agent_manifest_update_error_response(&err));
             }
-            eprintln!("failed to update agent detection manifests: {err}");
+            eprintln!("{}", agent_manifest_update_failure_line(&err));
             return Ok(1);
         }
     };
@@ -155,6 +155,15 @@ fn agent_manifest_update_error_response(err: &str) -> serde_json::Value {
             "message": err,
         }
     })
+}
+
+/// The line that reports a failed update of the agent detection manifests.
+/// The error text stands for what the update reports.
+fn agent_manifest_update_failure_line(err: &str) -> String {
+    format!(
+        "{}{err}",
+        crate::i18n::tr("failed to update agent detection manifests: ")
+    )
 }
 
 fn print_agent_manifest_status(response: &serde_json::Value) {
@@ -277,6 +286,7 @@ fn print_server_help() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::i18n::testing::assert_two_part_message;
 
     #[test]
     fn update_agent_manifest_status_fetches_reloads_then_reads_status() {
@@ -374,5 +384,18 @@ mod tests {
         );
         assert_eq!(params.expected_protocol, Some(9));
         assert_eq!(params.expected_version.as_deref(), Some("0.6.2"));
+    }
+
+    // The expected English text is the sentence of the upstream Herdr source:
+    // the server commands in src/cli/server.rs. The error text stands for what
+    // the update reports.
+    #[test]
+    fn agent_manifest_update_failure_line_keeps_the_upstream_sentence() {
+        let err = "network unavailable";
+        assert_two_part_message(
+            || agent_manifest_update_failure_line(err),
+            &["failed to update agent detection manifests: "],
+            &format!("failed to update agent detection manifests: {err}"),
+        );
     }
 }

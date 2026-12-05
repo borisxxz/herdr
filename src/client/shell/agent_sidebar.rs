@@ -122,13 +122,7 @@ pub(super) fn render_agent_panel_header(
         crate::config::AgentPanelSortConfig::Spaces => crate::i18n::tr("grouped"),
         crate::config::AgentPanelSortConfig::Priority => crate::i18n::tr("priority"),
     });
-    let sort_text_width = display_width(sort_label);
-    if (area.width as usize) < sort_text_width {
-        // Sidebar too narrow for the label: skip rather than draw a clipped
-        // character fragment.
-        return true;
-    }
-    let sort_width = sort_text_width as u16;
+    let sort_width = display_width(sort_label).min(area.width as usize) as u16;
     let sort_rect = Rect::new(
         area.right().saturating_sub(sort_width),
         area.y + 1,

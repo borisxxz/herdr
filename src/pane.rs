@@ -2057,7 +2057,10 @@ fn resolve_shell_for_login_mode(shell: &str) -> io::Result<String> {
             .ok_or_else(|| {
                 io::Error::new(
                     io::ErrorKind::NotFound,
-                    format!("login shell {shell:?} is not executable"),
+                    crate::i18n::trf(
+                        "login shell {0} is not executable",
+                        &[&format!("{shell:?}")],
+                    ),
                 )
             });
     }
@@ -2072,7 +2075,10 @@ fn resolve_shell_for_login_mode(shell: &str) -> io::Result<String> {
         .ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::NotFound,
-                format!("login shell {shell:?} was not found on PATH"),
+                crate::i18n::trf(
+                    "login shell {0} was not found on PATH",
+                    &[&format!("{shell:?}")],
+                ),
             )
         })
 }
@@ -2471,7 +2477,7 @@ impl PaneRuntime {
         let Some((program, args)) = argv.split_first() else {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
-                "argv must not be empty",
+                crate::i18n::tr("argv must not be empty"),
             ));
         };
         let mut cmd = CommandBuilder::new(program);

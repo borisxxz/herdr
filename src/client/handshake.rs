@@ -255,19 +255,24 @@ pub(super) fn do_handshake(
             return Err(ClientError::Protocol(protocol::FramingError::Io(
                 io::Error::new(
                     io::ErrorKind::InvalidData,
-                    "server does not support the stable Herdr endpoint protocol; update this machine",
+                    crate::i18n::tr(
+                        "server does not support the stable Herdr endpoint protocol; update this machine",
+                    ),
                 ),
             )));
         };
         if kind != ENDPOINT_WELCOME_KIND {
             return Err(ClientError::Protocol(protocol::FramingError::Io(
-                io::Error::new(io::ErrorKind::InvalidData, "expected endpoint welcome"),
+                io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    crate::i18n::tr("expected endpoint welcome"),
+                ),
             )));
         }
         let welcome: EndpointServerWelcome = serde_json::from_str(&data).map_err(|error| {
             ClientError::Protocol(protocol::FramingError::Io(io::Error::new(
                 io::ErrorKind::InvalidData,
-                format!("invalid endpoint welcome: {error}"),
+                crate::i18n::trf("invalid endpoint welcome: {0}", &[&error.to_string()]),
             )))
         })?;
         if let Some(error) = welcome.error {
@@ -284,7 +289,10 @@ pub(super) fn do_handshake(
         {
             return Err(ClientError::HandshakeRejected {
                 version: welcome.generation,
-                error: "server has no compatible endpoint core; update this machine".into(),
+                error: crate::i18n::tr(
+                    "server has no compatible endpoint core; update this machine",
+                )
+                .into(),
             });
         }
         info!(
@@ -316,7 +324,10 @@ pub(super) fn do_handshake(
             })
         }
         _ => Err(ClientError::Protocol(protocol::FramingError::Io(
-            io::Error::new(io::ErrorKind::InvalidData, "expected Welcome message"),
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                crate::i18n::tr("expected Welcome message"),
+            ),
         ))),
     }
 }

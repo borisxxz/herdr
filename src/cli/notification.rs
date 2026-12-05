@@ -66,7 +66,7 @@ fn parse_notification_show_args(
             "--body" => {
                 let Some(value) = args.get(index + 1) else {
                     return Err(NotificationShowArgError::Message(
-                        "missing value for --body".into(),
+                        crate::i18n::trf("missing value for {0}", &["--body"]).into(),
                     ));
                 };
                 body = Some(value.clone());
@@ -75,7 +75,7 @@ fn parse_notification_show_args(
             "--position" => {
                 let Some(value) = args.get(index + 1) else {
                     return Err(NotificationShowArgError::Message(
-                        "missing value for --position".into(),
+                        crate::i18n::trf("missing value for {0}", &["--position"]).into(),
                     ));
                 };
                 position = Some(parse_toast_position(value)?);
@@ -84,15 +84,16 @@ fn parse_notification_show_args(
             "--sound" => {
                 let Some(value) = args.get(index + 1) else {
                     return Err(NotificationShowArgError::Message(
-                        "missing value for --sound".into(),
+                        crate::i18n::trf("missing value for {0}", &["--sound"]).into(),
                     ));
                 };
                 sound = parse_notification_sound(value)?;
                 index += 2;
             }
             other => {
-                return Err(NotificationShowArgError::Message(format!(
-                    "unknown option: {other}"
+                return Err(NotificationShowArgError::Message(crate::i18n::trf(
+                    "unknown option: {0}",
+                    &[&other],
                 )));
             }
         }
@@ -112,8 +113,9 @@ fn parse_toast_position(value: &str) -> Result<ToastHerdrPosition, NotificationS
         "top-right" => Ok(ToastHerdrPosition::TopRight),
         "bottom-left" => Ok(ToastHerdrPosition::BottomLeft),
         "bottom-right" => Ok(ToastHerdrPosition::BottomRight),
-        _ => Err(NotificationShowArgError::Message(format!(
-            "invalid position: {value} (expected top-left, top-right, bottom-left, or bottom-right)"
+        _ => Err(NotificationShowArgError::Message(crate::i18n::trf(
+            "invalid position: {0} (expected top-left, top-right, bottom-left, or bottom-right)",
+            &[&value],
         ))),
     }
 }
@@ -125,8 +127,9 @@ fn parse_notification_sound(
         "none" => Ok(NotificationShowSound::None),
         "done" => Ok(NotificationShowSound::Done),
         "request" => Ok(NotificationShowSound::Request),
-        _ => Err(NotificationShowArgError::Message(format!(
-            "invalid sound: {value} (expected none, done, or request)"
+        _ => Err(NotificationShowArgError::Message(crate::i18n::trf(
+            "invalid sound: {0} (expected none, done, or request)",
+            &[&value],
         ))),
     }
 }

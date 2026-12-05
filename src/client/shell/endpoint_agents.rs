@@ -66,7 +66,7 @@ pub(super) fn render_expanded(
         buffer,
         area,
         &rows,
-        agent_view_label.map(|_| " no matching agents"),
+        agent_view_label.map(|_| crate::i18n::tr(" no matching agents")),
         config,
         agent_scroll,
         hits,
@@ -168,7 +168,7 @@ fn agent_rows(
         agent.focused &= row.endpoint.endpoint_id == active_endpoint_id;
         Some(EndpointAgentRow {
             endpoint_id: row.endpoint.endpoint_id.clone(),
-            machine_label: row.endpoint.label.to_owned(),
+            machine_label: row.endpoint.display_label().to_owned(),
             stale: row.endpoint.stale(),
             agent,
         })

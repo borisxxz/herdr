@@ -392,15 +392,20 @@ pub(super) enum ClientSettingsSection {
     Sound,
     Toast,
     Integrations,
+    Language,
 }
 
 impl ClientSettingsSection {
+    // The language section comes last, so the five tabs of the upstream
+    // interface keep their places. The tab key still reaches it when a
+    // narrow terminal has no room for its label.
     pub(super) const ALL: &[Self] = &[
         Self::Theme,
         Self::Indicators,
         Self::Sound,
         Self::Toast,
         Self::Integrations,
+        Self::Language,
     ];
 
     pub(super) fn label(self) -> &'static str {
@@ -410,6 +415,7 @@ impl ClientSettingsSection {
             Self::Sound => crate::i18n::tr("sound"),
             Self::Toast => crate::i18n::tr("toasts"),
             Self::Integrations => crate::i18n::tr("integrations"),
+            Self::Language => crate::i18n::tr("language"),
         }
     }
 }
@@ -447,26 +453,34 @@ pub(super) struct ClientWorktreeOpenEntry {
 }
 
 impl ClientWorktreeOpenEntry {
-    pub(super) fn status_label(&self) -> &'static str {
+    /// The status word as upstream spells it. Queries match this spelling
+    /// whatever the interface language is.
+    pub(super) fn status_word(&self) -> &'static str {
         if self.open_workspace_id.is_some() {
-            crate::i18n::tr("open")
+            "open"
         } else if self.branch.is_some() {
             ""
         } else if self.is_detached && self.is_linked_worktree {
-            crate::i18n::tr("detached")
+            "detached"
         } else {
-            crate::i18n::tr("root")
+            "root"
         }
+    }
+
+    /// The status word in the interface language, for the list to show.
+    pub(super) fn status_label(&self) -> &'static str {
+        crate::i18n::tr(self.status_word())
     }
 
     pub(super) fn matches_query(&self, query: &str) -> bool {
         let query = query.trim().to_lowercase();
         query.is_empty()
             || format!(
-                "{} {} {} {}",
+                "{} {} {} {} {}",
                 self.label,
                 self.branch.as_deref().unwrap_or_default(),
                 self.path,
+                self.status_word(),
                 self.status_label()
             )
             .to_lowercase()
@@ -968,6 +982,10 @@ pub(crate) struct ClientShellState {
     pub(super) next_request_id: u64,
     pub(super) pending_requests: HashMap<String, PendingEndpointRequest>,
     pub(super) pending_integration_installs: usize,
+    /// Set when the interface language is chosen while no server is
+    /// connected. The config file already holds the choice; the server is
+    /// told to read it again once the welcome screen is completed.
+    pub(super) language_pick_awaiting_server: bool,
     pub(super) pending_notifications: Vec<ClientPendingNotification>,
     pub(super) visible_notification: Option<ClientVisibleNotification>,
     pub(super) queued_notifications: VecDeque<ClientVisibleNotification>,
@@ -1134,6 +1152,7 @@ impl ClientShellState {
             next_request_id: 1,
             pending_requests: HashMap::new(),
             pending_integration_installs: 0,
+            language_pick_awaiting_server: false,
             pending_notifications: Vec::new(),
             visible_notification: None,
             queued_notifications: VecDeque::new(),
@@ -1914,5 +1933,57 @@ impl ClientShellState {
         self.pending_pane_surface = None;
         self.hits = ShellHitMap::default();
         self.host_mouse_pixels = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ClientWorktreeOpenEntry;
+    use crate::i18n::Lang;
+
+    fn entry(open_workspace_id: Option<&str>) -> ClientWorktreeOpenEntry {
+        ClientWorktreeOpenEntry {
+            path: "D:/repo".into(),
+            branch: None,
+            is_linked_worktree: false,
+            is_detached: false,
+            open_workspace_id: open_workspace_id.map(str::to_owned),
+            label: "main".into(),
+        }
+    }
+
+    /// The list shows the status word in the interface language. A query
+    /// keeps matching the word as upstream spells it and also matches the
+    /// word as it is shown.
+    #[test]
+    fn worktree_open_status_matches_both_spellings() {
+        let opened = entry(Some("ws-1"));
+        {
+            let _restore = crate::i18n::testing::RestoreLang::new(Lang::En);
+            assert_eq!(opened.status_word(), "open");
+            assert_eq!(opened.status_label(), "open");
+            assert!(opened.matches_query("open"));
+            assert!(opened.matches_query("OPEN"));
+        }
+        let _restore = crate::i18n::testing::RestoreLang::new(Lang::Zh);
+        assert_eq!(opened.status_word(), "open");
+        assert_eq!(opened.status_label(), crate::i18n::zh("open"));
+        assert_ne!(opened.status_label(), "open");
+        assert!(opened.matches_query("open"));
+        assert!(opened.matches_query(crate::i18n::zh("open")));
+
+        let root = entry(None);
+        assert_eq!(root.status_word(), "root");
+        assert!(root.matches_query("root"));
+        assert!(root.matches_query(crate::i18n::zh("root")));
+        assert!(!root.matches_query("open"));
+
+        let detached = ClientWorktreeOpenEntry {
+            is_linked_worktree: true,
+            is_detached: true,
+            ..entry(None)
+        };
+        assert_eq!(detached.status_word(), "detached");
+        assert!(detached.matches_query(crate::i18n::zh("detached")));
     }
 }

@@ -208,7 +208,12 @@ impl ActionKeybinds {
             match parse_binding_string(label) {
                 Some(ParsedBinding::Single(binding)) => bindings.push(binding),
                 Some(ParsedBinding::Range(range)) => bindings.extend(range),
-                None => return Err(format!("invalid endpoint command binding: {label}")),
+                None => {
+                    return Err(crate::i18n::trf(
+                        "invalid endpoint command binding: {0}",
+                        &[label.as_str()],
+                    ))
+                }
             }
         }
         Ok(Self { bindings })
@@ -809,7 +814,10 @@ fn append_custom_command_bindings(
         let command_field = format!("keys.command[{index}].command");
 
         if command.command.trim().is_empty() {
-            let diag = format!("empty custom command: {command_field}; disabling custom command");
+            let diag = crate::i18n::trf(
+                "empty custom command: {0}; disabling custom command",
+                &[command_field.as_str()],
+            );
             warn!(message = %diag, "config diagnostic");
             diagnostics.push(diag);
             continue;
@@ -836,15 +844,16 @@ fn append_custom_command_bindings(
             (command.width, command.height)
         } else {
             if command.width.is_some() || command.height.is_some() {
-                let diag = format!(
-                    "popup size on non-popup custom command: keys.command[{index}]; ignoring width and height"
+                let diag = crate::i18n::trf(
+                    "popup size on non-popup custom command: keys.command[{0}]; ignoring width and height",
+                    &[&index.to_string()],
                 );
                 warn!(message = %diag, "config diagnostic");
                 diagnostics.push(diag);
             }
             (None, None)
         };
-        let label = bindings.label().unwrap_or_else(|| "unset".to_string());
+        let label = bindings.label().unwrap_or_else(|| crate::i18n::tr("unset").to_string());
         keybinds.custom_commands.push(CustomCommandKeybind {
             bindings,
             label,
@@ -879,12 +888,18 @@ fn parse_action_bindings(
                 bindings.push(binding);
             }
             Some(ParsedBinding::Range(_)) => {
-                let diag = format!("range keybinding is only valid for indexed actions: {field} = {raw:?}; disabling binding");
+                let diag = crate::i18n::trf(
+                    "range keybinding is only valid for indexed actions: {0} = {1}; disabling binding",
+                    &[field, &format!("{raw:?}")],
+                );
                 warn!(message = %diag, "config diagnostic");
                 diagnostics.push(diag);
             }
             None => {
-                let diag = format!("invalid keybinding: {field} = {raw:?}; disabling binding");
+                let diag = crate::i18n::trf(
+                    "invalid keybinding: {0} = {1}; disabling binding",
+                    &[field, &format!("{raw:?}")],
+                );
                 warn!(message = %diag, "config diagnostic");
                 diagnostics.push(diag);
             }
@@ -915,12 +930,18 @@ fn parse_navigate_bindings(
                 bindings.push(binding);
             }
             Some(ParsedBinding::Range(_)) => {
-                let diag = format!("range keybinding is only valid for indexed actions: {field} = {raw:?}; disabling binding");
+                let diag = crate::i18n::trf(
+                    "range keybinding is only valid for indexed actions: {0} = {1}; disabling binding",
+                    &[field, &format!("{raw:?}")],
+                );
                 warn!(message = %diag, "config diagnostic");
                 diagnostics.push(diag);
             }
             None => {
-                let diag = format!("invalid keybinding: {field} = {raw:?}; disabling binding");
+                let diag = crate::i18n::trf(
+                    "invalid keybinding: {0} = {1}; disabling binding",
+                    &[field, &format!("{raw:?}")],
+                );
                 warn!(message = %diag, "config diagnostic");
                 diagnostics.push(diag);
             }
@@ -959,7 +980,10 @@ fn parse_indexed_bindings(
                 }
             }
             None => {
-                let diag = format!("invalid keybinding: {field} = {raw:?}; disabling binding");
+                let diag = crate::i18n::trf(
+                    "invalid keybinding: {0} = {1}; disabling binding",
+                    &[field, &format!("{raw:?}")],
+                );
                 warn!(message = %diag, "config diagnostic");
                 diagnostics.push(diag);
             }
@@ -977,9 +1001,9 @@ fn push_indexed_binding(
     bindings: &mut Vec<IndexedKeybind>,
 ) {
     if !matches!(binding.trigger.combo().0, KeyCode::Char('1'..='9')) {
-        let diag = format!(
-            "indexed keybinding must use 1..9: {field} = {:?}; disabling binding",
-            binding.label
+        let diag = crate::i18n::trf(
+            "indexed keybinding must use 1..9: {0} = {1}; disabling binding",
+            &[field, &format!("{:?}", binding.label)],
         );
         warn!(message = %diag, "config diagnostic");
         diagnostics.push(diag);
@@ -1007,8 +1031,9 @@ fn append_legacy_indexed_bindings(
         return;
     }
     let Some(modifiers) = parse_modifier_combo(configured_label) else {
-        let diag = format!(
-            "invalid indexed keybinding: {field} = {configured_label:?}; disabling binding"
+        let diag = crate::i18n::trf(
+            "invalid indexed keybinding: {0} = {1}; disabling binding",
+            &[field, &format!("{configured_label:?}")],
         );
         warn!(message = %diag, "config diagnostic");
         diagnostics.push(diag);
@@ -1043,9 +1068,9 @@ fn reject_navigate_binding(
     source: BindingSource,
 ) -> bool {
     if binding.trigger.is_prefix() {
-        let diag = format!(
-            "navigate keybinding must not include prefix: {field} = {:?}; disabling binding",
-            binding.label
+        let diag = crate::i18n::trf(
+            "navigate keybinding must not include prefix: {0} = {1}; disabling binding",
+            &[field, &format!("{:?}", binding.label)],
         );
         warn!(message = %diag, "config diagnostic");
         diagnostics.push(diag);
@@ -1053,9 +1078,9 @@ fn reject_navigate_binding(
     }
 
     if matches!(normalize_key_combo(binding.trigger.combo()).0, KeyCode::Esc) {
-        let diag = format!(
-            "navigate keybinding cannot use esc: {field} = {:?}; disabling binding",
-            binding.label
+        let diag = crate::i18n::trf(
+            "navigate keybinding cannot use esc: {0} = {1}; disabling binding",
+            &[field, &format!("{:?}", binding.label)],
         );
         warn!(message = %diag, "config diagnostic");
         diagnostics.push(diag);
@@ -1067,7 +1092,10 @@ fn reject_navigate_binding(
             return true;
         }
         let first_field = &first_binding.field;
-        let diag = format!("{}: kept {first_field}, disabled {field}", binding.label);
+        let diag = crate::i18n::trf(
+            "{0}: kept {1}, disabled {2}",
+            &[&binding.label, first_field, field],
+        );
         warn!(message = %diag, "config diagnostic");
         diagnostics.push(diag);
         return true;
@@ -1087,9 +1115,9 @@ fn reject_binding(
         if source == BindingSource::Default && registry.prefix_source == BindingSource::User {
             return true;
         }
-        let diag = format!(
-            "reserved keybinding: {field} = {:?} uses keys.prefix as the prefix-mode key; pressing the prefix twice sends a literal prefix key, so this binding is disabled",
-            binding.label
+        let diag = crate::i18n::trf(
+            "reserved keybinding: {0} = {1} uses keys.prefix as the prefix-mode key; pressing the prefix twice sends a literal prefix key, so this binding is disabled",
+            &[field, &format!("{:?}", binding.label)],
         );
         warn!(message = %diag, "config diagnostic");
         diagnostics.push(diag);
@@ -1101,7 +1129,10 @@ fn reject_binding(
             return true;
         }
         let first_field = &first_binding.field;
-        let diag = format!("{}: kept {first_field}, disabled {field}", binding.label);
+        let diag = crate::i18n::trf(
+            "{0}: kept {1}, disabled {2}",
+            &[&binding.label, first_field, field],
+        );
         warn!(message = %diag, "config diagnostic");
         diagnostics.push(diag);
         return true;
@@ -1109,9 +1140,9 @@ fn reject_binding(
 
     if binding.trigger.is_direct() && is_unmodified_printable(binding.trigger.combo()) {
         let suggestion = format!("prefix+{}", binding.label);
-        let diag = format!(
-            "unsafe direct keybinding: {field} = {:?} would intercept typing; use {:?} to require the prefix; disabling binding",
-            binding.label, suggestion
+        let diag = crate::i18n::trf(
+            "unsafe direct keybinding: {0} = {1} would intercept typing; use {2} to require the prefix; disabling binding",
+            &[field, &format!("{:?}", binding.label), &format!("{:?}", suggestion)],
         );
         warn!(message = %diag, "config diagnostic");
         diagnostics.push(diag);
@@ -1374,16 +1405,17 @@ fn parse_prefix_keys(config: &BindingConfig) -> (Vec<KeyCombo>, Option<String>, 
         match parse_key_combo(raw) {
             Some(combo) if !combos.contains(&combo) => combos.push(combo),
             Some(_) => {}
-            None => diagnostics.push(format!(
-                "invalid keybinding: keys.prefix = {raw:?}; ignoring prefix"
+            None => diagnostics.push(crate::i18n::trf(
+                "invalid keybinding: keys.prefix = {0}; ignoring prefix",
+                &[&format!("{raw:?}")],
             )),
         }
     }
 
     if combos.is_empty() {
-        let reject = Some(format!(
-            "invalid keybinding: keys.prefix; using fallback {}",
-            format_key_combo(DEFAULT_PREFIX)
+        let reject = Some(crate::i18n::trf(
+            "invalid keybinding: keys.prefix; using fallback {0}",
+            &[&format_key_combo(DEFAULT_PREFIX)],
         ));
         return (vec![DEFAULT_PREFIX], reject, diagnostics);
     }

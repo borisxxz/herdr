@@ -46,16 +46,18 @@ impl SavedSshEndpoint {
         ProfileId::parse(self.id.to_string())?;
         let label = self.label.trim();
         if label.is_empty() {
-            return Err("SSH endpoint label cannot be empty".into());
+            return Err(crate::i18n::tr("SSH endpoint label cannot be empty").into());
         }
         if label.len() > MAX_LABEL_BYTES || label.chars().any(char::is_control) {
-            return Err(format!(
-                "SSH endpoint label must be at most {MAX_LABEL_BYTES} bytes and contain no control characters"
+            return Err(crate::i18n::trf(
+                "SSH endpoint label must be at most {0} bytes and contain no control characters",
+                &[&MAX_LABEL_BYTES.to_string()],
             ));
         }
         if self.target.len() > MAX_TARGET_BYTES || self.target.chars().any(char::is_control) {
-            return Err(format!(
-                "SSH target must be at most {MAX_TARGET_BYTES} bytes and contain no control characters"
+            return Err(crate::i18n::trf(
+                "SSH target must be at most {0} bytes and contain no control characters",
+                &[&MAX_TARGET_BYTES.to_string()],
             ));
         }
         crate::remote::validate_remote_target(&self.target).map(|_| ())?;
@@ -245,21 +247,25 @@ impl EndpointCatalog {
 
     fn validate(&self) -> Result<(), String> {
         if self.version != CATALOG_VERSION {
-            return Err(format!(
-                "unsupported endpoint catalog version {}; expected {CATALOG_VERSION}",
-                self.version
+            return Err(crate::i18n::trf(
+                "unsupported endpoint catalog version {0}; expected {1}",
+                &[&self.version.to_string(), &CATALOG_VERSION.to_string()],
             ));
         }
         if self.ssh.len() > MAX_PROFILES {
-            return Err(format!(
-                "endpoint catalog contains more than {MAX_PROFILES} SSH profiles"
+            return Err(crate::i18n::trf(
+                "endpoint catalog contains more than {0} SSH profiles",
+                &[&MAX_PROFILES.to_string()],
             ));
         }
         let mut ids = HashSet::new();
         for profile in &self.ssh {
             profile.validate()?;
             if !ids.insert(profile.id.clone()) {
-                return Err(format!("duplicate endpoint profile id {}", profile.id));
+                return Err(crate::i18n::trf(
+                    "duplicate endpoint profile id {0}",
+                    &[&profile.id.to_string()],
+                ));
             }
         }
         if self.selected_profile.as_ref().is_some_and(|selected| {
@@ -278,27 +284,33 @@ impl EndpointCatalog {
             Ok(file) => file,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Self::default()),
             Err(error) => {
-                return Err(format!(
-                    "failed to open endpoint catalog {}: {error}",
-                    path.display()
+                return Err(crate::i18n::trf(
+                    "failed to open endpoint catalog {0}: {1}",
+                    &[&path.display().to_string(), &error.to_string()],
                 ))
             }
         };
         let metadata = file
             .metadata()
-            .map_err(|error| format!("failed to inspect endpoint catalog: {error}"))?;
+            .map_err(|error| {
+                crate::i18n::trf("failed to inspect endpoint catalog: {0}", &[&error.to_string()])
+            })?;
         if metadata.len() > MAX_CATALOG_BYTES {
             return Err(crate::i18n::tr("endpoint catalog exceeds the storage limit").into());
         }
         let mut content = String::new();
         file.take(MAX_CATALOG_BYTES + 1)
             .read_to_string(&mut content)
-            .map_err(|error| format!("failed to read endpoint catalog: {error}"))?;
+            .map_err(|error| {
+                crate::i18n::trf("failed to read endpoint catalog: {0}", &[&error.to_string()])
+            })?;
         if content.len() as u64 > MAX_CATALOG_BYTES {
             return Err(crate::i18n::tr("endpoint catalog exceeds the storage limit").into());
         }
         let catalog: Self = serde_json::from_str(&content)
-            .map_err(|error| format!("stored endpoint catalog is invalid: {error}"))?;
+            .map_err(|error| {
+                crate::i18n::trf("stored endpoint catalog is invalid: {0}", &[&error.to_string()])
+            })?;
         catalog.validate()?;
         Ok(catalog)
     }

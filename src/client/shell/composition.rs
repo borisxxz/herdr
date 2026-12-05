@@ -105,9 +105,9 @@ impl ClientShellState {
                 .endpoint_status(&self.active_endpoint_id)
                 .unwrap_or(ClientEndpointStatus::Connecting);
             let (_, label, _) = endpoint_status_presentation(status, &self.config.palette);
-            format!(
-                "{}: {label}. Select a connected machine.",
-                self.active_endpoint_label()
+            crate::i18n::trf(
+                "{0}: {1}. Select a connected machine.",
+                &[self.active_endpoint_label(), label],
             )
         });
         let message_area = if layout.sidebar.width > 0 {
@@ -458,7 +458,7 @@ impl ClientShellState {
             .iter()
             .find(|endpoint| endpoint.endpoint_id == self.active_endpoint_id)
             .filter(|endpoint| endpoint.status != ClientEndpointStatus::Online)
-            .map(|endpoint| (endpoint.label.clone(), endpoint.status));
+            .map(|endpoint| (endpoint.display_label().to_owned(), endpoint.status));
         if has_config_diagnostic
             || active_lifecycle.is_some()
             || self.visible_endpoint_notice.is_some()

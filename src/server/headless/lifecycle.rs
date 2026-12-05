@@ -236,7 +236,7 @@ impl HeadlessServer {
         &mut self,
         _params: crate::api::schema::ServerLiveHandoffParams,
     ) -> io::Result<()> {
-        Err(io::Error::other("live handoff is only supported on Unix"))
+        Err(io::Error::other(crate::i18n::tr("live handoff is only supported on Unix")))
     }
 
     #[cfg(unix)]
@@ -317,7 +317,7 @@ impl HeadlessServer {
 
         // Clear client-local host graphics, then send ServerShutdown to all connected clients.
         let shutdown_msg = ServerMessage::ServerShutdown {
-            reason: Some("server is shutting down".to_owned()),
+            reason: Some(crate::i18n::tr("server is shutting down").to_owned()),
         };
         self.send_to_all_clients(shutdown_msg);
 
@@ -340,7 +340,7 @@ impl HeadlessServer {
         // Send ServerShutdown to all remaining clients.
         if !self.clients.is_empty() {
             let shutdown_msg = ServerMessage::ServerShutdown {
-                reason: Some("server is shutting down".to_owned()),
+                reason: Some(crate::i18n::tr("server is shutting down").to_owned()),
             };
             self.send_to_all_clients(shutdown_msg);
 

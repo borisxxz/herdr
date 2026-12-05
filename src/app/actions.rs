@@ -1410,7 +1410,7 @@ impl AppState {
                 ) {
                     self.toast = Some(ToastNotification {
                         kind: ToastKind::UpdateInstalled,
-                        title: format!("v{version} available"),
+                        title: crate::i18n::trf("v{0} available", &[&version]),
                         context: crate::update::update_install_instruction(&install_command),
                         position: None,
                         target: None,

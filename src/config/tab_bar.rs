@@ -43,7 +43,7 @@ pub(crate) fn parse_tab_bar_datetime_format(
     value: &str,
 ) -> Result<time::format_description::OwnedFormatItem, String> {
     if value.is_empty() {
-        return Err("datetime format is empty".into());
+        return Err(crate::i18n::tr("datetime format is empty").into());
     }
     let format = time::format_description::parse_strftime_owned(value)
         .map_err(|err| format!("invalid datetime format: {err}"))?;
@@ -56,8 +56,9 @@ pub(crate) fn parse_tab_bar_datetime_format(
 pub(crate) fn tab_bar_right_diagnostics(entries: &[TabBarRightEntryConfig]) -> Vec<String> {
     let mut diagnostics = Vec::new();
     if entries.len() > MAX_TAB_BAR_RIGHT_ENTRIES {
-        diagnostics.push(format!(
-            "ui.tab_bar_right may contain at most {MAX_TAB_BAR_RIGHT_ENTRIES} entries; ignoring extras"
+        diagnostics.push(crate::i18n::trf(
+            "ui.tab_bar_right may contain at most {0} entries; ignoring extras",
+            &[&MAX_TAB_BAR_RIGHT_ENTRIES.to_string()],
         ));
     }
 
@@ -65,11 +66,15 @@ pub(crate) fn tab_bar_right_diagnostics(entries: &[TabBarRightEntryConfig]) -> V
         match entry {
             TabBarRightEntryConfig::Datetime { format } => {
                 if format.is_empty() {
-                    diagnostics.push(format!(
-                        "ui.tab_bar_right[{index}] datetime format is empty; hiding entry"
+                    diagnostics.push(crate::i18n::trf(
+                        "ui.tab_bar_right[{0}] datetime format is empty; hiding entry",
+                        &[&index.to_string()],
                     ));
                 } else if let Err(err) = parse_tab_bar_datetime_format(format) {
-                    diagnostics.push(format!("ui.tab_bar_right[{index}] has {err}; hiding entry"));
+                    diagnostics.push(crate::i18n::trf(
+                        "ui.tab_bar_right[{0}] has {1}; hiding entry",
+                        &[&index.to_string(), &err],
+                    ));
                 }
             }
             TabBarRightEntryConfig::Command {

@@ -54,8 +54,14 @@ pub(super) fn maybe_run(args: &[String]) -> Option<io::Result<super::CommandOutc
     })())
 }
 
+/// The line that reports an error of a command that names a machine. The error
+/// text stands for what the command reports.
+pub(super) fn machine_error_line(error: impl std::fmt::Display) -> String {
+    format!("{}{error}", crate::i18n::tr("error: "))
+}
+
 fn usage_error(error: String) -> io::Result<super::CommandOutcome> {
-    eprintln!("error: {error}");
+    eprintln!("{}", machine_error_line(&error));
     Ok(super::CommandOutcome::Handled(2))
 }
 
@@ -81,18 +87,13 @@ pub(super) fn api_client() -> io::Result<ApiClient> {
                     &target.profile.session,
                     true,
                 )
-                .map_err(|error| {
-                    io::Error::new(
-                        error.kind(),
-                        format!("machine '{}': {error}", target.profile.label),
-                    )
-                })?,
+                .map_err(|error| machine_start_error(&target.profile.label, &error))?,
             );
         }
         let bridge = target
             .bridge
             .as_ref()
-            .ok_or_else(|| io::Error::other("machine bridge unavailable"))?;
+            .ok_or_else(|| io::Error::other(crate::i18n::tr("machine bridge unavailable")))?;
         Ok(ApiClient::for_target(ConnectionTarget::SocketPath(
             bridge.socket_path().to_owned(),
         )))
@@ -155,21 +156,42 @@ pub(super) fn remote_error(error: io::Error) -> io::Error {
             .as_ref()
             .and_then(|bridge| bridge.reported_failure())
             .unwrap_or(error);
-        io::Error::new(
-            error.kind(),
-            format!(
-                "machine '{}' (session {}): {error}",
-                target.profile.label, target.profile.session
-            ),
-        )
+        machine_request_error(&target.profile.label, &target.profile.session, &error)
     })
 }
 
 pub(super) fn restart_guidance() -> String {
     TARGET.with(|target| match target.borrow().as_ref() {
-        Some(target) => format!("Update Herdr and restart the server on machine '{}' (session {}). Stopping the server exits its pane processes.", target.profile.label, target.profile.session),
+        Some(target) => remote_restart_guidance(&target.profile.label, &target.profile.session),
         None => crate::session::active_restart_after_update_guidance(),
     })
+}
+
+/// The error of a failed start of the bridge to the machine that runs the
+/// server. The error text stands for what the bridge reports.
+fn machine_start_error(label: &str, error: &io::Error) -> io::Error {
+    io::Error::new(
+        error.kind(),
+        format!("{}{error}", crate::i18n::trf("machine '{0}': ", &[label])),
+    )
+}
+
+/// The error of a failed request to the server on the machine, naming the
+/// machine and the session.
+fn machine_request_error(label: &str, session: &str, error: &io::Error) -> io::Error {
+    io::Error::new(
+        error.kind(),
+        format!(
+            "{}{error}",
+            crate::i18n::trf("machine '{0}' (session {1}): ", &[label, session])
+        ),
+    )
+}
+
+/// The restart guidance for the server on a remote machine. In Chinese the
+/// guidance is a sentence of its own, like the local restart guidance.
+fn remote_restart_guidance(label: &str, session: &str) -> String {
+    crate::i18n::trf("Update Herdr and restart the server on machine '{0}' (session {1}). Stopping the server exits its pane processes.", &[label, session])
 }
 
 pub(super) fn remote_identity() -> Option<(String, String)> {
@@ -216,7 +238,9 @@ fn parse_machine_prefix(args: &[String]) -> Result<Option<(String, Vec<String>)>
     while let Some(arg) = args.get(index) {
         if arg == "--machine" || arg.starts_with("--machine=") {
             if machine.is_some() {
-                return Err("--machine can only be specified once".into());
+                return Err(
+                    crate::i18n::trf("{0} can only be specified once", &["--machine"]).into(),
+                );
             }
             let value = if let Some(value) = arg.strip_prefix("--machine=") {
                 value.to_owned()
@@ -224,10 +248,13 @@ fn parse_machine_prefix(args: &[String]) -> Result<Option<(String, Vec<String>)>
                 index += 1;
                 args.get(index)
                     .cloned()
-                    .ok_or("missing value for --machine")?
+                    .ok_or(crate::i18n::trf("missing value for {0}", &["--machine"]))?
             };
             if value.trim().is_empty() || value.starts_with('-') {
-                return Err("--machine requires a saved machine label or profile ID".into());
+                return Err(crate::i18n::tr(
+                    "--machine requires a saved machine label or profile ID",
+                )
+                .into());
             }
             machine = Some(value);
         } else if arg.starts_with('-') && arg != "--" {
@@ -247,7 +274,7 @@ fn parse_machine_prefix(args: &[String]) -> Result<Option<(String, Vec<String>)>
         return Ok(None);
     };
     if other_prefix {
-        return Err("--machine cannot be combined with other launch options; it uses the saved machine's session".into());
+        return Err(crate::i18n::tr("--machine cannot be combined with other launch options; it uses the saved machine's session").into());
     }
     if index >= args.len() || args[index] == "--" {
         return Err("usage: herdr --machine <label-or-id> <command>".into());
@@ -268,18 +295,22 @@ pub(super) fn resolve_machine<'a>(
         profile
     } else {
         let mut matches = profiles.iter().filter(|profile| profile.label == selector);
-        let profile = matches
-            .next()
-            .ok_or_else(|| format!("unknown machine '{selector}'; use `herdr machine list`"))?;
+        let profile = matches.next().ok_or_else(|| {
+            crate::i18n::trf(
+                "unknown machine '{0}'; use `herdr machine list`",
+                &[&selector],
+            )
+        })?;
         if matches.next().is_some() {
-            return Err(format!(
-                "machine label '{selector}' is ambiguous; use its profile ID"
+            return Err(crate::i18n::trf(
+                "machine label '{0}' is ambiguous; use its profile ID",
+                &[&selector],
             ));
         }
         profile
     };
     if !profile.enabled {
-        return Err(format!("machine '{selector}' is disabled"));
+        return Err(crate::i18n::trf("machine '{0}' is disabled", &[&selector]));
     }
     Ok(profile)
 }
@@ -311,7 +342,7 @@ fn validate_machine_command(args: &[String]) -> Result<(), String> {
     if supported {
         Ok(())
     } else {
-        Err(format!("`{command} {subcommand}` is not an API-backed machine command; --machine does not run local management commands or attach a TUI"))
+        Err(crate::i18n::trf("`{0} {1}` is not an API-backed machine command; --machine does not run local management commands or attach a TUI", &[&command, &subcommand]))
     }
 }
 
@@ -468,5 +499,110 @@ mod tests {
             input.extend(args(command));
             assert!(validate_machine_command(&input).is_ok(), "{input:?}");
         }
+    }
+
+    const LABEL: &str = "lab";
+    const SESSION: &str = "s1";
+
+    /// Runs `run` with a machine as the current target. The machine has no
+    /// bridge, so no process is started.
+    fn with_test_machine(run: impl FnOnce()) {
+        let _scope = TARGET.with(|target| {
+            TargetScope(
+                target.replace(Some(MachineTarget {
+                    profile: SavedSshEndpoint::new(LABEL, "unused", SESSION)
+                        .expect("a valid machine for the test"),
+                    bridge: None,
+                    client_override: None,
+                })),
+            )
+        });
+        run();
+    }
+
+    // The expected English text is the sentence of the upstream Herdr source:
+    // `api_client` and `remote_error` in src/cli/target.rs. The error text
+    // stands for what the bridge reports.
+    #[test]
+    fn machine_errors_keep_the_upstream_sentences() {
+        let error = io::Error::other("boom");
+        crate::i18n::testing::assert_two_part_message(
+            || machine_start_error(LABEL, &error).to_string(),
+            &["machine '{0}': "],
+            &format!("machine '{}': {error}", LABEL),
+        );
+        crate::i18n::testing::assert_two_part_message(
+            || machine_request_error(LABEL, SESSION, &error).to_string(),
+            &["machine '{0}' (session {1}): "],
+            &format!("machine '{}' (session {}): {error}", LABEL, SESSION),
+        );
+        assert_eq!(machine_start_error(LABEL, &error).kind(), error.kind());
+        assert_eq!(
+            machine_request_error(LABEL, SESSION, &error).kind(),
+            error.kind()
+        );
+    }
+
+    #[test]
+    fn remote_error_names_the_machine_of_the_current_target() {
+        assert_eq!(remote_error(io::Error::other("boom")).to_string(), "boom");
+        with_test_machine(|| {
+            let wrapped = remote_error(io::Error::other("boom"));
+            let error = io::Error::other("boom");
+            assert_eq!(wrapped.kind(), error.kind());
+            assert_eq!(
+                wrapped.to_string(),
+                machine_request_error(LABEL, SESSION, &error).to_string()
+            );
+        });
+    }
+
+    // The expected English text is the sentence of the upstream Herdr source:
+    // `restart_guidance` in src/cli/target.rs. In Chinese the guidance is a
+    // sentence of its own, like the local restart guidance.
+    #[test]
+    fn remote_restart_guidance_keeps_the_upstream_sentence() {
+        let _restore = crate::i18n::testing::RestoreLang::new(crate::i18n::Lang::En);
+        assert_eq!(
+            remote_restart_guidance(LABEL, SESSION),
+            format!("Update Herdr and restart the server on machine '{}' (session {}). Stopping the server exits its pane processes.", LABEL, SESSION)
+        );
+    }
+
+    #[test]
+    fn restart_guidance_follows_the_current_target() {
+        let _restore = crate::i18n::testing::RestoreLang::new(crate::i18n::Lang::En);
+        assert_eq!(
+            restart_guidance(),
+            crate::session::active_restart_after_update_guidance()
+        );
+        with_test_machine(|| {
+            assert_eq!(restart_guidance(), remote_restart_guidance(LABEL, SESSION));
+        });
+    }
+
+    #[test]
+    fn restart_guidance_is_written_in_chinese_for_a_machine() {
+        let _restore = crate::i18n::testing::RestoreLang::new(crate::i18n::Lang::Zh);
+        with_test_machine(|| {
+            assert_eq!(
+                restart_guidance(),
+                "请更新 Herdr，并重启机器 'lab'（会话 s1）上的服务。停止服务会结束其中的窗格进程。"
+            );
+        });
+    }
+
+    // The expected English text is the sentence of the upstream Herdr source:
+    // `usage_error` in src/cli/target.rs and the command functions in
+    // src/cli/machine.rs that report an error. The error text stands for what
+    // the command reports.
+    #[test]
+    fn machine_error_line_keeps_the_upstream_sentence() {
+        let error = "boom";
+        crate::i18n::testing::assert_two_part_message(
+            || machine_error_line(error),
+            &["error: "],
+            &format!("error: {error}"),
+        );
     }
 }

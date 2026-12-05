@@ -518,7 +518,7 @@ pub(super) fn render_expanded(
 
     let footer_y = workspace_area.bottom().saturating_sub(1);
     if config.mouse_capture {
-        let label = crate::i18n::trf(" new · {0}", &[&active_endpoint_label(state)]);
+        let label = crate::i18n::trf(" new · {0}", &[active_endpoint_label(state)]);
         hits.new_workspace = Rect::new(
             workspace_area.x,
             footer_y,
@@ -584,7 +584,7 @@ fn active_endpoint_label<'a>(state: &'a ShellRenderState<'_>) -> &'a str {
         .endpoints
         .iter()
         .find(|endpoint| &endpoint.endpoint_id == state.active_endpoint_id)
-        .map_or_else(|| crate::i18n::tr("Local"), |endpoint| endpoint.label.as_str())
+        .map_or_else(|| crate::i18n::tr("Local"), |endpoint| endpoint.display_label())
 }
 
 fn render_endpoint_row(
@@ -622,7 +622,7 @@ fn render_endpoint_row(
         rect.x,
         rect.y,
         rect.width.saturating_sub(signal_width.saturating_add(1)),
-        &format!(" {marker} {}", endpoint.label),
+        &format!(" {marker} {}", endpoint.display_label()),
         Style::default()
             .fg(
                 if matches!(endpoint.status, ClientEndpointStatus::Disabled) {

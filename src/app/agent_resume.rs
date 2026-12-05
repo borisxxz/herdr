@@ -257,7 +257,10 @@ impl App {
         if !cwd.is_dir() {
             if let Some(terminal) = self.state.terminals.get_mut(&terminal_id) {
                 terminal.pending_agent_resume_plan = None;
-                terminal.restore_error = Some("Saved directory is unavailable. Restore the directory and restart this session.".into());
+                terminal.restore_error = Some(
+                    crate::i18n::tr("Saved directory is unavailable. Restore the directory and restart this session.")
+                        .to_string(),
+                );
                 terminal.revision = terminal.revision.saturating_add(1);
             }
             return true;
@@ -288,7 +291,10 @@ impl App {
                 );
                 if let Some(terminal) = self.state.terminals.get_mut(&terminal_id) {
                     terminal.pending_agent_resume_plan = None;
-                    terminal.restore_error = Some(format!("Could not start the saved shell: {err}. Fix the shell configuration and restart this session."));
+                    terminal.restore_error = Some(crate::i18n::trf(
+                        "Could not start the saved shell: {0}. Fix the shell configuration and restart this session.",
+                        &[&err.to_string()],
+                    ));
                     terminal.revision = terminal.revision.saturating_add(1);
                 }
                 return true;

@@ -64,6 +64,43 @@ pub(super) fn render_mobile_notice_banner(
     rect
 }
 
+/// The English and the Chinese wording of the event text that the server
+/// appends to the agent name in the title of this kind of notification.
+fn notification_event_texts(
+    kind: SemanticNotificationKind,
+) -> Option<(&'static str, &'static str)> {
+    let english = match kind {
+        SemanticNotificationKind::NeedsAttention => "needs attention",
+        SemanticNotificationKind::Finished => "finished",
+        SemanticNotificationKind::UpdateInstalled | SemanticNotificationKind::Custom => {
+            return None
+        }
+    };
+    Some((english, crate::i18n::zh(english)))
+}
+
+/// The agent name at the start of a notification title. The server writes
+/// the event text in its own language, so both wordings are accepted.
+fn notification_agent_label(event: &SemanticNotification) -> Option<&str> {
+    let (english, chinese) = notification_event_texts(event.kind)?;
+    [english, chinese]
+        .into_iter()
+        .find_map(|text| event.title.strip_suffix(text)?.strip_suffix(' '))
+}
+
+/// The title of a notification in the language of this client. The server
+/// names the agent and the event in its own language; the client names the
+/// event again in the language of its interface. A title that does not end
+/// with the event text is looked up as a whole.
+pub(super) fn notification_title(event: &SemanticNotification) -> String {
+    let Some((english, _)) = notification_event_texts(event.kind) else {
+        return crate::i18n::tr_str(&event.title);
+    };
+    notification_agent_label(event)
+        .map(|agent| format!("{agent} {}", crate::i18n::tr(english)))
+        .unwrap_or_else(|| crate::i18n::tr_str(&event.title))
+}
+
 pub(super) fn render_mobile_notification_banner(
     buffer: &mut Buffer,
     area: Rect,
@@ -72,19 +109,16 @@ pub(super) fn render_mobile_notification_banner(
     palette: &Palette,
 ) -> Rect {
     let event = &notification.event;
+    let agent = notification_agent_label(event);
     let title = match event.kind {
-        SemanticNotificationKind::NeedsAttention => event
-            .title
-            .strip_suffix(" needs attention")
-            .map(|agent| format!("{agent} waiting"))
-            .unwrap_or_else(|| event.title.clone()),
-        SemanticNotificationKind::Finished => event
-            .title
-            .strip_suffix(" finished")
-            .map(|agent| format!("{agent} done"))
-            .unwrap_or_else(|| event.title.clone()),
+        SemanticNotificationKind::NeedsAttention => agent
+            .map(|agent| crate::i18n::trf("{0} waiting", &[agent]))
+            .unwrap_or_else(|| crate::i18n::tr_str(&event.title)),
+        SemanticNotificationKind::Finished => agent
+            .map(|agent| crate::i18n::trf("{0} done", &[agent]))
+            .unwrap_or_else(|| crate::i18n::tr_str(&event.title)),
         SemanticNotificationKind::UpdateInstalled => crate::i18n::tr("update ready").to_owned(),
-        SemanticNotificationKind::Custom => event.title.clone(),
+        SemanticNotificationKind::Custom => crate::i18n::tr_str(&event.title),
     };
     let dot_color = match event.kind {
         SemanticNotificationKind::NeedsAttention => palette.red,
@@ -196,7 +230,7 @@ pub(super) fn render_visible_notification(
     render_notification_card(
         buffer,
         area,
-        &event.title,
+        &notification_title(event),
         event.body.as_deref().unwrap_or_default(),
         event.position.unwrap_or(default_position),
         top_offset,

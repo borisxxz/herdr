@@ -9,6 +9,12 @@
           "type": "boolean",
           "default": "unset",
           "description": "Show first-run setup on startup. Missing or true shows onboarding; continuing from onboarding writes onboarding = false."
+        },
+        {
+          "key": "language",
+          "type": "string",
+          "default": "unset",
+          "description": "Interface language: \"en\" for English or \"zh\" for Simplified Chinese. When unset, the HERDR_LANGUAGE environment variable applies, then the Windows display language; other systems default to English. The first-run language picker writes this entry."
         }
       ]
     },

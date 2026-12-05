@@ -950,7 +950,7 @@ impl App {
                 return responses::encode_error(
                     request.id,
                     "connection_local_only",
-                    "SSH agent registration requires a persistent local JSON API connection",
+                    crate::i18n::tr("SSH agent registration requires a persistent local JSON API connection"),
                 );
             }
             Method::ServerLiveHandoff(_) => {
@@ -958,7 +958,7 @@ impl App {
                     id: request.id,
                     error: ErrorBody {
                         code: "unsupported_in_app_mode".into(),
-                        message: "live handoff is only supported by the headless server".into(),
+                        message: crate::i18n::tr("live handoff is only supported by the headless server").into(),
                     },
                 };
                 return serde_json::to_string(&response).unwrap_or_else(|_| "{}".to_string());
@@ -1014,14 +1014,14 @@ impl App {
                     return responses::encode_error(
                         request.id,
                         "stale_release_notes",
-                        "the release notes are no longer current",
+                        crate::i18n::tr("the release notes are no longer current"),
                     );
                 };
                 if notes.version != params.version {
                     return responses::encode_error(
                         request.id,
                         "stale_release_notes",
-                        "the release notes are no longer current",
+                        crate::i18n::tr("the release notes are no longer current"),
                     );
                 }
                 let preview = notes.preview;
@@ -1040,7 +1040,7 @@ impl App {
                     return responses::encode_error(
                         request.id,
                         "stale_announcement",
-                        "the product announcement is no longer current",
+                        crate::i18n::tr("the product announcement is no longer current"),
                     );
                 }
                 self.dismiss_product_announcement();
@@ -1086,7 +1086,7 @@ impl App {
                 return responses::encode_error(
                     request.id,
                     "invalid_request",
-                    "worktree discovery is handled asynchronously by the app runtime",
+                    crate::i18n::tr("worktree discovery is handled asynchronously by the app runtime"),
                 );
             }
             Method::WorktreeCreate(params) => {
@@ -1094,7 +1094,7 @@ impl App {
                 return responses::encode_error(
                     request.id,
                     "invalid_request",
-                    "worktree.create is handled asynchronously by the app runtime",
+                    crate::i18n::tr("worktree.create is handled asynchronously by the app runtime"),
                 );
             }
             Method::WorktreeRemove(params) => {
@@ -1102,7 +1102,7 @@ impl App {
                 return responses::encode_error(
                     request.id,
                     "invalid_request",
-                    "worktree.remove is handled asynchronously by the app runtime",
+                    crate::i18n::tr("worktree.remove is handled asynchronously by the app runtime"),
                 );
             }
             Method::TabList(params) => return self.handle_tab_list(request.id, params),
@@ -1125,14 +1125,14 @@ impl App {
                 return responses::encode_error(
                     request.id,
                     "invalid_request",
-                    "agent.prompt is handled asynchronously by the app runtime",
+                    crate::i18n::tr("agent.prompt is handled asynchronously by the app runtime"),
                 );
             }
             Method::AgentWait(_) => {
                 return responses::encode_error(
                     request.id,
                     "invalid_request",
-                    "agent.wait is handled by the api server",
+                    crate::i18n::tr("agent.wait is handled by the api server"),
                 );
             }
             Method::AgentRead(params) => return self.handle_agent_read(request.id, params),
@@ -1210,7 +1210,7 @@ impl App {
                 return if self.close_popup_pane() {
                     responses::encode_success(request.id, ResponseResult::Ok {})
                 } else {
-                    responses::encode_error(request.id, "popup_not_open", "no popup is open")
+                    responses::encode_error(request.id, "popup_not_open", crate::i18n::tr("no popup is open"))
                 };
             }
             Method::PaneSendKeys(params) => return self.handle_pane_send_keys(request.id, params),
@@ -1260,7 +1260,7 @@ impl App {
                 return responses::encode_error(
                     request.id,
                     "not_implemented",
-                    "method not implemented yet",
+                    crate::i18n::tr("method not implemented yet"),
                 );
             }
         };

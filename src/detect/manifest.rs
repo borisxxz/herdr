@@ -719,8 +719,11 @@ fn bundled_loaded_manifest(
     )
     .unwrap_or_else(|err| {
         panic!(
-            "bundled {} manifest could not be compiled: {err}",
-            agent_label(agent)
+            "{}",
+            crate::i18n::trf(
+                "bundled {0} manifest could not be compiled: {1}",
+                &[agent_label(agent), err.as_str()],
+            )
         )
     })
 }
@@ -731,8 +734,15 @@ fn bundled_manifest(agent: Agent) -> Option<AgentManifest> {
         .iter()
         .find(|(manifest_id, _)| *manifest_id == id)
         .map(|(_, content)| {
-            parse_manifest(content)
-                .unwrap_or_else(|err| panic!("bundled {id} manifest is invalid: {err}"))
+            parse_manifest(content).unwrap_or_else(|err| {
+                panic!(
+                    "{}",
+                    crate::i18n::trf(
+                        "bundled {0} manifest is invalid: {1}",
+                        &[id, err.as_str()],
+                    )
+                )
+            })
         })
 }
 

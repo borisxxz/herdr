@@ -33,7 +33,11 @@ impl App {
             return encode_error(id, "plugin_pane_open_failed", err.to_string());
         }
         let Some(popup) = self.state.popup_pane.as_ref() else {
-            return encode_error(id, "plugin_pane_open_failed", "plugin popup disappeared");
+            return encode_error(
+                id,
+                "plugin_pane_open_failed",
+                crate::i18n::tr("plugin popup disappeared"),
+            );
         };
         if let Some(terminal) = self.state.terminals.get_mut(&popup.terminal_id) {
             terminal.set_manual_label(pane.title);
@@ -92,13 +96,13 @@ impl App {
             .clone()
             .or_else(|| self.current_public_pane_id());
         let Some(target_pane_id) = target_pane_id else {
-            return encode_error(id, "no_active_pane", "no active pane");
+            return encode_error(id, "no_active_pane", crate::i18n::tr("no active pane"));
         };
         let Some((ws_idx, target_pane)) = self.parse_pane_id(&target_pane_id) else {
             return encode_error(
                 id,
                 "pane_not_found",
-                format!("pane {target_pane_id} not found"),
+                crate::i18n::trf("pane {0} not found", &[&target_pane_id]),
             );
         };
         let context = self.plugin_context_for_pane(ws_idx, target_pane, "plugin-pane");
@@ -128,7 +132,7 @@ impl App {
         let (rows, cols) = self.state.new_pane_size(new_pane_placement);
         let previous_focus = self.state.current_pane_focus_target();
         let Some(ws) = self.state.workspaces.get_mut(ws_idx) else {
-            return encode_error(id, "workspace_not_found", "workspace not found");
+            return encode_error(id, "workspace_not_found", crate::i18n::tr("workspace not found"));
         };
         let result = ws.split_pane_argv_command(
             target_pane,
@@ -150,7 +154,7 @@ impl App {
                 return encode_error(
                     id,
                     "pane_not_found",
-                    format!("pane {target_pane_id} not found"),
+                    crate::i18n::trf("pane {0} not found", &[&target_pane_id]),
                 )
             }
         };
@@ -191,11 +195,23 @@ impl App {
         let ws_idx = match params.workspace_id.as_deref() {
             Some(workspace_id) => match self.parse_workspace_id(workspace_id) {
                 Some(ws_idx) => ws_idx,
-                None => return encode_error(id, "workspace_not_found", "workspace not found"),
+                None => {
+                    return encode_error(
+                        id,
+                        "workspace_not_found",
+                        crate::i18n::tr("workspace not found"),
+                    )
+                }
             },
             None => match self.state.active {
                 Some(ws_idx) => ws_idx,
-                None => return encode_error(id, "no_active_workspace", "no active workspace"),
+                None => {
+                    return encode_error(
+                        id,
+                        "no_active_workspace",
+                        crate::i18n::tr("no active workspace"),
+                    )
+                }
             },
         };
         let cwd = self.plugin_pane_cwd(plugin, params.cwd);
@@ -207,7 +223,7 @@ impl App {
             };
         let (rows, cols) = self.state.new_pane_size(crate::ui::NewPanePlacement::Alone);
         let Some(ws) = self.state.workspaces.get_mut(ws_idx) else {
-            return encode_error(id, "workspace_not_found", "workspace not found");
+            return encode_error(id, "workspace_not_found", crate::i18n::tr("workspace not found"));
         };
         let (tab_idx, terminal, runtime) = match ws.create_tab_argv_command(
             rows,
@@ -315,7 +331,11 @@ impl App {
         }
         self.schedule_session_save();
         let Some(pane) = self.pane_info(ws_idx, new_pane.pane_id) else {
-            return encode_error(id, "plugin_pane_open_failed", "plugin pane disappeared");
+            return encode_error(
+                id,
+                "plugin_pane_open_failed",
+                crate::i18n::tr("plugin pane disappeared"),
+            );
         };
         self.emit_event(crate::api::schema::EventEnvelope {
             event: crate::api::schema::EventKind::PaneCreated,

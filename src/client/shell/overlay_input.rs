@@ -178,6 +178,13 @@ impl ClientShellState {
         if self.snapshot.is_none() {
             return;
         }
+        if self.language_pick_awaiting_server {
+            // The language was chosen before this server connected. The
+            // server may have read the config file before the choice was
+            // written to it, so it has to read the file again.
+            self.language_pick_awaiting_server = false;
+            self.request_server_config_reload(outcome);
+        }
         if let Err(error) = crate::config::update_file_at(
             &self.config.local_config_path,
             "onboarding setting",
@@ -201,9 +208,6 @@ impl ClientShellState {
             crate::i18n::Lang::En
         };
         crate::i18n::set_lang(lang);
-        if self.snapshot.is_none() {
-            return;
-        }
         if let Err(error) = crate::config::update_file_at(
             &self.config.local_config_path,
             "language setting",
@@ -213,8 +217,32 @@ impl ClientShellState {
         ) {
             self.set_local_config_diagnostic(Some(error));
         }
+        // The question is answered. A reset of the endpoint projection
+        // starts from the welcome screen, not from the question again.
+        self.config.onboarding_language_pick = false;
+        // The server reads the config file when it starts. A server that is
+        // already connected has to read it again; one that is not connected
+        // yet is told when the welcome screen is completed.
+        if !self.request_server_config_reload(outcome) {
+            self.language_pick_awaiting_server = true;
+        }
         self.overlay = Some(ClientShellOverlay::Onboarding);
         outcome.repaint = true;
+    }
+
+    /// Ask the server to read the config file again. Nothing is sent and
+    /// no notice is shown while no server is connected.
+    fn request_server_config_reload(&mut self, outcome: &mut ClientShellInput) -> bool {
+        if !self.endpoint_is_online(&self.active_endpoint_id) {
+            return false;
+        }
+        self.push_endpoint_method_with_kind(
+            crate::api::schema::Method::ServerReloadConfig(
+                crate::api::schema::EmptyParams::default(),
+            ),
+            PendingEndpointKind::ReloadConfig,
+            outcome,
+        )
     }
 
     pub(super) fn open_navigator_overlay(&mut self) {
@@ -1163,7 +1191,7 @@ impl ClientShellState {
                 })
             {
                 self.receive_endpoint_unavailable(
-                    "Close target changed; try closing it again".into(),
+                    crate::i18n::tr("Close target changed; try closing it again").into(),
                 );
                 return;
             }

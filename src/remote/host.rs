@@ -15,7 +15,7 @@ pub(crate) fn run_remote_client_bridge(args: &[String]) -> io::Result<()> {
         _ => {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "unsupported remote client bridge option",
+                crate::i18n::tr("unsupported remote client bridge option"),
             ))
         }
     };
@@ -27,9 +27,9 @@ pub(crate) fn run_remote_client_bridge(args: &[String]) -> io::Result<()> {
     let stream = crate::ipc::connect_local_stream(&socket_path).map_err(|err| {
         io::Error::new(
             err.kind(),
-            format!(
-                "failed to connect to remote Herdr client socket {}: {err}",
-                socket_path.display()
+            crate::i18n::trf(
+                "failed to connect to remote Herdr client socket {0}: {1}",
+                &[&socket_path.display().to_string(), &err.to_string()],
             ),
         )
     })?;
@@ -44,7 +44,7 @@ fn ensure_remote_server_running() -> io::Result<()> {
             &crate::api::socket_path(),
             Duration::from_millis(500),
         )?
-        .ok_or_else(|| io::Error::other("remote server status API is unavailable"))?;
+        .ok_or_else(|| io::Error::other(crate::i18n::tr("remote server status API is unavailable")))?;
         if status
             .capabilities
             .as_ref()
@@ -53,9 +53,9 @@ fn ensure_remote_server_running() -> io::Result<()> {
         {
             return Ok(());
         }
-        return Err(io::Error::other(
+        return Err(io::Error::other(crate::i18n::tr(
             "remote herdr server needs one final update before this bridge can attach; rerun `herdr --remote` from an interactive terminal to approve it",
-        ));
+        )));
     }
 
     crate::server::autodetect::spawn_server_daemon()?;

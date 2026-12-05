@@ -17,14 +17,22 @@ impl App {
                 return encode_error(
                     id,
                     "invalid_agent_view",
-                    "plugin-owned agent view source has an invalid plugin id",
+                    crate::i18n::tr("plugin-owned agent view source has an invalid plugin id"),
                 );
             };
             let Some(plugin) = self.state.installed_plugins.get(&plugin_id) else {
-                return encode_error(id, "plugin_not_found", "plugin not found");
+                return encode_error(
+                    id,
+                    "plugin_not_found",
+                    crate::i18n::tr("plugin not found"),
+                );
             };
             if !plugin.enabled {
-                return encode_error(id, "plugin_disabled", "plugin is disabled");
+                return encode_error(
+                    id,
+                    "plugin_disabled",
+                    crate::i18n::tr("plugin is disabled"),
+                );
             }
         }
         let source = params.source.clone();

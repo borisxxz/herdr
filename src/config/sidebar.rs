@@ -24,16 +24,18 @@ where
 
 fn validate_sidebar_rows<T>(rows: &[Vec<T>]) -> Result<(), String> {
     if rows.len() > MAX_SIDEBAR_ROWS {
-        return Err(format!(
-            "sidebar layouts may contain at most {MAX_SIDEBAR_ROWS} rows"
+        return Err(crate::i18n::trf(
+            "sidebar layouts may contain at most {0} rows",
+            &[&MAX_SIDEBAR_ROWS.to_string()],
         ));
     }
     if rows
         .iter()
         .any(|row| row.len() > MAX_SIDEBAR_TOKENS_PER_ROW)
     {
-        return Err(format!(
-            "sidebar rows may contain at most {MAX_SIDEBAR_TOKENS_PER_ROW} tokens"
+        return Err(crate::i18n::trf(
+            "sidebar rows may contain at most {0} tokens",
+            &[&MAX_SIDEBAR_TOKENS_PER_ROW.to_string()],
         ));
     }
     Ok(())
@@ -74,7 +76,7 @@ impl<'de> Deserialize<'de> for SidebarTokenColor {
         });
         let Some(hex) = hex else {
             return Err(serde::de::Error::custom(
-                "sidebar token fg must be #RGB or #RRGGBB",
+                crate::i18n::tr("sidebar token fg must be #RGB or #RRGGBB"),
             ));
         };
         let (r, g, b) = if hex.len() == 3 {
@@ -197,12 +199,12 @@ impl RawSidebarToken {
             Self::Plain(token) => Ok((token, None, Vec::new())),
             Self::Styled(token) => {
                 if token.rules.len() > 16 {
-                    return Err("sidebar tokens may contain at most 16 rules".into());
+                    return Err(crate::i18n::tr("sidebar tokens may contain at most 16 rules").into());
                 }
                 if !token.rules.is_empty()
                     && matches!(token.token.as_str(), "state_icon" | "git_status")
                 {
-                    return Err("sidebar rules require a text-valued token".into());
+                    return Err(crate::i18n::tr("sidebar rules require a text-valued token").into());
                 }
                 Ok((
                     token.token,
@@ -226,8 +228,9 @@ where
         return Ok(token.clone());
     }
     let Some(name) = value.strip_prefix('$') else {
-        return Err(format!(
-            "unknown sidebar token `{value}`; custom tokens must start with `$`"
+        return Err(crate::i18n::trf(
+            "unknown sidebar token `{0}`; custom tokens must start with `$`",
+            &[&value],
         ));
     };
     if name.is_empty()
@@ -236,7 +239,7 @@ where
             .chars()
             .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-'))
     {
-        return Err(format!("invalid custom sidebar token `{value}`"));
+        return Err(crate::i18n::trf("invalid custom sidebar token `{0}`", &[&value]));
     }
     Ok(T::from(name.to_string()))
 }
@@ -410,8 +413,9 @@ where
     let rows_by_agent = BTreeMap::<String, AgentSidebarRows>::deserialize(deserializer)?;
     for (id, rows) in &rows_by_agent {
         if crate::detect::parse_canonical_agent_label(id).is_none() {
-            return Err(serde::de::Error::custom(format!(
-                "unknown canonical agent id `{id}` in sidebar rows_by_agent"
+            return Err(serde::de::Error::custom(crate::i18n::trf(
+                "unknown canonical agent id `{0}` in sidebar rows_by_agent",
+                &[id.as_str()],
             )));
         }
         validate_sidebar_rows(rows).map_err(serde::de::Error::custom)?;

@@ -32,7 +32,7 @@ fn absolute_user_path(path: &str) -> Result<PathBuf, ApiFailure> {
     } else {
         Err(ApiFailure::new(
             "invalid_request",
-            "worktree path must be absolute",
+            crate::i18n::tr("worktree path must be absolute"),
         ))
     }
 }
@@ -74,7 +74,11 @@ impl App {
         entry: crate::worktree::ExistingWorktree,
     ) -> String {
         if entry.is_bare || entry.is_prunable {
-            return encode_error(id, "worktree_not_found", "worktree cannot be opened");
+            return encode_error(
+                id,
+                "worktree_not_found",
+                crate::i18n::tr("worktree cannot be opened"),
+            );
         }
         let canonical_path = crate::worktree::canonical_or_original(&entry.path);
         let target_matches =
@@ -86,7 +90,7 @@ impl App {
             return encode_error(
                 id,
                 "worktree_not_found",
-                "worktree checkout changed during discovery; retry the request",
+                crate::i18n::tr("worktree checkout changed during discovery; retry the request"),
             );
         }
         let canonical_source = crate::worktree::canonical_or_original(&source.source_checkout_path);
@@ -104,9 +108,12 @@ impl App {
             }
             (ws_idx, false)
         } else if target_is_source {
-            let ws_idx = source
-                .workspace_idx
-                .expect("source workspace should exist after membership ensure");
+            let ws_idx = source.workspace_idx.unwrap_or_else(|| {
+                                                 panic!(
+                                                     "{}",
+                                                     crate::i18n::tr("source workspace should exist after membership ensure")
+                                                 )
+                                             });
             if params.focus {
                 self.state.switch_workspace(ws_idx);
             }
@@ -152,12 +159,18 @@ impl App {
             id,
             ResponseResult::WorktreeOpened {
                 workspace: self.workspace_info(ws_idx),
-                tab: self
-                    .tab_info(ws_idx, tab_idx)
-                    .expect("opened worktree workspace should have an active tab"),
-                root_pane: self
-                    .root_pane_info(ws_idx, tab_idx)
-                    .expect("opened worktree workspace should have an active root pane"),
+                tab: self.tab_info(ws_idx, tab_idx).unwrap_or_else(|| {
+                                                       panic!(
+                                                           "{}",
+                                                           crate::i18n::tr("opened worktree workspace should have an active tab")
+                                                       )
+                                                   }),
+                root_pane: self.root_pane_info(ws_idx, tab_idx).unwrap_or_else(|| {
+                                                                   panic!(
+                                                                       "{}",
+                                                                       crate::i18n::tr("opened worktree workspace should have an active root pane")
+                                                                   )
+                                                               }),
                 worktree,
                 already_open: already_open.is_some(),
             },
@@ -172,7 +185,7 @@ impl App {
         if workspace_id.is_some() && cwd.is_some() {
             return Err(ApiFailure::new(
                 "invalid_request",
-                "only one of workspace_id or cwd may be supplied",
+                crate::i18n::tr("only one of workspace_id or cwd may be supplied"),
             ));
         }
 
@@ -180,7 +193,7 @@ impl App {
             let Some(ws_idx) = self.parse_workspace_id(&workspace_id) else {
                 return Err(ApiFailure::new(
                     "workspace_not_found",
-                    format!("workspace {workspace_id} not found"),
+                    crate::i18n::trf("workspace {0} not found", &[&workspace_id]),
                 ));
             };
             return self.worktree_source_from_workspace(ws_idx);
@@ -197,7 +210,9 @@ impl App {
             if space.is_linked_worktree {
                 return Err(ApiFailure::new(
                     "linked_worktree_source",
-                    "New and open worktree actions start from the repo parent workspace.",
+                    crate::i18n::tr(
+                        "New and open worktree actions start from the repo parent workspace.",
+                    ),
                 ));
             }
             let source = WorktreeSource {
@@ -218,7 +233,7 @@ impl App {
         }) else {
             return Err(ApiFailure::new(
                 "invalid_request",
-                "workspace_id or cwd is required when no workspace is active",
+                crate::i18n::tr("workspace_id or cwd is required when no workspace is active"),
             ));
         };
         self.worktree_source_from_workspace(ws_idx)
@@ -229,14 +244,16 @@ impl App {
         let Some(ws) = self.state.workspaces.get(ws_idx) else {
             return Err(ApiFailure::new(
                 "workspace_not_found",
-                "workspace not found",
+                crate::i18n::tr("workspace not found"),
             ));
         };
         if let Some(membership) = ws.worktree_space() {
             if membership.is_linked_worktree {
                 return Err(ApiFailure::new(
                     "linked_worktree_source",
-                    "New and open worktree actions start from the repo parent workspace.",
+                    crate::i18n::tr(
+                        "New and open worktree actions start from the repo parent workspace.",
+                    ),
                 ));
             }
             return Ok(WorktreeSource {
@@ -256,13 +273,17 @@ impl App {
         let Some(space) = git_space else {
             return Err(ApiFailure::new(
                 "not_git_worktree",
-                "Herdr worktree actions require a workspace inside a Git work tree",
+                crate::i18n::tr(
+                    "Herdr worktree actions require a workspace inside a Git work tree",
+                ),
             ));
         };
         if space.is_linked_worktree {
             return Err(ApiFailure::new(
                 "linked_worktree_source",
-                "New and open worktree actions start from the repo parent workspace.",
+                crate::i18n::tr(
+                    "New and open worktree actions start from the repo parent workspace.",
+                ),
             ));
         }
         Ok(WorktreeSource {
@@ -539,7 +560,10 @@ fn find_worktree_entry(
         entries
             .into_iter()
             .find(|entry| crate::worktree::canonical_or_original(&entry.path) == expected)
-            .ok_or_else(|| ApiFailure::new("worktree_not_found", "worktree path not found"))
+            .ok_or_else(|| ApiFailure::new(
+                "worktree_not_found",
+                crate::i18n::tr("worktree path not found"),
+            ))
     } else if let Some(branch) = branch {
         let matches = entries
             .into_iter()
@@ -553,18 +577,23 @@ fn find_worktree_entry(
         match matches.len() {
             0 => Err(ApiFailure::new(
                 "worktree_not_found",
-                "worktree branch not found",
+                crate::i18n::tr("worktree branch not found"),
             )),
-            1 => Ok(matches.into_iter().next().expect("one match should exist")),
+            1 => Ok(matches
+                .into_iter()
+                .next()
+                .unwrap_or_else(|| {
+                    panic!("{}", crate::i18n::tr("one match should exist"))
+                })),
             _ => Err(ApiFailure::new(
                 "ambiguous_worktree_branch",
-                "multiple worktrees matched branch",
+                crate::i18n::tr("multiple worktrees matched branch"),
             )),
         }
     } else {
         Err(ApiFailure::new(
             "invalid_request",
-            "exactly one of path or branch is required",
+            crate::i18n::tr("exactly one of path or branch is required"),
         ))
     }
 }

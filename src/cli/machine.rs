@@ -191,12 +191,15 @@ fn reconnect(args: &[String]) -> std::io::Result<i32> {
         }
     };
     if !std::io::stdin().is_terminal() {
-        eprintln!("reconnect requires an interactive terminal; use herdr machine status for noninteractive checks");
+        eprintln!("{}", crate::i18n::tr("reconnect requires an interactive terminal; use herdr machine status for noninteractive checks"));
         return Ok(2);
     }
     let mut authentication = crate::remote::ssh_authentication_command(&profile.target)?;
     if !authentication.command.status()?.success() {
-        eprintln!("SSH authentication failed; the saved machine was not changed.");
+        eprintln!(
+            "{}",
+            crate::i18n::tr("SSH authentication failed; the saved machine was not changed.")
+        );
         return Ok(1);
     }
     crate::remote::check_saved_ssh(&profile.target, &profile.session)?;
@@ -224,7 +227,7 @@ fn parse_add_args(args: &[String]) -> Result<AddArgs, String> {
         let (name, value) = match args[index].as_str() {
             "--label" | "--remote-session" => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(format!("missing value for {}", args[index]));
+                    return Err(crate::i18n::trf("missing value for {0}", &[&args[index]]));
                 };
                 index += 2;
                 (args[index - 2].as_str(), value.clone())
@@ -235,17 +238,26 @@ fn parse_add_args(args: &[String]) -> Result<AddArgs, String> {
                 continue;
             }
             unknown => {
-                return Err(format!("unknown machine add option: {unknown}"));
+                return Err(crate::i18n::trf(
+                    "unknown machine add option: {0}",
+                    &[&unknown],
+                ));
             }
         };
         match name {
             "--label" if label.is_none() => label = Some(value),
             "--remote-session" if session.is_none() => session = Some(value),
             "--remote-session" => {
-                return Err("--remote-session can only be specified once".into());
+                return Err(crate::i18n::trf(
+                    "{0} can only be specified once",
+                    &["--remote-session"],
+                )
+                .into());
             }
             "--label" => {
-                return Err("--label can only be specified once".into());
+                return Err(
+                    crate::i18n::trf("{0} can only be specified once", &["--label"]).into(),
+                );
             }
             _ => unreachable!("validated machine add option"),
         }
@@ -284,13 +296,15 @@ fn default_label(target: &str, session: &str) -> String {
 
 fn check_default_label(catalog: &EndpointCatalog, label: &str) -> Result<(), String> {
     if label.len() > MAX_LABEL_BYTES {
-        return Err(format!(
-            "default machine name '{label}' is longer than {MAX_LABEL_BYTES} bytes; pass --label to choose a name"
+        return Err(crate::i18n::trf(
+            "default machine name '{0}' is longer than {1} bytes; pass --label to choose a name",
+            &[&label, &MAX_LABEL_BYTES.to_string()],
         ));
     }
     if catalog.ssh.iter().any(|profile| profile.label == label) {
-        return Err(format!(
-            "a machine named '{label}' already exists; pass --label to choose another name"
+        return Err(crate::i18n::trf(
+            "a machine named '{0}' already exists; pass --label to choose another name",
+            &[&label],
         ));
     }
     Ok(())
@@ -321,7 +335,7 @@ fn add(args: &[String]) -> std::io::Result<i32> {
             match discovered {
                 Ok(session) => session,
                 Err(error) => {
-                    eprintln!("error: {error}; machine was not saved");
+                    eprintln!("{}", machine_not_saved_line(&error));
                     crate::remote::print_saved_ssh_error_hint(&error, &target);
                     return Ok(1);
                 }
@@ -334,14 +348,14 @@ fn add(args: &[String]) -> std::io::Result<i32> {
     let mut catalog = load_catalog()?;
     if label_is_default {
         if let Err(error) = check_default_label(&catalog, &label) {
-            eprintln!("error: {error}");
+            eprintln!("{}", super::target::machine_error_line(&error));
             return Ok(2);
         }
     }
     match catalog.add_ssh(label.clone(), &target, session.clone()) {
         Ok(_) => {}
         Err(error) => {
-            eprintln!("error: {error}");
+            eprintln!("{}", super::target::machine_error_line(&error));
             return Ok(2);
         }
     }
@@ -352,35 +366,27 @@ fn add(args: &[String]) -> std::io::Result<i32> {
     {
         Ok(metadata) => metadata,
         Err(error) => {
-            eprintln!("error: {error}; machine was not saved");
+            eprintln!("{}", machine_not_saved_line(&error));
             crate::remote::print_saved_ssh_error_hint(&error, &target);
             return Ok(1);
         }
     };
     // Setup can wait for human approval. Do not overwrite catalog edits made meanwhile.
-    let mut catalog = load_catalog().map_err(|error| {
-        std::io::Error::other(format!(
-            "remote prepared, but machine was not saved: {error}"
-        ))
-    })?;
+    let mut catalog = load_catalog().map_err(remote_prepared_error)?;
     if label_is_default {
         if let Err(error) = check_default_label(&catalog, &label) {
-            eprintln!("error: {error}; machine was not saved");
+            eprintln!("{}", machine_not_saved_line(&error));
             return Ok(2);
         }
     }
     let id = match catalog.add_ssh(label, &target, &session) {
         Ok(id) => id,
         Err(error) => {
-            eprintln!("error: {error}");
+            eprintln!("{}", super::target::machine_error_line(&error));
             return Ok(2);
         }
     };
-    store_catalog(&catalog).map_err(|error| {
-        std::io::Error::other(format!(
-            "remote prepared, but machine was not saved: {error}"
-        ))
-    })?;
+    store_catalog(&catalog).map_err(remote_prepared_error)?;
     if let Some(metadata) = metadata {
         crate::client::endpoint::SshMetadataCache::new(id.as_str(), &target, &session)?
             .store(&metadata);
@@ -420,7 +426,7 @@ fn select_remote_session(sessions: &[String], target: &str) -> std::io::Result<S
     }
     Err(std::io::Error::new(
         std::io::ErrorKind::Interrupted,
-        "remote session selection cancelled",
+        crate::i18n::tr("remote session selection cancelled"),
     ))
 }
 
@@ -450,7 +456,11 @@ fn render_remote_session_picker(
         execute!(output, cursor::MoveUp((sessions.len() + 2) as u16))?;
     }
     execute!(output, terminal::Clear(terminal::ClearType::CurrentLine))?;
-    write!(output, "Running sessions on {target}:\r\n")?;
+    write!(
+        output,
+        "{}\r\n",
+        crate::i18n::trf("Running sessions on {0}:", &[target])
+    )?;
     for (index, session) in sessions.iter().enumerate() {
         execute!(output, terminal::Clear(terminal::ClearType::CurrentLine))?;
         if index == selected {
@@ -463,7 +473,11 @@ fn render_remote_session_picker(
         }
     }
     execute!(output, terminal::Clear(terminal::ClearType::CurrentLine))?;
-    write!(output, "↑/↓ select · Enter confirm · Esc cancel\r\n")?;
+    write!(
+        output,
+        "{}\r\n",
+        crate::i18n::tr("↑/↓ select · Enter confirm · Esc cancel")
+    )?;
     output.flush()
 }
 
@@ -480,7 +494,7 @@ fn rename(args: &[String]) -> std::io::Result<i32> {
     let id = match ProfileId::parse(raw_id.clone()) {
         Ok(id) => id,
         Err(error) => {
-            eprintln!("error: {error}");
+            eprintln!("{}", super::target::machine_error_line(&error));
             return Ok(2);
         }
     };
@@ -488,11 +502,14 @@ fn rename(args: &[String]) -> std::io::Result<i32> {
     match catalog.rename_ssh(&id, label) {
         Ok(true) => {}
         Ok(false) => {
-            eprintln!("machine profile {id} was not found");
+            eprintln!(
+                "{}",
+                crate::i18n::trf("machine profile {0} was not found", &[&id.to_string()])
+            );
             return Ok(1);
         }
         Err(error) => {
-            eprintln!("error: {error}");
+            eprintln!("{}", super::target::machine_error_line(&error));
             return Ok(2);
         }
     }
@@ -520,7 +537,10 @@ fn remove(args: &[String]) -> std::io::Result<i32> {
         })
         .transpose()?;
     if !catalog.remove_ssh(&id) {
-        eprintln!("machine profile {id} was not found");
+        eprintln!(
+            "{}",
+            crate::i18n::trf("machine profile {0} was not found", &[&id.to_string()])
+        );
         return Ok(1);
     }
     store_catalog(&catalog)?;
@@ -543,7 +563,10 @@ fn set_enabled(args: &[String], enabled: bool) -> std::io::Result<i32> {
     let mut catalog = load_catalog()?;
     let previous_selection = catalog.selected_profile.clone();
     if !catalog.set_enabled(&id, enabled) {
-        eprintln!("machine profile {id} was not found");
+        eprintln!(
+            "{}",
+            crate::i18n::trf("machine profile {0} was not found", &[&id.to_string()])
+        );
         return Ok(1);
     }
     store_catalog(&catalog)?;
@@ -565,7 +588,7 @@ fn one_profile_id(args: &[String], usage: &str) -> std::io::Result<Option<Profil
     match ProfileId::parse(raw.clone()) {
         Ok(id) => Ok(Some(id)),
         Err(error) => {
-            eprintln!("error: {error}");
+            eprintln!("{}", super::target::machine_error_line(&error));
             Ok(None)
         }
     }
@@ -577,6 +600,25 @@ fn load_catalog() -> std::io::Result<EndpointCatalog> {
 
 fn store_catalog(catalog: &EndpointCatalog) -> std::io::Result<()> {
     catalog.store_profiles().map_err(std::io::Error::other)
+}
+
+/// The line that reports a failed step while a remote machine is added,
+/// with the note that the machine was not saved.
+fn machine_not_saved_line(error: impl std::fmt::Display) -> String {
+    format!(
+        "{}{error}{}",
+        crate::i18n::tr("error: "),
+        crate::i18n::tr("; machine was not saved")
+    )
+}
+
+/// The error of a failed step after the remote machine was prepared, with
+/// the note that the machine was not saved.
+fn remote_prepared_error(error: std::io::Error) -> std::io::Error {
+    std::io::Error::other(format!(
+        "{}{error}",
+        crate::i18n::tr("remote prepared, but machine was not saved: ")
+    ))
 }
 
 #[cfg(test)]
@@ -701,5 +743,153 @@ mod tests {
         .unwrap();
         assert!(!encoded.contains("password"));
         assert!(!encoded.contains("key"));
+    }
+
+    #[test]
+    fn remote_session_picker_chinese_lines_fit_the_english_widths() {
+        // The picker erases itself by moving up a fixed number of lines, so a
+        // translated line must never be wider than the English line it replaces.
+        // The widths are measured on the lines that the picker prints.
+        let targets = [
+            "build",
+            "very-long-build-host-name.example.internal",
+            "构建机",
+        ];
+        let picker_lines = || {
+            (
+                crate::i18n::tr("↑/↓ select · Enter confirm · Esc cancel").to_owned(),
+                targets.map(|target| crate::i18n::trf("Running sessions on {0}:", &[target])),
+            )
+        };
+        let width = |text: &str| unicode_width::UnicodeWidthStr::width(text);
+        let english = {
+            let _restore = crate::i18n::testing::RestoreLang::new(crate::i18n::Lang::En);
+            picker_lines()
+        };
+        let chinese = {
+            let _restore = crate::i18n::testing::RestoreLang::new(crate::i18n::Lang::Zh);
+            picker_lines()
+        };
+        assert!(width(&chinese.0) <= width(&english.0), "{:?}", english.0);
+        for (chinese, english) in chinese.1.iter().zip(english.1.iter()) {
+            assert!(width(chinese) <= width(english), "{chinese}");
+        }
+    }
+
+    /// Keeps only the ANSI control sequences, dropping the text between them.
+    fn control_sequences(rendered: &str) -> String {
+        let mut sequences = String::new();
+        let mut chars = rendered.chars();
+        while let Some(ch) = chars.next() {
+            if ch == '\x1b' {
+                sequences.push(ch);
+                for next in chars.by_ref() {
+                    sequences.push(next);
+                    if next.is_ascii_alphabetic() {
+                        break;
+                    }
+                }
+            }
+        }
+        sequences
+    }
+
+    /// Splits rendered text into lines without its ANSI control sequences.
+    fn plain_lines(rendered: &str) -> Vec<String> {
+        let mut lines = vec![String::new()];
+        let mut chars = rendered.chars();
+        while let Some(ch) = chars.next() {
+            if ch == '\x1b' {
+                // Skip the control sequence up to its final letter.
+                for next in chars.by_ref() {
+                    if next.is_ascii_alphabetic() {
+                        break;
+                    }
+                }
+            } else if ch == '\r' {
+                // The line ending is completed by the following newline.
+            } else if ch == '\n' {
+                lines.push(String::new());
+            } else {
+                lines.last_mut().unwrap().push(ch);
+            }
+        }
+        lines
+    }
+
+    #[test]
+    fn remote_session_picker_translates_only_its_own_two_lines() {
+        let sessions = ["first", "second", "third"].map(str::to_string);
+        let render = |lang: crate::i18n::Lang, redraw: bool| {
+            let _restore = crate::i18n::testing::RestoreLang::new(lang);
+            let mut bytes = Vec::new();
+            render_remote_session_picker(&mut bytes, "build", &sessions, 1, redraw).unwrap();
+            String::from_utf8(bytes).unwrap()
+        };
+        let english = render(crate::i18n::Lang::En, false);
+        let chinese = render(crate::i18n::Lang::Zh, false);
+        assert_eq!(
+            plain_lines(&english),
+            [
+                "Running sessions on build:",
+                "  first",
+                "> second",
+                "  third",
+                "↑/↓ select · Enter confirm · Esc cancel",
+                "",
+            ]
+        );
+        assert_eq!(
+            plain_lines(&chinese),
+            [
+                "正在 build 上运行的会话：",
+                "  first",
+                "> second",
+                "  third",
+                "↑/↓ 选择，Enter 确认，Esc 取消",
+                "",
+            ]
+        );
+        // Styling, erasing and the move-up of a redraw must not depend on the language.
+        for redraw in [false, true] {
+            let english = render(crate::i18n::Lang::En, redraw);
+            let chinese = render(crate::i18n::Lang::Zh, redraw);
+            assert_eq!(control_sequences(&english), control_sequences(&chinese));
+            assert_eq!(
+                control_sequences(&english).starts_with(&format!("\x1b[{}A", sessions.len() + 2)),
+                redraw
+            );
+        }
+    }
+
+    // The expected English text is the sentence of the upstream Herdr source:
+    // the command that adds a remote machine in src/cli/machine.rs. The error
+    // text stands for what the failing step reports.
+    #[test]
+    fn machine_not_saved_line_keeps_the_upstream_sentence() {
+        let error = std::io::Error::other("boom");
+        crate::i18n::testing::assert_two_part_message(
+            || machine_not_saved_line(&error),
+            &["error: ", "; machine was not saved"],
+            &format!("error: {error}; machine was not saved"),
+        );
+        let error = "boom".to_owned();
+        crate::i18n::testing::assert_two_part_message(
+            || machine_not_saved_line(&error),
+            &["error: ", "; machine was not saved"],
+            &format!("error: {error}; machine was not saved"),
+        );
+    }
+
+    // The expected English text is the sentence of the upstream Herdr source:
+    // the command that adds a remote machine in src/cli/machine.rs.
+    #[test]
+    fn remote_prepared_error_keeps_the_upstream_sentence() {
+        let error = std::io::Error::other("boom");
+        crate::i18n::testing::assert_two_part_message(
+            || remote_prepared_error(std::io::Error::other("boom")).to_string(),
+            &["remote prepared, but machine was not saved: "],
+            &format!("remote prepared, but machine was not saved: {error}"),
+        );
     }
 }

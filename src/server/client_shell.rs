@@ -181,7 +181,11 @@ pub(super) fn snapshot_with_completions(
         .state
         .agent_view_override
         .as_ref()
-        .map(|view| view.label.clone().unwrap_or_else(|| "filtered".to_owned()));
+        .map(|view| {
+            view.label
+                .clone()
+                .unwrap_or_else(|| crate::i18n::tr("filtered").to_owned())
+        });
     let agent_order = crate::ui::agent_panel_entries_from(&app.state, &app.terminal_runtimes)
         .into_iter()
         .filter_map(|entry| app.public_pane_id(entry.ws_idx, entry.pane_id))
@@ -205,7 +209,7 @@ pub(super) fn snapshot_with_completions(
         .filter_map(|segment| match segment {
             crate::app::state::TabBarStatusSegment::Zoom if zoomed => {
                 Some(protocol::ClientShellTabStatusSegment {
-                    text: "ZOOM".to_owned(),
+                    text: crate::i18n::tr("ZOOM").to_owned(),
                     accent: true,
                 })
             }
@@ -516,7 +520,7 @@ fn render_popup_surface(
         .terminals
         .get(&popup.terminal_id)
         .and_then(|terminal| terminal.manual_label.clone())
-        .unwrap_or_else(|| "popup".to_owned());
+        .unwrap_or_else(|| crate::i18n::tr("popup").to_owned());
     let (pixel_width, pixel_height) = if cell_size.is_known() {
         (
             u32::from(content_area.width) * cell_size.width_px,

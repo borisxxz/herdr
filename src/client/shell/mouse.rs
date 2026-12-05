@@ -123,7 +123,9 @@ impl ClientShellState {
             Ok(_) => {
                 self.pane_scroll_queued.remove(&pane_id);
                 self.pane_scroll_targets.remove(&pane_id);
-                self.set_endpoint_error("endpoint returned an unexpected pane-scroll result");
+                self.set_endpoint_error(
+                    crate::i18n::tr("endpoint returned an unexpected pane-scroll result"),
+                );
                 true
             }
             Err(_) => {
@@ -1568,7 +1570,8 @@ impl ClientShellState {
                         Some(ClientShellOverlay::Settings(ClientSettingsOverlay {
                             section: ClientSettingsSection::Indicators
                                 | ClientSettingsSection::Sound
-                                | ClientSettingsSection::Toast,
+                                | ClientSettingsSection::Toast
+                                | ClientSettingsSection::Language,
                             ..
                         }))
                     );

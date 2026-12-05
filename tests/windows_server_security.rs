@@ -142,6 +142,9 @@ fn server_integrity_requires_startup_consent_on_both_endpoints() {
         command
             .env("XDG_CONFIG_HOME", &server.directory)
             .env("XDG_STATE_HOME", &server.directory)
+            // The binary follows the OS language when the config names none;
+            // the tests read English output on a machine of any language.
+            .env("HERDR_LANGUAGE", "en")
             .current_dir(&server.directory)
             .stdin(Stdio::null())
             .stdout(Stdio::null())

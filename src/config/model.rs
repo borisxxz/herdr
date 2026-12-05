@@ -160,9 +160,9 @@ impl<'de> Deserialize<'de> for RightClickPassthroughModifierConfig {
         parse_right_click_passthrough_modifier(&value)
             .map(Self)
             .ok_or_else(|| {
-                de::Error::custom(
+                de::Error::custom(crate::i18n::tr(
                     "right_click_passthrough_modifier must be empty, off, none, disabled, ctrl/control, alt/option, cmd/command/super, meta, hyper, or a + separated combination without shift",
-                )
+                ))
             })
     }
 }
@@ -1995,6 +1995,28 @@ delay_seconds = {}
     fn missing_language_is_not_explicit() {
         let config = Config::default();
         assert!(!config.language_is_explicit());
+    }
+
+    #[test]
+    fn language_env_var_applies_when_the_config_names_none() {
+        let _lang = crate::i18n::testing::lock_lang();
+        let _language_env = crate::i18n::testing::env_language();
+        let _system = crate::i18n::testing::set_system_language(crate::i18n::Lang::Zh);
+        let _env = crate::config::lock_test_config_env();
+        std::env::remove_var(crate::i18n::LANGUAGE_ENV_VAR);
+        assert_eq!(Config::default().language(), crate::i18n::Lang::Zh);
+
+        std::env::set_var(crate::i18n::LANGUAGE_ENV_VAR, "en");
+        assert_eq!(Config::default().language(), crate::i18n::Lang::En);
+
+        // The config entry wins over the environment variable.
+        let config: Config = toml::from_str("language = \"zh\"").unwrap();
+        assert_eq!(config.language(), crate::i18n::Lang::Zh);
+
+        // A value the config does not recognize leaves the choice open.
+        let config: Config = toml::from_str("language = \"klingon\"").unwrap();
+        assert_eq!(config.language(), crate::i18n::Lang::En);
+        std::env::remove_var(crate::i18n::LANGUAGE_ENV_VAR);
     }
 
     #[test]

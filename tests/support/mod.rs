@@ -29,6 +29,9 @@ const CLIENT_MESSAGE_ENDPOINT_CONTROL: u32 = 20;
 pub fn isolate_herdr_test_process(command: &mut CommandBuilder) {
     command.env_remove("HERDR_STARTUP_CWD");
     command.env_remove("HERDR_SESSION");
+    // herdr follows the OS language when the config names none; the tests
+    // read English output on a machine of any language.
+    command.env("HERDR_LANGUAGE", "en");
 }
 
 pub fn register_spawned_herdr_pid(pid: Option<u32>) {

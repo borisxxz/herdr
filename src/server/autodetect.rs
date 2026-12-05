@@ -154,9 +154,9 @@ fn client_protocol_accepts_hello(socket_path: &Path) -> io::Result<bool> {
 
 fn validate_running_server_compatibility(saved_federation: bool) -> io::Result<()> {
     let Some(status) = read_server_status()? else {
-        return Err(io::Error::other(format!(
-            "a herdr server is listening, but its status API is unavailable.\n\n{}\nIf that fails, stop the old server process manually.",
-            crate::session::active_restart_after_update_guidance()
+        return Err(io::Error::other(crate::i18n::trf(
+            "a herdr server is listening, but its status API is unavailable.\n\n{0}\nIf that fails, stop the old server process manually.",
+            &[&crate::session::active_restart_after_update_guidance()],
         )));
     };
 
@@ -171,19 +171,22 @@ fn validate_running_server_compatibility(saved_federation: bool) -> io::Result<(
     }
 
     let requirement = if saved_federation && !surface_interest {
-        "saved SSH machines require surface lifecycle support"
+        crate::i18n::tr("saved SSH machines require surface lifecycle support")
     } else {
-        "the stable endpoint generation is incompatible"
+        crate::i18n::tr("the stable endpoint generation is incompatible")
     };
-    Err(io::Error::other(format!(
-        "This session needs one final server update before Herdr can attach ({requirement}).\n\nserver: v{} endpoint generation {}\nclient: v{} endpoint generation {}\n\n{}",
-        status.version.as_deref().unwrap_or("unknown"),
-        endpoint_generation
-            .map(|value| value.to_string())
-            .unwrap_or_else(|| "unavailable".to_string()),
-        crate::build_info::version(),
-        crate::protocol::endpoint::ENDPOINT_PROTOCOL_GENERATION,
-        crate::session::active_restart_after_update_guidance()
+    Err(io::Error::other(crate::i18n::trf(
+        "This session needs one final server update before Herdr can attach ({0}).\n\nserver: v{1} endpoint generation {2}\nclient: v{3} endpoint generation {4}\n\n{5}",
+        &[
+            requirement,
+            status.version.as_deref().unwrap_or("unknown"),
+            &endpoint_generation
+                .map(|value| value.to_string())
+                .unwrap_or_else(|| "unavailable".to_string()),
+            &crate::build_info::version(),
+            &crate::protocol::endpoint::ENDPOINT_PROTOCOL_GENERATION.to_string(),
+            &crate::session::active_restart_after_update_guidance(),
+        ],
     )))
 }
 
@@ -205,7 +208,10 @@ pub fn spawn_server_daemon() -> io::Result<u32> {
     let exe = std::env::current_exe().map_err(|err| {
         io::Error::new(
             err.kind(),
-            format!("failed to determine herdr executable path: {err}"),
+            crate::i18n::trf(
+                "failed to determine herdr executable path: {0}",
+                &[&err.to_string()],
+            ),
         )
     })?;
 
@@ -215,7 +221,10 @@ pub fn spawn_server_daemon() -> io::Result<u32> {
 
     let pid =
         crate::platform::launch_server_daemon_command(&mut command).map_err(|err: io::Error| {
-            io::Error::new(err.kind(), format!("failed to spawn herdr server: {err}"))
+            io::Error::new(
+                err.kind(),
+                crate::i18n::trf("failed to spawn herdr server: {0}", &[&err.to_string()]),
+            )
         })?;
     info!(pid, "server daemon spawned");
 
@@ -279,11 +288,16 @@ pub fn wait_for_server_socket(socket_path: &Path, timeout: Duration) -> io::Resu
 
     Err(io::Error::new(
         io::ErrorKind::TimedOut,
-        format!(
-            "server did not become ready within {}s (socket: {}). The background server may still be starting; try `herdr` again, or check {}",
-            timeout.as_secs(),
-            socket_path.display(),
-            crate::session::data_dir().join("herdr-server.log").display()
+        crate::i18n::trf(
+            "server did not become ready within {0}s (socket: {1}). The background server may still be starting; try `herdr` again, or check {2}",
+            &[
+                &timeout.as_secs().to_string(),
+                &socket_path.display().to_string(),
+                &crate::session::data_dir()
+                    .join("herdr-server.log")
+                    .display()
+                    .to_string(),
+            ],
         ),
     ))
 }
@@ -291,6 +305,16 @@ pub fn wait_for_server_socket(socket_path: &Path, timeout: Duration) -> io::Resu
 // ---------------------------------------------------------------------------
 // Auto-detect launch
 // ---------------------------------------------------------------------------
+
+/// The message of a launch that found no usable terminal, with the text of
+/// the terminal error after the colon. The client needs the size of the
+/// terminal before it can attach.
+fn unusable_terminal_line(err: &io::Error) -> String {
+    crate::i18n::trf(
+        "cannot attach without a usable terminal: {0}; run inside a terminal",
+        &[&err.to_string()],
+    )
+}
 
 /// Performs auto-detect launch: check for server, spawn if needed, then
 /// attach as a thin client.
@@ -305,12 +329,8 @@ pub fn wait_for_server_socket(socket_path: &Path, timeout: Duration) -> io::Resu
 pub fn auto_detect_launch(saved_federation: bool) -> io::Result<()> {
     // The client requires terminal geometry before it can attach. Reject an
     // unusable terminal before socket lookup creates directories or starts a daemon.
-    crate::platform::terminal_grid_size().map_err(|err| {
-        io::Error::new(
-            err.kind(),
-            format!("cannot attach without a usable terminal: {err}; run inside a terminal"),
-        )
-    })?;
+    crate::platform::terminal_grid_size()
+        .map_err(|err| io::Error::new(err.kind(), unusable_terminal_line(&err)))?;
     let socket_path = client_socket_path();
     info!(path = %socket_path.display(), "auto-detect launch starting");
 
@@ -680,5 +700,31 @@ test "$sid" = "$$"
         std::env::remove_var(crate::api::SOCKET_PATH_ENV_VAR);
         crate::session::clear_explicit_session_for_test();
         let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+#[cfg(test)]
+mod terminal_size_tests {
+    use std::io;
+
+    use crate::i18n::testing::assert_two_part_message;
+
+    use super::unusable_terminal_line;
+
+    #[test]
+    fn unusable_terminal_message_follows_the_language() {
+        // The expected English text is the sentence of the upstream source:
+        // `auto_detect_launch` in src/server/autodetect.rs builds it around the
+        // text of the terminal error.
+        let key = "cannot attach without a usable terminal: {0}; run inside a terminal";
+        let err = io::Error::new(
+            io::ErrorKind::InvalidData,
+            "terminal reported a zero-sized grid",
+        );
+        assert_two_part_message(
+            || unusable_terminal_line(&err),
+            &[key],
+            "cannot attach without a usable terminal: terminal reported a zero-sized grid; run inside a terminal",
+        );
     }
 }

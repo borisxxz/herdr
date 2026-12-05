@@ -6,6 +6,7 @@ use ratatui::{
     widgets::{Block, Borders, Clear, Paragraph, Widget},
 };
 
+use super::text::display_width;
 use super::widgets::panel_contrast_fg;
 use crate::{
     app::state::{CopyFeedback, Palette},
@@ -107,7 +108,9 @@ pub(crate) fn render_config_diagnostic_buffer(
         .enumerate()
     {
         let text = format!(" {line} ");
-        let width = (text.len() as u16).min(area.width);
+        // The banner follows the interface language, so its width is that of
+        // the characters it shows, not the number of its bytes.
+        let width = (display_width(&text) as u16).min(area.width);
         let diagnostic_area = Rect::new(
             area.x + area.width.saturating_sub(width),
             area.y + row as u16,
@@ -145,5 +148,40 @@ mod tests {
             bottom.x,
             area.x + area.width.saturating_sub(bottom.width) / 2
         );
+    }
+
+    /// The banner shows text in the interface language. Its width is that of
+    /// the characters, so a Chinese banner covers exactly the cells it draws.
+    #[test]
+    fn config_diagnostic_banner_is_as_wide_as_its_text() {
+        let palette = Palette::catppuccin();
+        let area = Rect::new(0, 0, 80, 3);
+        for line in [
+            "config.toml invalid; using defaults; herdr config check",
+            "配置有问题。请运行 herdr config check 查看",
+        ] {
+            let mut buffer = Buffer::empty(area);
+            let mut covered = Vec::new();
+            let rows =
+                render_config_diagnostic_buffer(&mut buffer, area, line, &palette, |rect| {
+                    covered.push(rect)
+                });
+            let text = format!(" {line} ");
+            let width = display_width(&text) as u16;
+            assert_eq!(rows, 1);
+            assert_eq!(covered, vec![Rect::new(80 - width, 0, width, 1)]);
+            // English text keeps the width it had before, one cell per byte.
+            // A wide character holds two cells and the second one is blank.
+            let mut x = 80 - width;
+            for ch in text.chars() {
+                assert_eq!(buffer[(x, 0)].symbol(), ch.to_string());
+                x += unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0) as u16;
+            }
+            assert_eq!(x, 80);
+            if line.is_ascii() {
+                assert_eq!(width as usize, text.len());
+            }
+            assert_eq!(buffer[(80 - width, 0)].bg, palette.yellow);
+        }
     }
 }

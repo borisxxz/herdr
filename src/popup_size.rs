@@ -19,25 +19,27 @@ impl PopupSize {
 
     pub(crate) fn parse_cli(value: &str) -> Result<Self, String> {
         if let Some(percent) = value.strip_suffix('%') {
-            let percent = percent
-                .parse::<u8>()
-                .map_err(|_| "must be a number of cells or a percentage like 80%".to_string())?;
+            let percent = percent.parse::<u8>().map_err(|_| {
+                crate::i18n::tr("must be a number of cells or a percentage like 80%").to_string()
+            })?;
             if !(1..=100).contains(&percent) {
-                return Err("percentage must be between 1% and 100%".to_string());
+                return Err(crate::i18n::tr("percentage must be between 1% and 100%").to_string());
             }
             return Ok(Self::Percent(percent));
         }
-        value
-            .parse::<u16>()
-            .map(Self::Cells)
-            .map_err(|_| "must be a number of cells or a percentage like 80%".to_string())
+        value.parse::<u16>().map(Self::Cells).map_err(|_| {
+            crate::i18n::tr("must be a number of cells or a percentage like 80%").to_string()
+        })
     }
 
     fn parse_percent_string(value: &str) -> Result<Self, String> {
         if value.ends_with('%') {
             return Self::parse_cli(value);
         }
-        Err("string sizes must be percentages like 80%; use a number for cells".to_string())
+        Err(
+            crate::i18n::tr("string sizes must be percentages like 80%; use a number for cells")
+                .to_string(),
+        )
     }
 }
 
@@ -112,15 +114,17 @@ impl<'de> Deserialize<'de> for PopupSize {
             type Value = PopupSize;
 
             fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                formatter.write_str("a cell count or percentage string like 80%")
+                formatter.write_str(crate::i18n::tr(
+                    "a cell count or percentage string like 80%",
+                ))
             }
 
             fn visit_u64<E>(self, value: u64) -> Result<Self::Value, E>
             where
                 E: serde::de::Error,
             {
-                let value =
-                    u16::try_from(value).map_err(|_| E::custom("cell count must fit in u16"))?;
+                let value = u16::try_from(value)
+                    .map_err(|_| E::custom(crate::i18n::tr("cell count must fit in u16")))?;
                 Ok(PopupSize::Cells(value))
             }
 
@@ -128,8 +132,9 @@ impl<'de> Deserialize<'de> for PopupSize {
             where
                 E: serde::de::Error,
             {
-                let value = u16::try_from(value)
-                    .map_err(|_| E::custom("cell count must be between 0 and 65535"))?;
+                let value = u16::try_from(value).map_err(|_| {
+                    E::custom(crate::i18n::tr("cell count must be between 0 and 65535"))
+                })?;
                 Ok(PopupSize::Cells(value))
             }
 
@@ -185,6 +190,35 @@ mod tests {
         assert!(PopupSize::parse_cli("0%").is_err());
         assert!(PopupSize::parse_cli("101%").is_err());
         assert!(PopupSize::parse_cli("%").is_err());
+    }
+
+    #[test]
+    fn invalid_size_messages_follow_the_language() {
+        use crate::i18n::testing::assert_two_part_message;
+
+        // The expected English texts are the messages of the upstream source:
+        // `parse_cli` in src/popup_size.rs writes each as the whole error.
+        let number_of_cells = "must be a number of cells or a percentage like 80%";
+        let percentage = "percentage must be between 1% and 100%";
+        assert_two_part_message(
+            || PopupSize::parse_cli("abc").unwrap_err(),
+            &[number_of_cells],
+            number_of_cells,
+        );
+        assert_two_part_message(
+            || PopupSize::parse_cli("0%").unwrap_err(),
+            &[percentage],
+            percentage,
+        );
+        assert_two_part_message(
+            || {
+                serde_json::from_value::<PopupSize>(serde_json::json!("0%"))
+                    .unwrap_err()
+                    .to_string()
+            },
+            &[percentage],
+            percentage,
+        );
     }
 
     #[test]

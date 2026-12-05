@@ -763,8 +763,9 @@ impl HeadlessServer {
                         self.send_to_client(
                             client_id,
                             ServerMessage::ServerShutdown {
-                                reason: Some(format!(
-                                    "terminal attach ended: terminal {terminal_id} not found"
+                                reason: Some(crate::i18n::trf(
+                                    "terminal attach ended: terminal {0} not found",
+                                    &[&terminal_id],
                                 )),
                             },
                         );

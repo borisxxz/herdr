@@ -265,15 +265,15 @@ pub(super) fn parse_response(
 ) -> Result<ResponseResult, ClientShellEndpointError> {
     let value = serde_json::from_slice(response).map_err(|error| ClientShellEndpointError {
         code: None,
-        message: format!("invalid endpoint response: {error}"),
+        message: crate::i18n::trf("invalid endpoint response: {0}", &[&error.to_string()]),
     })?;
     match crate::api::client::parse_response_value(value) {
         Ok(response) if response.id == expected_id => Ok(response.result),
         Ok(response) => Err(ClientShellEndpointError {
             code: None,
-            message: format!(
-                "endpoint response id {:?} did not match {expected_id:?}",
-                response.id
+            message: crate::i18n::trf(
+                "endpoint response id {0} did not match {1}",
+                &[&format!("{:?}", response.id), &format!("{expected_id:?}")],
             ),
         }),
         Err(ApiClientError::ErrorResponse(response)) if response.id == expected_id => {
@@ -284,9 +284,9 @@ pub(super) fn parse_response(
         }
         Err(ApiClientError::ErrorResponse(response)) => Err(ClientShellEndpointError {
             code: None,
-            message: format!(
-                "endpoint error id {:?} did not match {expected_id:?}",
-                response.id
+            message: crate::i18n::trf(
+                "endpoint error id {0} did not match {1}",
+                &[&format!("{:?}", response.id), &format!("{expected_id:?}")],
             ),
         }),
         Err(error) => Err(ClientShellEndpointError {

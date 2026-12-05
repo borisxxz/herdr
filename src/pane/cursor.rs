@@ -48,15 +48,36 @@ impl InputEchoStamp {
 /// 估算一段 PTY 输入字节上屏后的显示宽度（列数）：转义序列与控制字符占 0 列，
 /// 其余字符按 Unicode 显示宽度（CJK 全宽算 2）。只用于回显预报的窗口上限，
 /// 不要求逐字符精确。
+///
+/// `ESC [` 开头的序列（CSI）要到 0x40–0x7E 的收尾字符才结束，中间的字母不算：
+/// 括号粘贴用 `ESC [ 200 ~` 和 `ESC [ 201 ~` 包住内容，鼠标上报是 `ESC [ < … M`。
+/// 若在第一个字母处就结束，粘贴内容开头的字母会被吞掉，中文内容则整段漏算。
+/// `ESC O` 只带一个字符；其余转义序列仍在第一个 ASCII 字母或 BEL 处结束。
 pub(crate) fn pty_input_display_columns(bytes: &[u8]) -> u16 {
     let text = String::from_utf8_lossy(bytes);
     let mut columns: u16 = 0;
     let mut in_escape = false;
+    let mut in_csi = false;
+    let mut in_ss3 = false;
     for ch in text.chars() {
-        if in_escape {
-            if ch.is_ascii_alphabetic() || ch == '\u{7}' {
-                in_escape = false;
+        if in_csi {
+            if ('\u{40}'..='\u{7e}').contains(&ch) {
+                in_csi = false;
             }
+            continue;
+        }
+        if in_ss3 {
+            in_ss3 = false;
+            continue;
+        }
+        if in_escape {
+            match ch {
+                '[' => in_csi = true,
+                'O' => in_ss3 = true,
+                _ if ch.is_ascii_alphabetic() || ch == '\u{7}' => {}
+                _ => continue,
+            }
+            in_escape = false;
             continue;
         }
         if ch == '\u{1b}' {
@@ -924,5 +945,49 @@ mod tests {
             .reported_cursor(Some(cursor(5, 1, true, 0)), now + Duration::from_millis(2))
             .unwrap();
         assert_eq!((reported.x, reported.y), (1, 0), "row change is not echo-covered");
+    }
+
+    #[test]
+    fn pty_input_display_columns_counts_bracketed_paste_content() {
+        // 括号粘贴：包在外面的 CSI 序列占 0 列，内容按显示宽度计算。
+        assert_eq!(pty_input_display_columns(b"\x1b[200~ls\x1b[201~"), 2);
+        assert_eq!(pty_input_display_columns("\u{1b}[200~中文\u{1b}[201~".as_bytes()), 4);
+    }
+
+    #[test]
+    fn pty_input_display_columns_skips_key_and_mouse_sequences() {
+        assert_eq!(pty_input_display_columns(b"\x1b[A"), 0);
+        assert_eq!(pty_input_display_columns(b"\x1b[1;5A"), 0);
+        assert_eq!(pty_input_display_columns(b"\x1b[<0;5;6M"), 0);
+        assert_eq!(pty_input_display_columns(b"\x1bOA"), 0);
+        assert_eq!(pty_input_display_columns(b"\x1b["), 0);
+    }
+
+    #[test]
+    fn pty_input_display_columns_keeps_plain_text_width() {
+        assert_eq!(pty_input_display_columns(b"ls\r\n"), 2);
+        assert_eq!(pty_input_display_columns("中文".as_bytes()), 4);
+        assert_eq!(pty_input_display_columns(b"\x1b(Bok"), 2);
+    }
+
+    #[test]
+    fn cursor_settle_treats_bracketed_paste_echo_as_ordinary_caret_step() {
+        // 括号粘贴“中文”后同行前进 4 列，预报的列数足够，按回显步进处理（短窗）。
+        let now = Instant::now();
+        let stamp = std::sync::Arc::new(InputEchoStamp::default());
+        stamp.record(
+            now,
+            pty_input_display_columns("\u{1b}[200~中文\u{1b}[201~".as_bytes()),
+        );
+        let mut settle = CursorPositionSettleState::default();
+        settle.set_input_echo(stamp);
+        settle.observe(Some(cursor(1, 0, true, 0)), now);
+        settle.observe(Some(cursor(5, 0, true, 0)), now + Duration::from_millis(1));
+
+        assert_eq!(
+            settle.render_delay(),
+            Some(Duration::from_millis(20)),
+            "the echo of a bracketed paste settles on the short window",
+        );
     }
 }

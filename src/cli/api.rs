@@ -35,14 +35,17 @@ fn api_schema(args: &[String]) -> std::io::Result<i32> {
             println!("wrote API schema to {path}");
         }
         [flag] if flag == "--output" => {
-            eprintln!("missing value for --output");
+            eprintln!(
+                "{}",
+                crate::i18n::trf("missing value for {0}", &["--output"])
+            );
             return Ok(2);
         }
         [flag] if matches!(flag.as_str(), "help" | "--help" | "-h") => {
             print_api_schema_help();
         }
         [other] if other.starts_with('-') => {
-            eprintln!("unknown option: {other}");
+            eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&other]));
             return Ok(2);
         }
         _ => {

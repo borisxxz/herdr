@@ -6,9 +6,9 @@ pub(super) fn merged_config_diagnostic(
 ) -> Option<String> {
     match (local, endpoint) {
         (Some(local), Some(endpoint)) if local == endpoint => {
-            Some(format!("client + endpoint: {local}"))
+            Some(crate::i18n::trf("client + endpoint: {0}", &[local]))
         }
-        (Some(local), Some(endpoint)) => Some(format!("client: {local}\nendpoint: {endpoint}")),
+        (Some(local), Some(endpoint)) => Some(crate::i18n::trf("client: {0}\nendpoint: {1}", &[local, endpoint])),
         (Some(local), None) => Some(local.to_owned()),
         (None, Some(endpoint)) => Some(endpoint.to_owned()),
         (None, None) => None,
@@ -71,6 +71,10 @@ impl ClientShellState {
     pub(crate) fn reload_client_config(&mut self) {
         match crate::config::load_live_config() {
             Ok(loaded) => {
+                // The config file is the source of the interface language,
+                // so every reload (settings page, reload key, server notice)
+                // applies it.
+                crate::i18n::set_lang(loaded.config.language());
                 let agent_panel_sort = self.config.agent_panel_sort;
                 let diagnostics = self.config.apply_live_config(
                     &loaded.config,
@@ -242,7 +246,7 @@ impl ClientShellConfig {
     ) -> Result<(), String> {
         let mut keybinds = match self.keybinding_source {
             ClientShellKeybindingSource::Endpoint => crate::config::keybindings_from_profile_toml(
-                profile.ok_or("endpoint did not publish its keybindings")?,
+                profile.ok_or(crate::i18n::tr("endpoint did not publish its keybindings"))?,
             )?,
             ClientShellKeybindingSource::RemoteLocal => return Ok(()),
             ClientShellKeybindingSource::Local => {
@@ -340,14 +344,14 @@ impl ClientShellConfig {
                 Err(keybind_diagnostics) => diagnostics.extend(
                     keybind_diagnostics
                         .into_iter()
-                        .map(|diagnostic| format!("{diagnostic}; kept current keybinds")),
+                        .map(|diagnostic| crate::i18n::trf("{0}; kept current keybinds", &[&diagnostic])),
                 ),
             }
         }
 
         if !invalid_section("ui") {
             if let Some(diagnostic) = config.invalid_sidebar_bounds_diagnostic() {
-                diagnostics.push(format!("{diagnostic}; keeping previous [ui] settings"));
+                diagnostics.push(crate::i18n::trf("{0}; keeping previous [ui] settings", &[&diagnostic]));
             } else {
                 let ui = &config.ui;
                 diagnostics.extend(ui.sound.diagnostics());

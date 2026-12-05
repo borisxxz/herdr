@@ -35,7 +35,10 @@ fn worktree_list(args: &[String]) -> std::io::Result<i32> {
         match args[index].as_str() {
             "--workspace" => {
                 let Some(value) = args.get(index + 1) else {
-                    eprintln!("missing value for --workspace");
+                    eprintln!(
+                        "{}",
+                        crate::i18n::trf("missing value for {0}", &["--workspace"])
+                    );
                     return Ok(2);
                 };
                 workspace_id = Some(super::normalize_workspace_id(value));
@@ -43,7 +46,7 @@ fn worktree_list(args: &[String]) -> std::io::Result<i32> {
             }
             "--cwd" => {
                 let Some(value) = args.get(index + 1) else {
-                    eprintln!("missing value for --cwd");
+                    eprintln!("{}", crate::i18n::trf("missing value for {0}", &["--cwd"]));
                     return Ok(2);
                 };
                 cwd = Some(normalize_path_arg(value)?);
@@ -55,7 +58,7 @@ fn worktree_list(args: &[String]) -> std::io::Result<i32> {
             }
             "--json" => index += 1,
             other => {
-                eprintln!("unknown option: {other}");
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&other]));
                 return Ok(2);
             }
         }
@@ -87,7 +90,10 @@ fn worktree_create(args: &[String]) -> std::io::Result<i32> {
         match args[index].as_str() {
             "--workspace" => {
                 let Some(value) = args.get(index + 1) else {
-                    eprintln!("missing value for --workspace");
+                    eprintln!(
+                        "{}",
+                        crate::i18n::trf("missing value for {0}", &["--workspace"])
+                    );
                     return Ok(2);
                 };
                 workspace_id = Some(super::normalize_workspace_id(value));
@@ -95,7 +101,7 @@ fn worktree_create(args: &[String]) -> std::io::Result<i32> {
             }
             "--cwd" => {
                 let Some(value) = args.get(index + 1) else {
-                    eprintln!("missing value for --cwd");
+                    eprintln!("{}", crate::i18n::trf("missing value for {0}", &["--cwd"]));
                     return Ok(2);
                 };
                 cwd = Some(normalize_path_arg(value)?);
@@ -103,7 +109,10 @@ fn worktree_create(args: &[String]) -> std::io::Result<i32> {
             }
             "--branch" => {
                 let Some(value) = args.get(index + 1) else {
-                    eprintln!("missing value for --branch");
+                    eprintln!(
+                        "{}",
+                        crate::i18n::trf("missing value for {0}", &["--branch"])
+                    );
                     return Ok(2);
                 };
                 branch = Some(value.clone());
@@ -111,7 +120,7 @@ fn worktree_create(args: &[String]) -> std::io::Result<i32> {
             }
             "--base" => {
                 let Some(value) = args.get(index + 1) else {
-                    eprintln!("missing value for --base");
+                    eprintln!("{}", crate::i18n::trf("missing value for {0}", &["--base"]));
                     return Ok(2);
                 };
                 base = Some(value.clone());
@@ -119,7 +128,7 @@ fn worktree_create(args: &[String]) -> std::io::Result<i32> {
             }
             "--path" => {
                 let Some(value) = args.get(index + 1) else {
-                    eprintln!("missing value for --path");
+                    eprintln!("{}", crate::i18n::trf("missing value for {0}", &["--path"]));
                     return Ok(2);
                 };
                 path = Some(normalize_path_arg(value)?);
@@ -127,7 +136,10 @@ fn worktree_create(args: &[String]) -> std::io::Result<i32> {
             }
             "--label" => {
                 let Some(value) = args.get(index + 1) else {
-                    eprintln!("missing value for --label");
+                    eprintln!(
+                        "{}",
+                        crate::i18n::trf("missing value for {0}", &["--label"])
+                    );
                     return Ok(2);
                 };
                 label = Some(value.clone());
@@ -147,7 +159,7 @@ fn worktree_create(args: &[String]) -> std::io::Result<i32> {
             }
             "--json" => index += 1,
             other => {
-                eprintln!("unknown option: {other}");
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&other]));
                 return Ok(2);
             }
         }
@@ -185,7 +197,10 @@ fn worktree_open(args: &[String]) -> std::io::Result<i32> {
         match args[index].as_str() {
             "--workspace" => {
                 let Some(value) = args.get(index + 1) else {
-                    eprintln!("missing value for --workspace");
+                    eprintln!(
+                        "{}",
+                        crate::i18n::trf("missing value for {0}", &["--workspace"])
+                    );
                     return Ok(2);
                 };
                 workspace_id = Some(super::normalize_workspace_id(value));
@@ -193,7 +208,7 @@ fn worktree_open(args: &[String]) -> std::io::Result<i32> {
             }
             "--cwd" => {
                 let Some(value) = args.get(index + 1) else {
-                    eprintln!("missing value for --cwd");
+                    eprintln!("{}", crate::i18n::trf("missing value for {0}", &["--cwd"]));
                     return Ok(2);
                 };
                 cwd = Some(normalize_path_arg(value)?);
@@ -201,7 +216,7 @@ fn worktree_open(args: &[String]) -> std::io::Result<i32> {
             }
             "--path" => {
                 let Some(value) = args.get(index + 1) else {
-                    eprintln!("missing value for --path");
+                    eprintln!("{}", crate::i18n::trf("missing value for {0}", &["--path"]));
                     return Ok(2);
                 };
                 path = Some(normalize_path_arg(value)?);
@@ -209,7 +224,10 @@ fn worktree_open(args: &[String]) -> std::io::Result<i32> {
             }
             "--branch" => {
                 let Some(value) = args.get(index + 1) else {
-                    eprintln!("missing value for --branch");
+                    eprintln!(
+                        "{}",
+                        crate::i18n::trf("missing value for {0}", &["--branch"])
+                    );
                     return Ok(2);
                 };
                 branch = Some(value.clone());
@@ -217,7 +235,10 @@ fn worktree_open(args: &[String]) -> std::io::Result<i32> {
             }
             "--label" => {
                 let Some(value) = args.get(index + 1) else {
-                    eprintln!("missing value for --label");
+                    eprintln!(
+                        "{}",
+                        crate::i18n::trf("missing value for {0}", &["--label"])
+                    );
                     return Ok(2);
                 };
                 label = Some(value.clone());
@@ -237,7 +258,7 @@ fn worktree_open(args: &[String]) -> std::io::Result<i32> {
             }
             "--json" => index += 1,
             other => {
-                eprintln!("unknown option: {other}");
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&other]));
                 return Ok(2);
             }
         }
@@ -276,7 +297,10 @@ fn worktree_remove(args: &[String]) -> std::io::Result<i32> {
         match args[index].as_str() {
             "--workspace" => {
                 let Some(value) = args.get(index + 1) else {
-                    eprintln!("missing value for --workspace");
+                    eprintln!(
+                        "{}",
+                        crate::i18n::trf("missing value for {0}", &["--workspace"])
+                    );
                     return Ok(2);
                 };
                 workspace_id = Some(super::normalize_workspace_id(value));
@@ -292,7 +316,7 @@ fn worktree_remove(args: &[String]) -> std::io::Result<i32> {
             }
             "--json" => index += 1,
             other => {
-                eprintln!("unknown option: {other}");
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&other]));
                 return Ok(2);
             }
         }
@@ -330,7 +354,7 @@ fn normalize_path_arg(value: &str) -> std::io::Result<String> {
         }
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
-            "remote worktree paths must be absolute or start with ~/",
+            crate::i18n::tr("remote worktree paths must be absolute or start with ~/"),
         ));
     }
     let path = crate::worktree::expand_tilde_path(value);

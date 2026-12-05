@@ -653,7 +653,10 @@ impl HeadlessServer {
                     ) => {
                         if let Ok(message) =
                             Self::frame_server_message(&ServerMessage::ServerShutdown {
-                                reason: Some("server is shutting down".to_owned()),
+                                reason: Some(
+                                    crate::i18n::tr("server is shutting down")
+                                        .to_owned(),
+                                ),
                             })
                         {
                             let _ = writer.control.send(message);
@@ -1083,7 +1086,7 @@ impl HeadlessServer {
             | ServerEvent::ClientShellConnected { writer, .. } = event
             {
                 if let Ok(message) = Self::frame_server_message(&ServerMessage::ServerShutdown {
-                    reason: Some("server is shutting down".to_owned()),
+                    reason: Some(crate::i18n::tr("server is shutting down").to_owned()),
                 }) {
                     let _ = writer.control.send(message);
                 }
@@ -1275,8 +1278,9 @@ impl HeadlessServer {
                 client_id,
                 ServerMessage::ServerShutdown {
                     reason: Some(
-                        format!(
-                            "terminal session {action} failed: connection is not pending terminal session"
+                        crate::i18n::trf(
+                            "terminal session {0} failed: connection is not pending terminal session",
+                            &[action],
                         ),
                     ),
                 },
@@ -1289,8 +1293,9 @@ impl HeadlessServer {
             self.send_to_client(
                 client_id,
                 ServerMessage::ServerShutdown {
-                    reason: Some(format!(
-                        "terminal session {action} failed: terminal target {target} not found"
+                    reason: Some(crate::i18n::trf(
+                        "terminal session {0} failed: terminal target {1} not found",
+                        &[action, target],
                     )),
                 },
             );
@@ -1529,7 +1534,7 @@ impl HeadlessServer {
                         id,
                         error: api::schema::ErrorBody {
                             code: "invalid_params".into(),
-                            message: "window title is empty".into(),
+                            message: crate::i18n::tr("window title is empty").into(),
                         },
                     })
                     .unwrap_or_else(|_| "{}".to_string());
@@ -1720,7 +1725,10 @@ impl HeadlessServer {
                 client_id,
                 ServerMessage::ServerShutdown {
                     reason: Some(
-                        "live update in progress; reconnect after handoff completes".to_owned(),
+                        crate::i18n::tr(
+                            "live update in progress; reconnect after handoff completes",
+                        )
+                        .to_owned(),
                     ),
                 },
             );
@@ -1745,8 +1753,10 @@ impl HeadlessServer {
                 client_id,
                 ServerMessage::ServerShutdown {
                     reason: Some(
-                        "terminal attach failed: connection is not pending terminal attach"
-                            .to_owned(),
+                        crate::i18n::tr(
+                            "terminal attach failed: connection is not pending terminal attach",
+                        )
+                        .to_owned(),
                     ),
                 },
             );
@@ -1758,8 +1768,9 @@ impl HeadlessServer {
             self.send_to_client(
                 client_id,
                 ServerMessage::ServerShutdown {
-                    reason: Some(format!(
-                        "terminal attach failed: terminal {terminal_id} not found"
+                    reason: Some(crate::i18n::trf(
+                        "terminal attach failed: terminal {0} not found",
+                        &[&terminal_id],
                     )),
                 },
             );
@@ -1775,8 +1786,9 @@ impl HeadlessServer {
             self.send_to_client(
                 client_id,
                 ServerMessage::ServerShutdown {
-                    reason: Some(format!(
-                        "terminal attach failed: terminal {terminal_id} has a read in progress; retry"
+                    reason: Some(crate::i18n::trf(
+                        "terminal attach failed: terminal {0} has a read in progress; retry",
+                        &[&terminal_id],
                     )),
                 },
             );
@@ -1789,8 +1801,9 @@ impl HeadlessServer {
                 self.send_to_client(
                     client_id,
                     ServerMessage::ServerShutdown {
-                        reason: Some(format!(
-                            "terminal attach failed: terminal {terminal_id} already has an attached client; retry with --takeover"
+                        reason: Some(crate::i18n::trf(
+                            "terminal attach failed: terminal {0} already has an attached client; retry with --takeover",
+                            &[&terminal_id],
                         )),
                     },
                 );
@@ -1801,7 +1814,9 @@ impl HeadlessServer {
                 self.send_to_client(
                     existing_owner,
                     ServerMessage::ServerShutdown {
-                        reason: Some("terminal attach taken over".to_owned()),
+                        reason: Some(
+                            crate::i18n::tr("terminal attach taken over").to_owned(),
+                        ),
                     },
                 );
                 self.remove_client_and_resize_if_needed(existing_owner);
@@ -1865,8 +1880,10 @@ impl HeadlessServer {
                     if let Ok(message) =
                         Self::frame_server_message(&ServerMessage::ServerShutdown {
                             reason: Some(
-                                "live update in progress; reconnect after handoff completes"
-                                    .to_owned(),
+                                crate::i18n::tr(
+                                    "live update in progress; reconnect after handoff completes",
+                                )
+                                .to_owned(),
                             ),
                         })
                     {
@@ -1916,8 +1933,10 @@ impl HeadlessServer {
                     if let Ok(message) =
                         Self::frame_server_message(&ServerMessage::ServerShutdown {
                             reason: Some(
-                                "live update in progress; reconnect after handoff completes"
-                                    .to_owned(),
+                                crate::i18n::tr(
+                                    "live update in progress; reconnect after handoff completes",
+                                )
+                                .to_owned(),
                             ),
                         })
                     {
@@ -2896,7 +2915,7 @@ impl HeadlessServer {
             id: msg.request.id,
             error: api::schema::ErrorBody {
                 code: "server_unavailable".into(),
-                message: "server is shutting down".into(),
+                message: crate::i18n::tr("server is shutting down").into(),
             },
         })
         .unwrap_or_else(|_| {

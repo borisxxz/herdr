@@ -202,6 +202,20 @@ pub(super) fn render_settings_overlay(
                 &mut choice_hits,
             );
         }
+        ClientSettingsSection::Language => {
+            render_choice_section(
+                buffer,
+                content,
+                crate::i18n::tr("interface language"),
+                crate::i18n::tr("choose the language of the interface"),
+                // Every language is named in its own words, whatever the
+                // active one is.
+                &["English", "简体中文"],
+                settings.selected,
+                palette,
+                &mut choice_hits,
+            );
+        }
         ClientSettingsSection::Integrations => {
             render_integrations(buffer, content, settings, palette, &mut choice_hits);
         }
@@ -212,26 +226,34 @@ pub(super) fn render_settings_overlay(
         .iter()
         .any(super::super::settings::integration_needs_install);
     let show_primary = settings.section != ClientSettingsSection::Integrations || installable;
-    let labels = if show_primary { vec![10, 12] } else { vec![12] };
+    // Each button is as wide as its label: the labels differ between
+    // languages, and the install button names one entry or all of them.
+    let primary_label = if settings.section == ClientSettingsSection::Integrations {
+        let selected_installable = settings
+            .integrations
+            .get(settings.selected)
+            .is_some_and(super::super::settings::integration_needs_install);
+        if selected_installable {
+            crate::i18n::tr(" ↵ install selected ")
+        } else {
+            crate::i18n::tr(" ↵ install all ")
+        }
+    } else {
+        crate::i18n::tr(" ↵ apply ")
+    };
+    let close_label = crate::i18n::tr(" esc close ");
+    let labels = if show_primary {
+        vec![display_width(primary_label), display_width(close_label)]
+    } else {
+        vec![display_width(close_label)]
+    };
     let buttons = row(inner, &labels, 2, inner.height.saturating_sub(1));
     let (primary, close) = if show_primary {
         let primary = buttons[0];
         button(
             buffer,
             primary,
-            if settings.section == ClientSettingsSection::Integrations {
-                let selected_installable = settings
-                    .integrations
-                    .get(settings.selected)
-                    .is_some_and(super::super::settings::integration_needs_install);
-                if selected_installable {
-                    crate::i18n::tr(" ↵ install selected ")
-                } else {
-                    crate::i18n::tr(" ↵ install all ")
-                }
-            } else {
-                crate::i18n::tr(" ↵ apply ")
-            },
+            primary_label,
             Style::default()
                 .fg(contrast(palette))
                 .bg(palette.accent)
@@ -244,7 +266,7 @@ pub(super) fn render_settings_overlay(
     button(
         buffer,
         close,
-        crate::i18n::tr(" esc close "),
+        close_label,
         Style::default()
             .fg(palette.text)
             .bg(palette.surface0)
@@ -364,7 +386,19 @@ fn render_integrations(
         if y >= area.bottom() {
             break;
         }
-        choice_hits.push((Rect::new(area.x, y, area.width, 1), index));
+        let rect = Rect::new(area.x, y, area.width, 1);
+        choice_hits.push((rect, index));
+        // The highlighted row is the one the install button acts on. The
+        // whole row takes the highlight, as in the other sections.
+        let selected = index == settings.selected;
+        let style = |fg| {
+            if selected {
+                choice_style(true, palette)
+            } else {
+                Style::default().fg(fg).bg(palette.panel_bg)
+            }
+        };
+        buffer.set_style(rect, style(palette.text));
         let (marker, color, status) = match integration.state {
             crate::api::schema::IntegrationState::Current => {
                 ("✓", palette.green, crate::i18n::tr("installed"))
@@ -385,7 +419,7 @@ fn render_integrations(
             y,
             3,
             &format!(" {marker}"),
-            Style::default().fg(color).bg(palette.panel_bg),
+            style(color),
         );
         put_text(
             buffer,
@@ -393,7 +427,7 @@ fn render_integrations(
             y,
             11.min(area.width.saturating_sub(3)),
             &format!("{:<9}", integration.label),
-            Style::default().fg(palette.subtext0).bg(palette.panel_bg),
+            style(palette.subtext0),
         );
         put_text(
             buffer,
@@ -401,7 +435,7 @@ fn render_integrations(
             y,
             area.width.saturating_sub(14),
             status,
-            Style::default().fg(palette.overlay1).bg(palette.panel_bg),
+            style(palette.overlay1),
         );
     }
     let message_y = area

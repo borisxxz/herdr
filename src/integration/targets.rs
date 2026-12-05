@@ -71,9 +71,9 @@ fn ensure_extension_dir(dir: &Path, agent: &str) -> io::Result<()> {
     if dir.parent().is_some_and(|parent| parent.is_dir()) {
         return fs::create_dir_all(dir);
     }
-    Err(io::Error::other(format!(
-        "{agent} extension directory not found at {}. install {agent} first",
-        dir.display()
+    Err(io::Error::other(crate::i18n::trf(
+        "{0} extension directory not found at {1}. install {0} first",
+        &[agent, &dir.display().to_string()],
     )))
 }
 
@@ -90,9 +90,9 @@ pub(crate) fn install_omp() -> io::Result<OmpInstallPaths> {
     let dir = omp_extension_dir()?;
     let pi_dir = pi_extension_dir()?;
     if dir == pi_dir {
-        return Err(io::Error::other(format!(
-            "Pi and OMP resolve to the same extension directory at {}; configure separate agent directories before installing OMP",
-            dir.display()
+        return Err(io::Error::other(crate::i18n::trf(
+            "Pi and OMP resolve to the same extension directory at {0}; configure separate agent directories before installing OMP",
+            &[&dir.display().to_string()],
         )));
     }
     ensure_extension_dir(&dir, "omp")?;
@@ -125,9 +125,9 @@ pub(crate) fn install_claude() -> io::Result<ClaudeInstallPaths> {
     let dir = claude_dir()?;
     check_config_targets(&dir, &["settings.json"])?;
     if !dir.is_dir() {
-        return Err(io::Error::other(format!(
-            "claude directory not found at {}. install claude code first",
-            dir.display()
+        return Err(io::Error::other(crate::i18n::trf(
+            "claude directory not found at {0}. install claude code first",
+            &[&dir.display().to_string()],
         )));
     }
 
@@ -161,9 +161,9 @@ pub(crate) fn install_codex() -> io::Result<CodexInstallPaths> {
     let dir = codex_dir()?;
     check_config_targets(&dir, &["hooks.json", "config.toml"])?;
     if !dir.is_dir() {
-        return Err(io::Error::other(format!(
-            "codex config directory not found at {}. install codex first",
-            dir.display()
+        return Err(io::Error::other(crate::i18n::trf(
+            "codex config directory not found at {0}. install codex first",
+            &[&dir.display().to_string()],
         )));
     }
 
@@ -174,7 +174,10 @@ pub(crate) fn install_codex() -> io::Result<CodexInstallPaths> {
     let hooks_path = dir.join("hooks.json");
     let mut hooks_file = if hooks_path.is_file() {
         serde_json::from_str::<Value>(&fs::read_to_string(&hooks_path)?).map_err(|err| {
-            io::Error::other(format!("failed to parse {}: {err}", hooks_path.display()))
+            io::Error::other(crate::i18n::trf(
+                "failed to parse {0}: {1}",
+                &[&hooks_path.display().to_string(), &err.to_string()],
+            ))
         })?
     } else {
         json!({})
@@ -226,9 +229,9 @@ pub(crate) fn install_kimi() -> io::Result<KimiInstallPaths> {
     let dir = kimi_dir()?;
     check_config_targets(&dir, &["config.toml"])?;
     if !dir.is_dir() {
-        return Err(io::Error::other(format!(
-            "kimi code config directory not found at {}. install kimi code first",
-            dir.display()
+        return Err(io::Error::other(crate::i18n::trf(
+            "kimi code config directory not found at {0}. install kimi code first",
+            &[&dir.display().to_string()],
         )));
     }
 
@@ -261,9 +264,9 @@ pub(crate) fn install_copilot() -> io::Result<CopilotInstallPaths> {
     let dir = copilot_dir()?;
     check_config_targets(&dir, &["settings.json"])?;
     if !dir.is_dir() {
-        return Err(io::Error::other(format!(
-            "copilot config directory not found at {}. install github copilot cli first",
-            dir.display()
+        return Err(io::Error::other(crate::i18n::trf(
+            "copilot config directory not found at {0}. install github copilot cli first",
+            &[&dir.display().to_string()],
         )));
     }
 
@@ -277,9 +280,9 @@ pub(crate) fn install_copilot() -> io::Result<CopilotInstallPaths> {
     let settings_path = dir.join("settings.json");
     let mut settings = if settings_path.is_file() {
         serde_json::from_str::<Value>(&fs::read_to_string(&settings_path)?).map_err(|err| {
-            io::Error::other(format!(
-                "failed to parse {}: {err}",
-                settings_path.display()
+            io::Error::other(crate::i18n::trf(
+                "failed to parse {0}: {1}",
+                &[&settings_path.display().to_string(), &err.to_string()],
             ))
         })?
     } else {
@@ -316,9 +319,9 @@ pub(crate) fn install_devin() -> io::Result<DevinInstallPaths> {
     let dir = devin_dir()?;
     check_config_targets(&dir, &["config.json"])?;
     if !dir.is_dir() {
-        return Err(io::Error::other(format!(
-            "devin config directory not found at {}. install devin cli first",
-            dir.display()
+        return Err(io::Error::other(crate::i18n::trf(
+            "devin config directory not found at {0}. install devin cli first",
+            &[&dir.display().to_string()],
         )));
     }
 
@@ -329,9 +332,9 @@ pub(crate) fn install_devin() -> io::Result<DevinInstallPaths> {
     let settings_path = dir.join("config.json");
     let mut settings = if settings_path.is_file() {
         serde_json::from_str::<Value>(&fs::read_to_string(&settings_path)?).map_err(|err| {
-            io::Error::other(format!(
-                "failed to parse {}: {err}",
-                settings_path.display()
+            io::Error::other(crate::i18n::trf(
+                "failed to parse {0}: {1}",
+                &[&settings_path.display().to_string(), &err.to_string()],
             ))
         })?
     } else {
@@ -373,9 +376,9 @@ pub(crate) fn install_droid() -> io::Result<DroidInstallPaths> {
     let dir = droid_dir()?;
     check_config_targets(&dir, &["settings.json", "hooks.json"])?;
     if !dir.is_dir() {
-        return Err(io::Error::other(format!(
-            "droid config directory not found at {}. install droid first",
-            dir.display()
+        return Err(io::Error::other(crate::i18n::trf(
+            "droid config directory not found at {0}. install droid first",
+            &[&dir.display().to_string()],
         )));
     }
 
@@ -389,9 +392,9 @@ pub(crate) fn install_droid() -> io::Result<DroidInstallPaths> {
     let settings_path = dir.join("settings.json");
     let mut settings = if settings_path.is_file() {
         serde_json::from_str::<Value>(&fs::read_to_string(&settings_path)?).map_err(|err| {
-            io::Error::other(format!(
-                "failed to parse {}: {err}",
-                settings_path.display()
+            io::Error::other(crate::i18n::trf(
+                "failed to parse {0}: {1}",
+                &[&settings_path.display().to_string(), &err.to_string()],
             ))
         })?
     } else {
@@ -429,7 +432,10 @@ pub(crate) fn install_droid() -> io::Result<DroidInstallPaths> {
     if hooks_path.is_file() {
         let mut hooks_file = serde_json::from_str::<Value>(&fs::read_to_string(&hooks_path)?)
             .map_err(|err| {
-                io::Error::other(format!("failed to parse {}: {err}", hooks_path.display()))
+                io::Error::other(crate::i18n::trf(
+                    "failed to parse {0}: {1}",
+                    &[&hooks_path.display().to_string(), &err.to_string()],
+                ))
             })?;
         if let Some(hooks) = hooks_object_if_present(
             &mut hooks_file,
@@ -464,9 +470,9 @@ pub(crate) fn install_opencode() -> io::Result<OpenCodeInstallPaths> {
     let dir = opencode_dir()?;
     check_config_targets(&dir, &["tui.jsonc", "tui.json", "cli.json"])?;
     if !dir.is_dir() {
-        return Err(io::Error::other(format!(
-            "opencode config directory not found at {}. install opencode first",
-            dir.display()
+        return Err(io::Error::other(crate::i18n::trf(
+            "opencode config directory not found at {0}. install opencode first",
+            &[&dir.display().to_string()],
         )));
     }
 
@@ -499,9 +505,9 @@ pub(crate) fn install_opencode() -> io::Result<OpenCodeInstallPaths> {
 pub(crate) fn install_kilo() -> io::Result<KiloInstallPaths> {
     let dir = kilo_dir()?;
     if !dir.is_dir() {
-        return Err(io::Error::other(format!(
-            "kilo config directory not found at {}. install kilo first",
-            dir.display()
+        return Err(io::Error::other(crate::i18n::trf(
+            "kilo config directory not found at {0}. install kilo first",
+            &[&dir.display().to_string()],
         )));
     }
 
@@ -518,9 +524,9 @@ pub(crate) fn install_hermes() -> io::Result<HermesInstallPaths> {
     let dir = hermes_dir()?;
     check_config_targets(&dir, &["config.yaml"])?;
     if !dir.is_dir() {
-        return Err(io::Error::other(format!(
-            "hermes config directory not found at {}. install hermes agent first",
-            dir.display()
+        return Err(io::Error::other(crate::i18n::trf(
+            "hermes config directory not found at {0}. install hermes agent first",
+            &[&dir.display().to_string()],
         )));
     }
 
@@ -611,7 +617,10 @@ pub(crate) fn uninstall_codex() -> io::Result<CodexUninstallResult> {
     if hooks_path.is_file() {
         let mut hooks_file = serde_json::from_str::<Value>(&fs::read_to_string(&hooks_path)?)
             .map_err(|err| {
-                io::Error::other(format!("failed to parse {}: {err}", hooks_path.display()))
+                io::Error::other(crate::i18n::trf(
+                    "failed to parse {0}: {1}",
+                    &[&hooks_path.display().to_string(), &err.to_string()],
+                ))
             })?;
 
         if let Some(hooks) = hooks_object_if_present(
@@ -687,9 +696,9 @@ pub(crate) fn uninstall_copilot() -> io::Result<CopilotUninstallResult> {
     if settings_path.is_file() {
         let mut settings = serde_json::from_str::<Value>(&fs::read_to_string(&settings_path)?)
             .map_err(|err| {
-                io::Error::other(format!(
-                    "failed to parse {}: {err}",
-                    settings_path.display()
+                io::Error::other(crate::i18n::trf(
+                    "failed to parse {0}: {1}",
+                    &[&settings_path.display().to_string(), &err.to_string()],
                 ))
             })?;
 
@@ -733,9 +742,9 @@ pub(crate) fn uninstall_devin() -> io::Result<DevinUninstallResult> {
     if settings_path.is_file() {
         let mut settings = serde_json::from_str::<Value>(&fs::read_to_string(&settings_path)?)
             .map_err(|err| {
-                io::Error::other(format!(
-                    "failed to parse {}: {err}",
-                    settings_path.display()
+                io::Error::other(crate::i18n::trf(
+                    "failed to parse {0}: {1}",
+                    &[&settings_path.display().to_string(), &err.to_string()],
                 ))
             })?;
 
@@ -780,7 +789,10 @@ pub(crate) fn uninstall_droid() -> io::Result<DroidUninstallResult> {
     if hooks_path.is_file() {
         let mut hooks_file = serde_json::from_str::<Value>(&fs::read_to_string(&hooks_path)?)
             .map_err(|err| {
-                io::Error::other(format!("failed to parse {}: {err}", hooks_path.display()))
+                io::Error::other(crate::i18n::trf(
+                    "failed to parse {0}: {1}",
+                    &[&hooks_path.display().to_string(), &err.to_string()],
+                ))
             })?;
 
         if let Some(hooks) = hooks_object_if_present(
@@ -806,9 +818,9 @@ pub(crate) fn uninstall_droid() -> io::Result<DroidUninstallResult> {
     if settings_path.is_file() {
         let mut settings = serde_json::from_str::<Value>(&fs::read_to_string(&settings_path)?)
             .map_err(|err| {
-                io::Error::other(format!(
-                    "failed to parse {}: {err}",
-                    settings_path.display()
+                io::Error::other(crate::i18n::trf(
+                    "failed to parse {0}: {1}",
+                    &[&settings_path.display().to_string(), &err.to_string()],
                 ))
             })?;
         if let Some(hooks) = hooks_object_if_present(
@@ -856,7 +868,10 @@ pub(crate) fn uninstall_opencode() -> io::Result<OpenCodeUninstallResult> {
     });
     let v2_dir = dir.join(super::OPENCODE_V2_TUI_PLUGIN_DIR);
     remove_dir_all_if_exists(&v2_dir).unwrap_or_else(|err| {
-        errors.push(format!("failed to remove {}: {err}", v2_dir.display()));
+        errors.push(crate::i18n::trf(
+            "failed to remove {0}: {1}",
+            &[&v2_dir.display().to_string(), &err.to_string()],
+        ));
         false
     });
     let updated_tui_configs =
@@ -865,13 +880,16 @@ pub(crate) fn uninstall_opencode() -> io::Result<OpenCodeUninstallResult> {
             Vec::new()
         });
     let removed_plugin = remove_file_if_exists(&plugin_path).unwrap_or_else(|err| {
-        errors.push(format!("failed to remove {}: {err}", plugin_path.display()));
+        errors.push(crate::i18n::trf(
+            "failed to remove {0}: {1}",
+            &[&plugin_path.display().to_string(), &err.to_string()],
+        ));
         false
     });
     let removed_tui_plugin = remove_file_if_exists(&tui_plugin_path).unwrap_or_else(|err| {
-        errors.push(format!(
-            "failed to remove {}: {err}",
-            tui_plugin_path.display()
+        errors.push(crate::i18n::trf(
+            "failed to remove {0}: {1}",
+            &[&tui_plugin_path.display().to_string(), &err.to_string()],
         ));
         false
     });
@@ -927,9 +945,9 @@ pub(crate) fn install_qodercli() -> io::Result<QodercliInstallPaths> {
     let dir = qodercli_dir()?;
     check_config_targets(&dir, &["settings.json"])?;
     if !dir.is_dir() {
-        return Err(io::Error::other(format!(
-            "qodercli config directory not found at {}. install qodercli first",
-            dir.display()
+        return Err(io::Error::other(crate::i18n::trf(
+            "qodercli config directory not found at {0}. install qodercli first",
+            &[&dir.display().to_string()],
         )));
     }
 
@@ -948,9 +966,9 @@ pub(crate) fn install_qodercli() -> io::Result<QodercliInstallPaths> {
     let settings_path = dir.join("settings.json");
     let mut settings = if settings_path.is_file() {
         serde_json::from_str::<Value>(&fs::read_to_string(&settings_path)?).map_err(|err| {
-            io::Error::other(format!(
-                "failed to parse {}: {err}",
-                settings_path.display()
+            io::Error::other(crate::i18n::trf(
+                "failed to parse {0}: {1}",
+                &[&settings_path.display().to_string(), &err.to_string()],
             ))
         })?
     } else {
@@ -992,9 +1010,9 @@ pub(crate) fn install_qwen() -> io::Result<QwenInstallPaths> {
     let dir = qwen_dir()?;
     check_config_targets(&dir, &["settings.json"])?;
     if !dir.is_dir() {
-        return Err(io::Error::other(format!(
-            "qwen code config directory not found at {}. install qwen code first",
-            dir.display()
+        return Err(io::Error::other(crate::i18n::trf(
+            "qwen code config directory not found at {0}. install qwen code first",
+            &[&dir.display().to_string()],
         )));
     }
 
@@ -1008,9 +1026,9 @@ pub(crate) fn install_qwen() -> io::Result<QwenInstallPaths> {
     let settings_path = dir.join("settings.json");
     let mut settings = if settings_path.is_file() {
         serde_json::from_str::<Value>(&fs::read_to_string(&settings_path)?).map_err(|err| {
-            io::Error::other(format!(
-                "failed to parse {}: {err}",
-                settings_path.display()
+            io::Error::other(crate::i18n::trf(
+                "failed to parse {0}: {1}",
+                &[&settings_path.display().to_string(), &err.to_string()],
             ))
         })?
     } else {
@@ -1045,7 +1063,12 @@ pub(crate) fn install_qwen() -> io::Result<QwenInstallPaths> {
 fn letta_install_artifact_path(path: &Path, role: &str) -> io::Result<PathBuf> {
     let file_name = path
         .file_name()
-        .ok_or_else(|| io::Error::other(format!("invalid install path: {}", path.display())))?;
+        .ok_or_else(|| {
+            io::Error::other(crate::i18n::trf(
+                "invalid install path: {0}",
+                &[&path.display().to_string()],
+            ))
+        })?;
     let mut artifact_name = file_name.to_os_string();
     artifact_name.push(format!(".herdr-install-{}-{role}", std::process::id()));
     Ok(path.with_file_name(artifact_name))
@@ -1058,9 +1081,9 @@ pub(super) fn prepare_letta_install_file(
     preserve_permissions: bool,
 ) -> io::Result<(PathBuf, PathBuf)> {
     if target.try_exists()? && !target.is_file() {
-        return Err(io::Error::other(format!(
-            "install target is not a file: {}",
-            target.display()
+        return Err(io::Error::other(crate::i18n::trf(
+            "install target is not a file: {0}",
+            &[&target.display().to_string()],
         )));
     }
 
@@ -1069,7 +1092,10 @@ pub(super) fn prepare_letta_install_file(
     if staged.try_exists()? || backup.try_exists()? {
         return Err(io::Error::new(
             io::ErrorKind::AlreadyExists,
-            format!("stale install artifact exists for {}", target.display()),
+            crate::i18n::trf(
+                "stale install artifact exists for {0}",
+                &[&target.display().to_string()],
+            ),
         ));
     }
 
@@ -1096,7 +1122,10 @@ fn combine_letta_install_errors(primary: io::Error, rollback: io::Result<()>) ->
         Ok(()) => primary,
         Err(rollback_err) => io::Error::new(
             primary.kind(),
-            format!("{primary}; rollback failed: {rollback_err}"),
+            crate::i18n::trf(
+                "{0}; rollback failed: {1}",
+                &[&primary.to_string(), &rollback_err.to_string()],
+            ),
         ),
     }
 }
@@ -1146,7 +1175,9 @@ fn ensure_letta_session_hook(hooks: &mut Map<String, Value>, command: String) ->
         .entry("SessionStart".to_string())
         .or_insert_with(|| Value::Array(Vec::new()))
         .as_array_mut()
-        .ok_or_else(|| io::Error::other("hook entries for SessionStart must be an array"))?;
+        .ok_or_else(|| {
+            io::Error::other(crate::i18n::tr("hook entries for SessionStart must be an array"))
+        })?;
 
     entries.push(json!({
         "hooks": [{
@@ -1162,9 +1193,9 @@ fn ensure_letta_session_hook(hooks: &mut Map<String, Value>, command: String) ->
 pub(crate) fn install_letta() -> io::Result<LettaInstallPaths> {
     let dir = letta_dir()?;
     if !dir.is_dir() {
-        return Err(io::Error::other(format!(
-            "letta code config directory not found at {}. install letta code first",
-            dir.display()
+        return Err(io::Error::other(crate::i18n::trf(
+            "letta code config directory not found at {0}. install letta code first",
+            &[&dir.display().to_string()],
         )));
     }
 
@@ -1176,9 +1207,9 @@ pub(crate) fn install_letta() -> io::Result<LettaInstallPaths> {
     let settings_path = dir.join("settings.json");
     let mut settings = if settings_path.is_file() {
         serde_json::from_str::<Value>(&fs::read_to_string(&settings_path)?).map_err(|err| {
-            io::Error::other(format!(
-                "failed to parse {}: {err}",
-                settings_path.display()
+            io::Error::other(crate::i18n::trf(
+                "failed to parse {0}: {1}",
+                &[&settings_path.display().to_string(), &err.to_string()],
             ))
         })?
     } else {
@@ -1247,9 +1278,9 @@ pub(crate) fn install_cursor() -> io::Result<CursorInstallPaths> {
     let dir = cursor_dir()?;
     check_config_targets(&dir, &["hooks.json"])?;
     if !dir.is_dir() {
-        return Err(io::Error::other(format!(
-            "cursor config directory not found at {}. install cursor agent cli first",
-            dir.display()
+        return Err(io::Error::other(crate::i18n::trf(
+            "cursor config directory not found at {0}. install cursor agent cli first",
+            &[&dir.display().to_string()],
         )));
     }
 
@@ -1260,7 +1291,10 @@ pub(crate) fn install_cursor() -> io::Result<CursorInstallPaths> {
     let hooks_path = dir.join("hooks.json");
     let mut hooks_file = if hooks_path.is_file() {
         serde_json::from_str::<Value>(&fs::read_to_string(&hooks_path)?).map_err(|err| {
-            io::Error::other(format!("failed to parse {}: {err}", hooks_path.display()))
+            io::Error::other(crate::i18n::trf(
+                "failed to parse {0}: {1}",
+                &[&hooks_path.display().to_string(), &err.to_string()],
+            ))
         })?
     } else {
         json!({ "version": 1 })
@@ -1270,9 +1304,9 @@ pub(crate) fn install_cursor() -> io::Result<CursorInstallPaths> {
         hooks_file
             .as_object_mut()
             .ok_or_else(|| {
-                io::Error::other(format!(
-                    "cursor hooks file at {} must be a JSON object",
-                    hooks_path.display()
+                io::Error::other(crate::i18n::trf(
+                    "cursor hooks file at {0} must be a JSON object",
+                    &[&hooks_path.display().to_string()],
                 ))
             })?
             .insert("version".to_string(), json!(1));
@@ -1310,9 +1344,9 @@ pub(crate) fn uninstall_qodercli() -> io::Result<QodercliUninstallResult> {
     if settings_path.is_file() {
         let mut settings = serde_json::from_str::<Value>(&fs::read_to_string(&settings_path)?)
             .map_err(|err| {
-                io::Error::other(format!(
-                    "failed to parse {}: {err}",
-                    settings_path.display()
+                io::Error::other(crate::i18n::trf(
+                    "failed to parse {0}: {1}",
+                    &[&settings_path.display().to_string(), &err.to_string()],
                 ))
             })?;
 
@@ -1356,9 +1390,9 @@ pub(crate) fn uninstall_qwen() -> io::Result<QwenUninstallResult> {
     if settings_path.is_file() {
         let mut settings = serde_json::from_str::<Value>(&fs::read_to_string(&settings_path)?)
             .map_err(|err| {
-                io::Error::other(format!(
-                    "failed to parse {}: {err}",
-                    settings_path.display()
+                io::Error::other(crate::i18n::trf(
+                    "failed to parse {0}: {1}",
+                    &[&settings_path.display().to_string(), &err.to_string()],
                 ))
             })?;
 
@@ -1397,9 +1431,9 @@ pub(crate) fn uninstall_letta() -> io::Result<LettaUninstallResult> {
     if settings_path.is_file() {
         let mut settings = serde_json::from_str::<Value>(&fs::read_to_string(&settings_path)?)
             .map_err(|err| {
-                io::Error::other(format!(
-                    "failed to parse {}: {err}",
-                    settings_path.display()
+                io::Error::other(crate::i18n::trf(
+                    "failed to parse {0}: {1}",
+                    &[&settings_path.display().to_string(), &err.to_string()],
                 ))
             })?;
 
@@ -1438,7 +1472,10 @@ pub(crate) fn uninstall_cursor() -> io::Result<CursorUninstallResult> {
     if hooks_path.is_file() {
         let mut hooks_file = serde_json::from_str::<Value>(&fs::read_to_string(&hooks_path)?)
             .map_err(|err| {
-                io::Error::other(format!("failed to parse {}: {err}", hooks_path.display()))
+                io::Error::other(crate::i18n::trf(
+                    "failed to parse {0}: {1}",
+                    &[&hooks_path.display().to_string(), &err.to_string()],
+                ))
             })?;
 
         if let Some(hooks) = hooks_object_if_present(
@@ -1498,16 +1535,19 @@ pub(crate) fn install_mastracode() -> io::Result<MastracodeInstallPaths> {
     let hooks_path = mastracode_home.join("hooks.json");
     let mut hooks_file = if hooks_path.is_file() {
         serde_json::from_str::<Value>(&fs::read_to_string(&hooks_path)?).map_err(|err| {
-            io::Error::other(format!("failed to parse {}: {err}", hooks_path.display()))
+            io::Error::other(crate::i18n::trf(
+                "failed to parse {0}: {1}",
+                &[&hooks_path.display().to_string(), &err.to_string()],
+            ))
         })?
     } else {
         json!({})
     };
 
     let hooks = hooks_file.as_object_mut().ok_or_else(|| {
-        io::Error::other(format!(
-            "mastracode hooks file at {} must be a JSON object",
-            hooks_path.display()
+        io::Error::other(crate::i18n::trf(
+            "mastracode hooks file at {0} must be a JSON object",
+            &[&hooks_path.display().to_string()],
         ))
     })?;
 
@@ -1545,12 +1585,15 @@ pub(crate) fn uninstall_mastracode() -> io::Result<MastracodeUninstallResult> {
     if hooks_path.is_file() {
         let mut hooks_file = serde_json::from_str::<Value>(&fs::read_to_string(&hooks_path)?)
             .map_err(|err| {
-                io::Error::other(format!("failed to parse {}: {err}", hooks_path.display()))
+                io::Error::other(crate::i18n::trf(
+                    "failed to parse {0}: {1}",
+                    &[&hooks_path.display().to_string(), &err.to_string()],
+                ))
             })?;
         let hooks = hooks_file.as_object_mut().ok_or_else(|| {
-            io::Error::other(format!(
-                "mastracode hooks file at {} must be a JSON object",
-                hooks_path.display()
+            io::Error::other(crate::i18n::trf(
+                "mastracode hooks file at {0} must be a JSON object",
+                &[&hooks_path.display().to_string()],
             ))
         })?;
 
@@ -1586,9 +1629,9 @@ pub(crate) fn install_antigravity_cli() -> io::Result<AntigravityCliInstallPaths
     let dir = antigravity_cli_dir()?;
     check_config_targets(&dir, &["hooks.json"])?;
     if !dir.is_dir() {
-        return Err(io::Error::other(format!(
-            "antigravity cli config directory not found at {}. install antigravity cli first",
-            dir.display()
+        return Err(io::Error::other(crate::i18n::trf(
+            "antigravity cli config directory not found at {0}. install antigravity cli first",
+            &[&dir.display().to_string()],
         )));
     }
 
@@ -1602,16 +1645,19 @@ pub(crate) fn install_antigravity_cli() -> io::Result<AntigravityCliInstallPaths
     let hooks_path = dir.join("hooks.json");
     let mut hooks_file = if hooks_path.is_file() {
         serde_json::from_str::<Value>(&fs::read_to_string(&hooks_path)?).map_err(|err| {
-            io::Error::other(format!("failed to parse {}: {err}", hooks_path.display()))
+            io::Error::other(crate::i18n::trf(
+                "failed to parse {0}: {1}",
+                &[&hooks_path.display().to_string(), &err.to_string()],
+            ))
         })?
     } else {
         json!({})
     };
 
     let hooks = hooks_file.as_object_mut().ok_or_else(|| {
-        io::Error::other(format!(
-            "antigravity cli hooks file at {} must be a JSON object",
-            hooks_path.display()
+        io::Error::other(crate::i18n::trf(
+            "antigravity cli hooks file at {0} must be a JSON object",
+            &[&hooks_path.display().to_string()],
         ))
     })?;
 
@@ -1668,13 +1714,16 @@ pub(crate) fn uninstall_antigravity_cli() -> io::Result<AntigravityCliUninstallR
     if hooks_path.is_file() {
         let mut hooks_file = serde_json::from_str::<Value>(&fs::read_to_string(&hooks_path)?)
             .map_err(|err| {
-                io::Error::other(format!("failed to parse {}: {err}", hooks_path.display()))
+                io::Error::other(crate::i18n::trf(
+                    "failed to parse {0}: {1}",
+                    &[&hooks_path.display().to_string(), &err.to_string()],
+                ))
             })?;
 
         let hooks = hooks_file.as_object_mut().ok_or_else(|| {
-            io::Error::other(format!(
-                "antigravity cli hooks file at {} must be a JSON object",
-                hooks_path.display()
+            io::Error::other(crate::i18n::trf(
+                "antigravity cli hooks file at {0} must be a JSON object",
+                &[&hooks_path.display().to_string()],
             ))
         })?;
 
@@ -1733,9 +1782,9 @@ pub(crate) fn grok_hook_config(hook_path: &Path) -> Value {
 pub(crate) fn install_grok() -> io::Result<GrokInstallPaths> {
     let dir = grok_dir()?;
     if !dir.is_dir() {
-        return Err(io::Error::other(format!(
-            "grok config directory not found at {}. install grok cli first",
-            dir.display()
+        return Err(io::Error::other(crate::i18n::trf(
+            "grok config directory not found at {0}. install grok cli first",
+            &[&dir.display().to_string()],
         )));
     }
 

@@ -2839,3 +2839,18 @@ fn navigator_foreign_workspace_heading_keeps_the_workspace_target() {
         }] if activated == &endpoint_id && workspace_id == "ws_1"
     ));
 }
+
+/// The local endpoint keeps its upstream name as data, so sidebar rules
+/// for `Local` keep matching; the name shown follows the language.
+#[test]
+fn local_endpoint_keeps_its_name_and_shows_it_in_the_interface_language() {
+    let endpoint = crate::client::shell::endpoints::local_endpoint();
+    assert_eq!(endpoint.label, "Local");
+    {
+        let _restore = crate::i18n::testing::RestoreLang::new(crate::i18n::Lang::En);
+        assert_eq!(endpoint.display_label(), "Local");
+    }
+    let _restore = crate::i18n::testing::RestoreLang::new(crate::i18n::Lang::Zh);
+    assert_eq!(endpoint.display_label(), crate::i18n::zh("Local"));
+    assert_ne!(endpoint.display_label(), "Local");
+}

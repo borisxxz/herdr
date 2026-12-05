@@ -1903,19 +1903,25 @@ pub(crate) fn update_install_command() -> &'static str {
 pub(crate) fn update_install_instruction(install_command: &str) -> String {
     match install_command {
         HERDR_UPDATE_COMMAND => {
-            "detach, run `herdr update`, then run Herdr again to reconnect".to_string()
-        }
-        HOMEBREW_UPDATE_COMMAND => {
-            "detach, run `brew update && brew upgrade herdr`, then run Herdr again to reconnect"
+            crate::i18n::tr("detach, run `herdr update`, then run Herdr again to reconnect")
                 .to_string()
         }
+        HOMEBREW_UPDATE_COMMAND => crate::i18n::tr(
+            "detach, run `brew update && brew upgrade herdr`, then run Herdr again to reconnect",
+        )
+        .to_string(),
         MISE_UPDATE_COMMAND => {
-            "detach, run `mise upgrade herdr`, then run Herdr again to reconnect".to_string()
+            crate::i18n::tr("detach, run `mise upgrade herdr`, then run Herdr again to reconnect")
+                .to_string()
         }
         NIX_UPDATE_COMMAND => {
-            "detach, update through Nix, then run Herdr again to reconnect".to_string()
+            crate::i18n::tr("detach, update through Nix, then run Herdr again to reconnect")
+                .to_string()
         }
-        command => format!("detach, run `{command}`, then run Herdr again to reconnect"),
+        command => crate::i18n::trf(
+            "detach, run `{0}`, then run Herdr again to reconnect",
+            &[command],
+        ),
     }
 }
 
@@ -1951,6 +1957,10 @@ pub(crate) fn preview_channel_rejection_for_current_install() -> Option<&'static
     preview_channel_rejection_for_exe_path(&current_exe)
 }
 
+/// The sentence that tells how to update Herdr when the current install comes
+/// from a package manager. The command line prints it on standard output as a
+/// result line, so it keeps its English text for now, like the other result
+/// lines; see the `herdr channel set` command in src/cli.rs.
 pub(crate) fn package_manager_channel_update_guidance_for_current_install() -> Option<&'static str>
 {
     if is_homebrew_managed_install() {
@@ -1966,15 +1976,17 @@ pub(crate) fn package_manager_channel_update_guidance_for_current_install() -> O
 
 fn preview_channel_rejection_for_exe_path(path: &Path) -> Option<&'static str> {
     if is_homebrew_managed_exe_path_following_links(path) {
-        Some(
-            "preview channel is only available for direct Herdr installs; Homebrew installs update through `brew update && brew upgrade herdr`",
-        )
+        Some(crate::i18n::tr(
+            "preview channel is only available for direct Herdr installs; Homebrew installs update through `brew update && brew upgrade herdr`.",
+        ))
     } else if is_mise_managed_exe_path_following_links(path) {
-        Some(
-            "preview channel is only available for direct Herdr installs; mise installs update through `mise upgrade herdr`",
-        )
+        Some(crate::i18n::tr(
+            "preview channel is only available for direct Herdr installs; mise installs update through `mise upgrade herdr`.",
+        ))
     } else if is_nix_store_exe_path_following_links(path) {
-        Some("preview channel is only available for direct Herdr installs; Nix installs update through Nix")
+        Some(crate::i18n::tr(
+            "preview channel is only available for direct Herdr installs; Nix installs update through Nix.",
+        ))
     } else {
         None
     }
@@ -4024,5 +4036,44 @@ mod tests {
                     .is_some_and(|value| value.len() == 64));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod channel_rejection_tests {
+    use std::path::Path;
+
+    use crate::i18n::testing::assert_two_part_message;
+
+    use super::preview_channel_rejection_for_exe_path;
+
+    #[test]
+    fn preview_channel_rejections_follow_the_language() {
+        // The expected English texts are the sentences of the upstream source,
+        // `preview_channel_rejection_for_exe_path` in src/update.rs, each followed by
+        // the period that the upstream command line printed after the sentence.
+        let message = |path: &str| {
+            preview_channel_rejection_for_exe_path(Path::new(path))
+                .unwrap()
+                .to_string()
+        };
+        let homebrew = "preview channel is only available for direct Herdr installs; Homebrew installs update through `brew update && brew upgrade herdr`.";
+        assert_two_part_message(
+            || message("/opt/homebrew/Cellar/herdr/0.6.6/bin/herdr"),
+            &[homebrew],
+            homebrew,
+        );
+        let mise = "preview channel is only available for direct Herdr installs; mise installs update through `mise upgrade herdr`.";
+        assert_two_part_message(
+            || message("/home/user/.local/share/mise/installs/herdr/0.6.6/bin/herdr"),
+            &[mise],
+            mise,
+        );
+        let nix = "preview channel is only available for direct Herdr installs; Nix installs update through Nix.";
+        assert_two_part_message(
+            || message("/nix/store/abc123-herdr-0.6.6/bin/herdr"),
+            &[nix],
+            nix,
+        );
     }
 }

@@ -20,10 +20,20 @@ pub fn run_server() -> io::Result<()> {
         let socket_path = args
             .get(3)
             .map(PathBuf::from)
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "missing handoff socket"))?;
+            .ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    crate::i18n::tr("missing handoff socket"),
+                )
+            })?;
         let token = args
             .get(4)
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "missing handoff token"))?;
+            .ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    crate::i18n::tr("missing handoff token"),
+                )
+            })?;
         return run_handoff_import_server(&socket_path, token);
     }
 
@@ -44,8 +54,11 @@ pub fn run_server() -> io::Result<()> {
     ) {
         Ok(server) => server,
         Err(err) if err.kind() == io::ErrorKind::AddrInUse => {
-            eprintln!("error: herdr server is already running");
-            eprintln!("api socket: {}", api::socket_path().display());
+            eprintln!("{}", crate::i18n::tr("error: herdr server is already running"));
+            eprintln!(
+                "{}",
+                crate::i18n::trf("api socket: {0}", &[&api::socket_path().display().to_string()])
+            );
             std::process::exit(1);
         }
         Err(err) => return Err(err),
@@ -77,8 +90,14 @@ pub fn run_server() -> io::Result<()> {
         ) {
             Ok(server) => server,
             Err(err) if err.kind() == io::ErrorKind::AddrInUse => {
-                eprintln!("error: herdr server is already running");
-                eprintln!("client socket: {}", client_socket_path().display());
+                eprintln!("{}", crate::i18n::tr("error: herdr server is already running"));
+                eprintln!(
+                    "{}",
+                    crate::i18n::trf(
+                        "client socket: {0}",
+                        &[&client_socket_path().display().to_string()]
+                    )
+                );
                 std::process::exit(1);
             }
             Err(err) => return Err(err),
@@ -214,21 +233,24 @@ fn run_handoff_import_server(socket_path: &Path, token: &str) -> io::Result<()> 
 
 #[cfg(not(unix))]
 fn run_handoff_import_server(_socket_path: &Path, _token: &str) -> io::Result<()> {
-    Err(io::Error::other("live handoff is only supported on Unix"))
+    Err(io::Error::other(crate::i18n::tr("live handoff is only supported on Unix")))
 }
 
 fn print_ready_message(api_socket: &Path, client_socket: &Path) {
-    let message = format!(
+    let message = crate::i18n::trf(
         "herdr server running; you can use any herdr CLI command in another terminal.\n\
-         api socket: {}\n\
-         client socket: {}\n\
-         logs: {}\n\
+         api socket: {0}\n\
+         client socket: {1}\n\
+         logs: {2}\n\
          did you mean to open the Herdr TUI? run `herdr`; you do not need `herdr server`.\n",
-        api_socket.display(),
-        client_socket.display(),
-        crate::session::data_dir()
-            .join("herdr-server.log")
-            .display()
+        &[
+            &api_socket.display().to_string(),
+            &client_socket.display().to_string(),
+            &crate::session::data_dir()
+                .join("herdr-server.log")
+                .display()
+                .to_string(),
+        ],
     );
     // The launching terminal may already be gone; the server keeps running.
     let _ = io::Write::write_all(&mut io::stderr(), message.as_bytes());

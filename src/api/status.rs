@@ -53,8 +53,9 @@ pub fn read_runtime_status_at(
             protocol: Some(protocol),
             capabilities,
         })),
-        result => Err(io::Error::other(format!(
-            "server status request returned unexpected result: {result:?}"
+        result => Err(io::Error::other(crate::i18n::trf(
+            "server status request returned unexpected result: {0}",
+            &[&format!("{result:?}")],
         ))),
     }
 }

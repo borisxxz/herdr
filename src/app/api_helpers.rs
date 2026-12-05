@@ -210,18 +210,18 @@ const MAX_METADATA_TOKEN_VALUE_LEN: usize = 80;
 pub(super) fn normalize_metadata_source(value: String) -> Result<String, &'static str> {
     let value = value.trim();
     if value.is_empty() {
-        return Err("metadata source must not be empty");
+        return Err(crate::i18n::tr("metadata source must not be empty"));
     }
     if value.chars().count() > METADATA_SOURCE_MAX_CHARS {
-        return Err("metadata source must be 80 characters or fewer");
+        return Err(crate::i18n::tr("metadata source must be 80 characters or fewer"));
     }
     if !value
         .chars()
         .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, ':' | '.' | '_' | '-'))
     {
-        return Err(
+        return Err(crate::i18n::tr(
             "metadata source may contain only ASCII letters, digits, colon, dot, underscore, and hyphen",
-        );
+        ));
     }
     Ok(value.to_string())
 }
@@ -233,10 +233,10 @@ pub(super) fn normalize_metadata_ttl(
         return Ok(None);
     };
     if ttl_ms < METADATA_TTL_MIN_MS {
-        return Err("metadata ttl_ms must be at least 1");
+        return Err(crate::i18n::tr("metadata ttl_ms must be at least 1"));
     }
     if ttl_ms > METADATA_TTL_MAX_MS {
-        return Err("metadata ttl_ms must be 86400000 or less");
+        return Err(crate::i18n::tr("metadata ttl_ms must be 86400000 or less"));
     }
     Ok(Some(std::time::Duration::from_millis(ttl_ms)))
 }
@@ -245,11 +245,12 @@ pub(super) fn normalize_metadata_tokens(
     tokens: std::collections::HashMap<String, Option<String>>,
 ) -> Result<std::collections::HashMap<String, Option<String>>, String> {
     if tokens.is_empty() {
-        return Err("missing token to set or clear".into());
+        return Err(crate::i18n::tr("missing token to set or clear").into());
     }
     if tokens.len() > MAX_METADATA_TOKEN_KEYS_PER_REQUEST {
-        return Err(format!(
-            "a metadata report may update at most {MAX_METADATA_TOKEN_KEYS_PER_REQUEST} tokens"
+        return Err(crate::i18n::trf(
+            "a metadata report may update at most {0} tokens",
+            &[&MAX_METADATA_TOKEN_KEYS_PER_REQUEST.to_string()],
         ));
     }
 
@@ -262,7 +263,7 @@ pub(super) fn normalize_metadata_tokens(
                     .chars()
                     .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-'))
             {
-                return Err(format!("invalid metadata token key: {key}"));
+                return Err(crate::i18n::trf("invalid metadata token key: {0}", &[&key]));
             }
             let value = value.and_then(|value| {
                 let normalized = value

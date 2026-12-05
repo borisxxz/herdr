@@ -524,7 +524,7 @@ fn restore_tab(
             let terminal = unavailable_restored_terminal(
                 saved_pane,
                 cwd,
-                "Saved directory is unavailable. Restore the directory and restart this session."
+                crate::i18n::tr("Saved directory is unavailable. Restore the directory and restart this session.")
                     .into(),
             );
             panes.insert(*id, PaneState::new(terminal.id.clone()));
@@ -752,7 +752,10 @@ fn restore_tab(
                 if !was_imported {
                     let terminal = unavailable_restored_terminal(
                         saved_pane, cwd,
-                        format!("Could not start the saved shell: {e}. Fix the shell configuration and restart this session."),
+                        crate::i18n::trf(
+                            "Could not start the saved shell: {0}. Fix the shell configuration and restart this session.",
+                            &[&e.to_string()],
+                        ),
                     );
                     panes.insert(*id, PaneState::new(terminal.id.clone()));
                     terminals.push(terminal);

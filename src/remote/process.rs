@@ -12,11 +12,11 @@ pub(super) fn wait_with_output_timeout(
     let stdout = child
         .stdout
         .take()
-        .ok_or_else(|| io::Error::other("SSH command stdout was not captured"))?;
+        .ok_or_else(|| io::Error::other(crate::i18n::tr("SSH command stdout was not captured")))?;
     let stderr = child
         .stderr
         .take()
-        .ok_or_else(|| io::Error::other("SSH command stderr was not captured"))?;
+        .ok_or_else(|| io::Error::other(crate::i18n::tr("SSH command stderr was not captured")))?;
     let stdout = thread::spawn(move || {
         let mut stdout = stdout;
         let mut bytes = Vec::new();
@@ -47,17 +47,17 @@ pub(super) fn wait_with_output_timeout(
             let _ = stderr.join();
             return Err(io::Error::new(
                 io::ErrorKind::TimedOut,
-                "noninteractive SSH command timed out",
+                crate::i18n::tr("noninteractive SSH command timed out"),
             ));
         }
         thread::sleep(POLL_INTERVAL);
     };
     let stdout = stdout
         .join()
-        .map_err(|_| io::Error::other("SSH stdout reader panicked"))??;
+        .map_err(|_| io::Error::other(crate::i18n::tr("SSH stdout reader panicked")))??;
     let stderr = stderr
         .join()
-        .map_err(|_| io::Error::other("SSH stderr reader panicked"))??;
+        .map_err(|_| io::Error::other(crate::i18n::tr("SSH stderr reader panicked")))??;
     Ok(Output {
         status,
         stdout,

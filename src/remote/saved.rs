@@ -169,7 +169,7 @@ fn validate_profile_path_id(profile_id: &str) -> io::Result<()> {
     } else {
         Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "invalid SSH endpoint profile id",
+            crate::i18n::tr("invalid SSH endpoint profile id"),
         ))
     }
 }

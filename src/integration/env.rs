@@ -226,9 +226,9 @@ pub(crate) fn home_dir() -> io::Result<PathBuf> {
         }
     }
 
-    Err(io::Error::other(
+    Err(io::Error::other(crate::i18n::tr(
         "home directory is not set; cannot locate home directory",
-    ))
+    )))
 }
 
 #[cfg(test)]

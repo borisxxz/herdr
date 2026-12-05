@@ -272,7 +272,10 @@ fn run_client_with_mode(
         setup_terminal(mouse_capture)
     }
     .map_err(|err| {
-        eprintln!("herdr: failed to set up terminal: {err}");
+        eprintln!(
+            "herdr: {}: {err}",
+            crate::i18n::tr("failed to set up terminal")
+        );
         err
     })?;
     loop_config.host_escape_disambiguation_active =
@@ -313,7 +316,9 @@ fn run_client_with_mode(
             {
                 return Err(io::Error::new(
                     io::ErrorKind::Unsupported,
-                    "Local needs a server update before it can participate in multi-machine viewing",
+                    crate::i18n::tr(
+                        "Local needs a server update before it can participate in multi-machine viewing",
+                    ),
                 ));
             }
             if let Some((terminal_id, takeover)) = attach_request {
@@ -704,10 +709,10 @@ async fn run_client_loop(
                                 })
                             {
                                 if let Some(shell) = state.shell.as_mut() {
-                                    shell.receive_endpoint_unavailable(
-                                        "Update the Local server before switching between machines"
-                                            .into(),
-                                    );
+                                    shell.receive_endpoint_unavailable(crate::i18n::tr(
+                                        "Update the Local server before switching between machines",
+                                    )
+                                    .into());
                                 }
                             }
                         }
@@ -743,7 +748,7 @@ async fn run_client_loop(
                             } else {
                                 present_handoff_unavailable(
                                     &mut state,
-                                    "Local is unavailable; reconnecting".into(),
+                                    crate::i18n::tr("Local is unavailable; reconnecting").into(),
                                 );
                             }
                         }
@@ -751,8 +756,9 @@ async fn run_client_loop(
                     Err(error) => {
                         warn!(%error, "saved machines could not be reloaded; keeping current connections");
                         if let Some(shell) = state.shell.as_mut() {
-                            shell.receive_endpoint_unavailable(format!(
-                                "Saved machines could not be reloaded; keeping current connections: {error}"
+                            shell.receive_endpoint_unavailable(crate::i18n::trf(
+                                "Saved machines could not be reloaded; keeping current connections: {0}",
+                                &[&error],
                             ));
                         }
                     }
@@ -1502,7 +1508,9 @@ async fn run_client_loop(
                 }
                 match *message {
                     ServerMessage::ClientShellSnapshot(_) => {
-                        let message = "server sent an unnegotiated binary endpoint snapshot";
+                        let message = crate::i18n::tr(
+                            "server sent an unnegotiated binary endpoint snapshot",
+                        );
                         if federated || !endpoint_id.is_local() {
                             if handle_endpoint_attention(
                                 &mut state,
@@ -1791,7 +1799,7 @@ async fn run_client_loop(
                             &endpoint_id,
                             io::Error::new(
                                 io::ErrorKind::ConnectionAborted,
-                                reason.unwrap_or_else(|| "server stopped".into()),
+                                reason.unwrap_or_else(|| crate::i18n::tr("server stopped").into()),
                             ),
                         );
                     }
@@ -1861,7 +1869,10 @@ async fn run_client_loop(
                                     &mut state,
                                     &mut write_stream,
                                     &mut pending_activation,
-                                    "endpoint returned a chunked activation acknowledgement".into(),
+                                    crate::i18n::tr(
+                                        "endpoint returned a chunked activation acknowledgement",
+                                    )
+                                    .into(),
                                     false,
                                 );
                                 continue;
@@ -2233,7 +2244,10 @@ async fn run_client_loop(
                 }
                 write_stream.fail(
                     &endpoint_id,
-                    io::Error::new(io::ErrorKind::UnexpectedEof, "connection was lost"),
+                    io::Error::new(
+                        io::ErrorKind::UnexpectedEof,
+                        crate::i18n::tr("connection was lost"),
+                    ),
                 );
             }
             ClientLoopEvent::Timer => {
@@ -2272,7 +2286,7 @@ async fn run_client_loop(
                         &failure.endpoint_id,
                         failure.generation,
                         now,
-                        &format!("{}; reconnecting", failure.message),
+                        &crate::i18n::trf("{0}; reconnecting", &[&failure.message]),
                     ) {
                         clear_endpoint_host_effects(
                             &mut state,
@@ -2295,12 +2309,15 @@ async fn run_client_loop(
                         .shell
                         .as_ref()
                         .map(|shell| shell.endpoint_label(&endpoint_id).to_owned())
-                        .unwrap_or_else(|| "Endpoint".into());
+                        .unwrap_or_else(|| crate::i18n::tr("Endpoint").into());
                     rollback_endpoint_activation(
                         &mut state,
                         &mut write_stream,
                         &mut pending_activation,
-                        format!("{label} did not produce a coherent surface in time"),
+                        crate::i18n::trf(
+                            "{0} did not produce a coherent surface in time",
+                            &[&label],
+                        ),
                         false,
                     );
                 }

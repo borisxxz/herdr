@@ -90,6 +90,7 @@ exec "$TEST_REMOTE_HERDR" "$@"
         let local = UnixListener::bind(root.join("local.sock")).unwrap();
         local.set_nonblocking(true).unwrap();
         let status = Command::new(env!("CARGO_BIN_EXE_herdr"))
+            .env("HERDR_LANGUAGE", "en")
             .args(["status", "client", "--json"])
             .output()
             .unwrap();
@@ -105,6 +106,7 @@ exec "$TEST_REMOTE_HERDR" "$@"
 
     fn command(&self, args: &[&str]) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_herdr"));
+        command.env("HERDR_LANGUAGE", "en");
         command
             .args(args)
             .env(

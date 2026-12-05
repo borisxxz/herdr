@@ -146,7 +146,10 @@ impl App {
             return encode_error(
                 id,
                 "workspace_move_failed",
-                format!("insert_index {} is out of bounds", params.insert_index),
+                crate::i18n::trf(
+                    "insert_index {0} is out of bounds",
+                    &[&params.insert_index.to_string()],
+                ),
             );
         }
 
@@ -177,7 +180,7 @@ impl App {
             return encode_error(
                 id,
                 "workspace_move_block_failed",
-                "workspace_ids must not be empty",
+                crate::i18n::tr("workspace_ids must not be empty"),
             );
         }
 
@@ -194,7 +197,10 @@ impl App {
                 return encode_error(
                     id,
                     "workspace_move_block_failed",
-                    format!("workspace {requested_id} appears more than once"),
+                    crate::i18n::trf(
+                        "workspace {0} appears more than once",
+                        &[requested_id.as_str()],
+                    ),
                 );
             }
             workspace_ids.push(workspace.id.clone());
@@ -212,7 +218,9 @@ impl App {
                     return encode_error(
                         id,
                         "workspace_move_block_failed",
-                        "before_workspace_id must not be part of workspace_ids",
+                        crate::i18n::tr(
+                            "before_workspace_id must not be part of workspace_ids",
+                        ),
                     );
                 }
                 Some(workspace.id.clone())
@@ -274,9 +282,9 @@ impl App {
             return encode_error(
                 id,
                 "metadata_token_limit",
-                format!(
-                    "workspace metadata may contain at most {} tokens",
-                    super::super::api_helpers::MAX_METADATA_TOKEN_KEYS_PER_RESOURCE
+                crate::i18n::trf(
+                    "workspace metadata may contain at most {0} tokens",
+                    &[&super::super::api_helpers::MAX_METADATA_TOKEN_KEYS_PER_RESOURCE.to_string()],
                 ),
             );
         }
@@ -291,9 +299,9 @@ impl App {
                 return encode_error(
                     id,
                     "metadata_sequence_source_limit",
-                    format!(
-                        "workspace metadata may track at most {} sequenced sources",
-                        crate::metadata_tokens::MAX_SEQUENCE_SOURCES
+                    crate::i18n::trf(
+                        "workspace metadata may track at most {0} sequenced sources",
+                        &[&crate::metadata_tokens::MAX_SEQUENCE_SOURCES.to_string()],
                     ),
                 );
             }
@@ -331,7 +339,9 @@ impl App {
             return encode_error(
                 id,
                 "workspace_group_close_required",
-                "workspace has linked worktree workspaces; use --group (close_group=true in the API) to close the group",
+                crate::i18n::tr(
+                    "workspace has linked worktree workspaces; use --group (close_group=true in the API) to close the group",
+                ),
             );
         }
         let closed_workspaces = close_indices
@@ -373,7 +383,7 @@ fn workspace_not_found(id: String, workspace_id: &str) -> String {
     encode_error(
         id,
         "workspace_not_found",
-        format!("workspace {workspace_id} not found"),
+        crate::i18n::trf("workspace {0} not found", &[workspace_id]),
     )
 }
 

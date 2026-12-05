@@ -86,7 +86,7 @@ impl App {
             return crate::app::api::responses::encode_error(
                 id,
                 "command_not_found",
-                "custom command manifest is stale; reload configuration",
+                crate::i18n::tr("custom command manifest is stale; reload configuration"),
             );
         };
         if let Err((code, message)) = self.focus_client_shell_command_target(&params) {
@@ -138,12 +138,12 @@ impl App {
     ) -> Result<(), (&'static str, String)> {
         if let Some(pane_id) = params.pane_id.as_deref() {
             let Some((workspace_index, pane)) = self.parse_pane_id(pane_id) else {
-                return Err(("pane_not_found", format!("pane not found: {pane_id}")));
+                return Err(("pane_not_found", crate::i18n::trf("pane not found: {0}", &[pane_id])));
             };
             let Some(tab_index) =
                 self.state.workspaces[workspace_index].find_tab_index_for_pane(pane)
             else {
-                return Err(("pane_not_found", format!("pane not found: {pane_id}")));
+                return Err(("pane_not_found", crate::i18n::trf("pane not found: {0}", &[pane_id])));
             };
             self.validate_client_shell_command_parent_ids(params, workspace_index, tab_index)?;
             self.state.focus_pane_in_workspace(workspace_index, pane);
@@ -152,7 +152,7 @@ impl App {
 
         if let Some(tab_id) = params.tab_id.as_deref() {
             let Some((workspace_index, tab_index)) = self.parse_tab_id(tab_id) else {
-                return Err(("tab_not_found", format!("tab not found: {tab_id}")));
+                return Err(("tab_not_found", crate::i18n::trf("tab not found: {0}", &[tab_id])));
             };
             self.validate_client_shell_command_workspace_id(params, workspace_index)?;
             self.state.switch_workspace_tab(workspace_index, tab_index);
@@ -163,7 +163,7 @@ impl App {
             let Some(workspace_index) = self.parse_workspace_id(workspace_id) else {
                 return Err((
                     "workspace_not_found",
-                    format!("workspace not found: {workspace_id}"),
+                    crate::i18n::trf("workspace not found: {0}", &[workspace_id]),
                 ));
             };
             self.state.switch_workspace(workspace_index);
@@ -352,7 +352,7 @@ impl App {
             self.state.toast = Some(crate::app::state::ToastNotification {
                 kind: crate::app::state::ToastKind::Finished,
                 title: crate::i18n::tr("opened scrollback").to_string(),
-                context: format!("focused pane {public_pane_id}"),
+                context: crate::i18n::trf("focused pane {0}", &[&public_pane_id]),
                 position: None,
                 target: None,
             });
@@ -416,11 +416,15 @@ impl App {
             self.state.previous_pane_focus = previous_focus_target;
         }
         ws.active_tab_mut()
-            .expect(crate::i18n::tr("workspace must have an active tab"))
+            .unwrap_or_else(|| {
+                panic!("{}", crate::i18n::tr("workspace must have an active tab"))
+            })
             .layout
             .focus_pane(new_pane_id);
         ws.active_tab_mut()
-            .expect(crate::i18n::tr("workspace must have an active tab"))
+            .unwrap_or_else(|| {
+                panic!("{}", crate::i18n::tr("workspace must have an active tab"))
+            })
             .zoomed = true;
         self.overlay_panes.insert(
             new_pane_id,

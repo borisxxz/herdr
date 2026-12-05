@@ -37,10 +37,12 @@ pub(super) fn endpoint_lease(
 ) -> Result<EndpointLease, String> {
     let connection = endpoints
         .connection(endpoint_id)
-        .ok_or_else(|| "endpoint connection is unavailable".to_owned())?;
+        .ok_or_else(|| crate::i18n::tr("endpoint connection is unavailable").to_owned())?;
     let (boot_id, minimum_revision) = shell
         .endpoint_snapshot_identity(endpoint_id, connection.generation)
-        .ok_or_else(|| "endpoint metadata is not ready for this connection".to_owned())?;
+        .ok_or_else(|| {
+            crate::i18n::tr("endpoint metadata is not ready for this connection").to_owned()
+        })?;
     Ok(EndpointLease {
         endpoint_id: endpoint_id.clone(),
         generation: connection.generation,
@@ -81,16 +83,21 @@ pub(super) fn coherent_completion_surface(
     geometry: crate::protocol::ClientSurfaceSize,
 ) -> Result<crate::protocol::PaneSurfaceFrame, String> {
     let acknowledgement_revision = acknowledgement_revision.ok_or_else(|| {
-        "endpoint activation completed without a surface acknowledgement".to_owned()
+        crate::i18n::tr("endpoint activation completed without a surface acknowledgement")
+            .to_owned()
     })?;
     let surface = evidence
         .surface
         .clone()
-        .ok_or_else(|| "endpoint activation completed without a surface".to_owned())?;
+        .ok_or_else(|| {
+            crate::i18n::tr("endpoint activation completed without a surface").to_owned()
+        })?;
     if surface.projection_revision < acknowledgement_revision
         || !surface_matches_geometry(&surface, geometry)
     {
-        return Err("endpoint activation lost its acknowledged surface evidence".into());
+        return Err(
+            crate::i18n::tr("endpoint activation lost its acknowledged surface evidence").into(),
+        );
     }
     if !shell.endpoint_snapshot_matches(
         &lease.endpoint_id,
@@ -98,7 +105,9 @@ pub(super) fn coherent_completion_surface(
         &lease.boot_id,
         surface.projection_revision,
     ) {
-        return Err("endpoint activation lost its coherent snapshot/surface pair".into());
+        return Err(
+            crate::i18n::tr("endpoint activation lost its coherent snapshot/surface pair").into(),
+        );
     }
     Ok(surface)
 }
@@ -129,12 +138,12 @@ pub(super) fn send_surface_activation(
     focused: bool,
 ) -> Result<(), String> {
     if endpoints.send_to(&target.endpoint_id, resize) != EndpointSendOutcome::Sent {
-        return Err("endpoint resize could not be sent".into());
+        return Err(crate::i18n::tr("endpoint resize could not be sent").into());
     }
     let request = surface_interest_request(&target.boot_id, request_id, true)
         .map_err(|error| error.to_string())?;
     if endpoints.send_to(&target.endpoint_id, &request) != EndpointSendOutcome::Sent {
-        return Err("endpoint activation could not be sent".into());
+        return Err(crate::i18n::tr("endpoint activation could not be sent").into());
     }
     // Inactive endpoints reject focus events. Activate first, then establish the host baseline
     // on the same ordered transport before navigation or presentation can commit.
@@ -143,7 +152,7 @@ pub(super) fn send_surface_activation(
         &crate::protocol::ClientMessage::ClientShellFocus { focused },
     ) != EndpointSendOutcome::Sent
     {
-        return Err("endpoint focus baseline could not be sent".into());
+        return Err(crate::i18n::tr("endpoint focus baseline could not be sent").into());
     }
     Ok(())
 }
@@ -164,7 +173,9 @@ pub(super) fn surface_set_revision(
             active,
             projection_revision,
         } if *active == expected_active => Ok(*projection_revision),
-        _ => Err("surface activation returned an invalid acknowledgement".into()),
+        _ => Err(
+            crate::i18n::tr("surface activation returned an invalid acknowledgement").into(),
+        ),
     }
 }
 
@@ -182,7 +193,7 @@ pub(super) fn focus_request(
             if boot_id != expected {
                 return Err(std::io::Error::new(
                     std::io::ErrorKind::InvalidInput,
-                    "notification target restarted",
+                    crate::i18n::tr("notification target restarted"),
                 ));
             }
             crate::api::schema::Method::PaneFocus(crate::api::schema::PaneTarget {

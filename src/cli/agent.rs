@@ -50,7 +50,7 @@ fn agent_explain(args: &[String]) -> std::io::Result<i32> {
         match args[index].as_str() {
             "--file" => {
                 let Some(value) = args.get(index + 1) else {
-                    eprintln!("missing value for --file");
+                    eprintln!("{}", crate::i18n::trf("missing value for {0}", &["--file"]));
                     return Ok(2);
                 };
                 file = Some(value.clone());
@@ -58,7 +58,10 @@ fn agent_explain(args: &[String]) -> std::io::Result<i32> {
             }
             "--agent" => {
                 let Some(value) = args.get(index + 1) else {
-                    eprintln!("missing value for --agent");
+                    eprintln!(
+                        "{}",
+                        crate::i18n::trf("missing value for {0}", &["--agent"])
+                    );
                     return Ok(2);
                 };
                 agent = Some(value.clone());
@@ -70,14 +73,23 @@ fn agent_explain(args: &[String]) -> std::io::Result<i32> {
             }
             "--format" => {
                 let Some(value) = args.get(index + 1) else {
-                    eprintln!("missing value for --format");
+                    eprintln!(
+                        "{}",
+                        crate::i18n::trf("missing value for {0}", &["--format"])
+                    );
                     return Ok(2);
                 };
                 match value.as_str() {
                     "json" => json = true,
                     "text" => json = false,
                     other => {
-                        eprintln!("invalid --format: {other} (expected text or json)");
+                        eprintln!(
+                            "{}",
+                            crate::i18n::trf(
+                                "invalid --format: {0} (expected text or json)",
+                                &[&other]
+                            )
+                        );
                         return Ok(2);
                     }
                 }
@@ -95,7 +107,7 @@ fn agent_explain(args: &[String]) -> std::io::Result<i32> {
                 return Ok(0);
             }
             value if value.starts_with('-') => {
-                eprintln!("unknown option: {value}");
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&value]));
                 return Ok(2);
             }
             value => {
@@ -115,7 +127,10 @@ fn agent_explain(args: &[String]) -> std::io::Result<i32> {
             return Ok(2);
         }
         let Some(agent_label) = agent else {
-            eprintln!("herdr agent explain --file requires --agent LABEL");
+            eprintln!(
+                "{}",
+                crate::i18n::tr("herdr agent explain --file requires --agent LABEL")
+            );
             return Ok(2);
         };
         let content = match std::fs::read_to_string(&path) {
@@ -125,7 +140,7 @@ fn agent_explain(args: &[String]) -> std::io::Result<i32> {
                     id: "cli:agent:explain".into(),
                     error: ErrorBody {
                         code: "agent_explain_file_read_failed".into(),
-                        message: format!("failed to read agent explain file {path}: {err}"),
+                        message: agent_explain_file_error(path.as_str(), &err),
                     },
                 };
                 let response = serde_json::to_string(&response).map_err(std::io::Error::other)?;
@@ -144,7 +159,7 @@ fn agent_explain(args: &[String]) -> std::io::Result<i32> {
             return Ok(2);
         };
         if agent.is_some() {
-            eprintln!("--agent is only valid with --file");
+            eprintln!("{}", crate::i18n::tr("--agent is only valid with --file"));
             return Ok(2);
         }
 
@@ -303,7 +318,7 @@ fn agent_start(args: &[String]) -> std::io::Result<i32> {
         match args[index].as_str() {
             "--kind" => {
                 let Some(value) = args.get(index + 1).filter(|_| index + 1 < separator) else {
-                    eprintln!("missing value for --kind");
+                    eprintln!("{}", crate::i18n::trf("missing value for {0}", &["--kind"]));
                     return Ok(2);
                 };
                 kind = Some(value.clone());
@@ -311,7 +326,7 @@ fn agent_start(args: &[String]) -> std::io::Result<i32> {
             }
             "--pane" => {
                 let Some(value) = args.get(index + 1).filter(|_| index + 1 < separator) else {
-                    eprintln!("missing value for --pane");
+                    eprintln!("{}", crate::i18n::trf("missing value for {0}", &["--pane"]));
                     return Ok(2);
                 };
                 pane_id = Some(super::normalize_pane_id(value));
@@ -319,7 +334,10 @@ fn agent_start(args: &[String]) -> std::io::Result<i32> {
             }
             "--timeout" => {
                 let Some(value) = args.get(index + 1).filter(|_| index + 1 < separator) else {
-                    eprintln!("missing value for --timeout");
+                    eprintln!(
+                        "{}",
+                        crate::i18n::trf("missing value for {0}", &["--timeout"])
+                    );
                     return Ok(2);
                 };
                 timeout_ms = match parse_timeout(value) {
@@ -329,21 +347,24 @@ fn agent_start(args: &[String]) -> std::io::Result<i32> {
                 index += 2;
             }
             other => {
-                eprintln!("unknown option: {other}");
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&other]));
                 return Ok(2);
             }
         }
     }
     let Some(kind) = kind else {
-        eprintln!("missing required --kind");
+        eprintln!("{}", crate::i18n::trf("missing required {0}", &["--kind"]));
         return Ok(2);
     };
     let Some(pane_id) = pane_id else {
-        eprintln!("missing required --pane");
+        eprintln!("{}", crate::i18n::trf("missing required {0}", &["--pane"]));
         return Ok(2);
     };
     let Some(expected_kind) = crate::detect::parse_agent_label(&kind) else {
-        eprintln!("unsupported interactive agent kind: {kind}");
+        eprintln!(
+            "{}",
+            crate::i18n::trf("unsupported interactive agent kind: {0}", &[&kind])
+        );
         return Ok(2);
     };
     let expected_kind = crate::detect::agent_label(expected_kind).to_string();
@@ -404,11 +425,7 @@ fn agent_start(args: &[String]) -> std::io::Result<i32> {
     };
 
     let Some(expected_terminal_id) = response["result"]["agent"]["terminal_id"].as_str() else {
-        return super::print_response(&cli_agent_error(
-            "cli:agent:start",
-            "agent_start_failed",
-            "agent start response did not include terminal_id",
-        ));
+        return super::print_response(&agent_start_terminal_missing_error());
     };
     if pinned_terminal_id
         .as_deref()
@@ -496,7 +513,7 @@ fn agent_attach(args: &[String]) -> std::io::Result<i32> {
         return Ok(1);
     }
     let Some(terminal_id) = response["result"]["agent"]["terminal_id"].as_str() else {
-        eprintln!("agent attach failed: response did not include terminal_id");
+        eprintln!("{}", agent_attach_terminal_missing_line());
         return Ok(1);
     };
     crate::client::run_terminal_attach(terminal_id.to_owned(), takeover)?;
@@ -515,7 +532,10 @@ fn agent_wait(args: &[String]) -> std::io::Result<i32> {
         match args[index].as_str() {
             "--until" => {
                 let Some(value) = args.get(index + 1) else {
-                    eprintln!("--until requires at least one status");
+                    eprintln!(
+                        "{}",
+                        crate::i18n::tr("--until requires at least one status")
+                    );
                     return Ok(2);
                 };
                 let status = match super::parse_agent_status(value) {
@@ -530,7 +550,10 @@ fn agent_wait(args: &[String]) -> std::io::Result<i32> {
             }
             "--timeout" => {
                 let Some(value) = args.get(index + 1) else {
-                    eprintln!("missing value for --timeout");
+                    eprintln!(
+                        "{}",
+                        crate::i18n::trf("missing value for {0}", &["--timeout"])
+                    );
                     return Ok(2);
                 };
                 timeout_ms = match parse_timeout(value) {
@@ -544,7 +567,7 @@ fn agent_wait(args: &[String]) -> std::io::Result<i32> {
                 return Ok(0);
             }
             other => {
-                eprintln!("unknown option: {other}");
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&other]));
                 return Ok(2);
             }
         }
@@ -596,20 +619,12 @@ fn wait_for_named_agent(
             .as_str()
             .filter(|actual| *actual != expected_kind)
         {
-            Some(Err(cli_agent_error(
-                "cli:agent:start",
-                "agent_kind_mismatch",
-                format!("expected {expected_kind}, detected {actual}"),
-            )))
+            Some(Err(agent_kind_mismatch_error(expected_kind, actual)))
         } else if agent["name"].as_str() != Some(name) {
             Some(Err(agent_name_lost_error("cli:agent:start", name)))
         } else {
             match agent["agent_status"].as_str() {
-                Some("blocked") => Some(Err(cli_agent_error(
-                    "cli:agent:start",
-                    "agent_not_ready",
-                    format!("agent {name} is blocked during startup and is not ready for prompts"),
-                ))),
+                Some("blocked") => Some(Err(agent_blocked_error(name))),
                 Some("unknown")
                     if expected_kind == "codex"
                         && agent["interactive_ready"].as_bool() == Some(true) =>
@@ -621,11 +636,7 @@ fn wait_for_named_agent(
                     Some(Ok(agent.clone()))
                 }
                 Some("idle" | "done") if !agent["launch_pending"].as_bool().unwrap_or(false) => {
-                    Some(Err(cli_agent_error(
-                        "cli:agent:start",
-                        "agent_start_failed",
-                        "agent process exited before becoming interactive",
-                    )))
+                    Some(Err(agent_exited_before_interactive_error()))
                 }
                 _ => None,
             }
@@ -697,7 +708,10 @@ fn agent_name_lost_error(request_id: &str, expected_name: &str) -> serde_json::V
     cli_agent_error(
         request_id,
         "agent_name_not_found",
-        format!("named agent {expected_name} no longer owns the target terminal"),
+        crate::i18n::trf(
+            "named agent {0} no longer owns the target terminal",
+            &[expected_name],
+        ),
     )
 }
 
@@ -723,7 +737,62 @@ fn agent_wait_timeout() -> serde_json::Value {
     cli_agent_error(
         "cli:agent:start",
         "timeout",
-        "timed out waiting for agent startup",
+        crate::i18n::tr("timed out waiting for agent startup"),
+    )
+}
+
+/// The error of a start response that does not name the terminal of the
+/// agent.
+fn agent_start_terminal_missing_error() -> serde_json::Value {
+    cli_agent_error(
+        "cli:agent:start",
+        "agent_start_failed",
+        crate::i18n::tr("agent start response did not include terminal_id"),
+    )
+}
+
+/// The line that reports an attach response that does not name the terminal
+/// of the agent.
+fn agent_attach_terminal_missing_line() -> &'static str {
+    crate::i18n::tr("agent attach failed: response did not include terminal_id")
+}
+
+/// The error of an agent that is not of the expected kind.
+fn agent_kind_mismatch_error(expected_kind: &str, actual: &str) -> serde_json::Value {
+    cli_agent_error(
+        "cli:agent:start",
+        "agent_kind_mismatch",
+        crate::i18n::trf("expected {0}, detected {1}", &[expected_kind, actual]),
+    )
+}
+
+/// The error of an agent that is blocked while it starts.
+fn agent_blocked_error(name: &str) -> serde_json::Value {
+    cli_agent_error(
+        "cli:agent:start",
+        "agent_not_ready",
+        crate::i18n::trf(
+            "agent {0} is blocked during startup and is not ready for prompts",
+            &[name],
+        ),
+    )
+}
+
+/// The error of an agent whose process ended before it took prompts.
+fn agent_exited_before_interactive_error() -> serde_json::Value {
+    cli_agent_error(
+        "cli:agent:start",
+        "agent_start_failed",
+        crate::i18n::tr("agent process exited before becoming interactive"),
+    )
+}
+
+/// The message of a failed read of the file that explains an agent. The
+/// error text stands for what the file system reports.
+fn agent_explain_file_error(path: &str, err: &std::io::Error) -> String {
+    format!(
+        "{}{err}",
+        crate::i18n::trf("failed to read agent explain file {0}: ", &[path])
     )
 }
 
@@ -782,7 +851,7 @@ fn agent_prompt(args: &[String]) -> std::io::Result<i32> {
         return Ok(2);
     };
     let Some(text) = args.get(1) else {
-        eprintln!("agent prompt requires text");
+        eprintln!("{}", crate::i18n::tr("agent prompt requires text"));
         return Ok(2);
     };
     let mut wait = false;
@@ -797,7 +866,10 @@ fn agent_prompt(args: &[String]) -> std::io::Result<i32> {
             }
             "--until" => {
                 let Some(value) = args.get(index + 1) else {
-                    eprintln!("--until requires at least one status");
+                    eprintln!(
+                        "{}",
+                        crate::i18n::tr("--until requires at least one status")
+                    );
                     return Ok(2);
                 };
                 let status = match super::parse_agent_status(value) {
@@ -812,7 +884,10 @@ fn agent_prompt(args: &[String]) -> std::io::Result<i32> {
             }
             "--timeout" => {
                 let Some(value) = args.get(index + 1) else {
-                    eprintln!("missing value for --timeout");
+                    eprintln!(
+                        "{}",
+                        crate::i18n::trf("missing value for {0}", &["--timeout"])
+                    );
                     return Ok(2);
                 };
                 timeout_ms = match parse_timeout(value) {
@@ -822,17 +897,17 @@ fn agent_prompt(args: &[String]) -> std::io::Result<i32> {
                 index += 2;
             }
             option => {
-                eprintln!("unknown option: {option}");
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&option]));
                 return Ok(2);
             }
         }
     }
     if !until.is_empty() && !wait {
-        eprintln!("--until requires --wait");
+        eprintln!("{}", crate::i18n::tr("--until requires --wait"));
         return Ok(2);
     }
     if timeout_ms.is_some() && !wait {
-        eprintln!("--timeout requires --wait");
+        eprintln!("{}", crate::i18n::tr("--timeout requires --wait"));
         return Ok(2);
     }
     let response = super::send_request(&Request {
@@ -881,7 +956,10 @@ fn agent_read(args: &[String]) -> std::io::Result<i32> {
         match args[index].as_str() {
             "--source" => {
                 let Some(value) = args.get(index + 1) else {
-                    eprintln!("missing value for --source");
+                    eprintln!(
+                        "{}",
+                        crate::i18n::trf("missing value for {0}", &["--source"])
+                    );
                     return Ok(2);
                 };
                 source = super::parse_read_source(value)?;
@@ -889,7 +967,10 @@ fn agent_read(args: &[String]) -> std::io::Result<i32> {
             }
             "--lines" => {
                 let Some(value) = args.get(index + 1) else {
-                    eprintln!("missing value for --lines");
+                    eprintln!(
+                        "{}",
+                        crate::i18n::trf("missing value for {0}", &["--lines"])
+                    );
                     return Ok(2);
                 };
                 lines = Some(super::parse_u32_flag("--lines", value)?);
@@ -897,7 +978,10 @@ fn agent_read(args: &[String]) -> std::io::Result<i32> {
             }
             "--format" => {
                 let Some(value) = args.get(index + 1) else {
-                    eprintln!("missing value for --format");
+                    eprintln!(
+                        "{}",
+                        crate::i18n::trf("missing value for {0}", &["--format"])
+                    );
                     return Ok(2);
                 };
                 format = super::parse_read_format(value)?;
@@ -910,7 +994,7 @@ fn agent_read(args: &[String]) -> std::io::Result<i32> {
                 index += 1;
             }
             other => {
-                eprintln!("unknown option: {other}");
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&other]));
                 return Ok(2);
             }
         }
@@ -956,4 +1040,130 @@ fn parse_timeout(value: &str) -> Result<u64, i32> {
         eprintln!("{err}");
         2
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::i18n::testing::{assert_two_part_message, RestoreLang};
+    use crate::i18n::Lang;
+
+    fn message(response: &serde_json::Value) -> String {
+        response["error"]["message"].as_str().unwrap().to_owned()
+    }
+
+    // The expected English text is the sentence of the upstream Herdr source:
+    // the agent commands in src/cli/agent.rs. The error text of a file that
+    // cannot be read stands for what the file system reports.
+    #[test]
+    fn agent_error_messages_keep_upstream_text_in_english() {
+        let _restore = RestoreLang::new(Lang::En);
+        let path = "explain.json";
+        let err = std::io::Error::other("boom");
+        let expected_name = "writer";
+        let name = "writer";
+        let expected_kind = "codex";
+        let actual = "claude";
+
+        assert_eq!(
+            message(&agent_wait_timeout()),
+            "timed out waiting for agent startup"
+        );
+        assert_eq!(
+            message(&agent_name_lost_error("cli:agent:start", expected_name)),
+            format!("named agent {expected_name} no longer owns the target terminal")
+        );
+        assert_eq!(
+            message(&agent_start_terminal_missing_error()),
+            "agent start response did not include terminal_id"
+        );
+        assert_eq!(
+            agent_attach_terminal_missing_line(),
+            "agent attach failed: response did not include terminal_id"
+        );
+        assert_eq!(
+            message(&agent_kind_mismatch_error(expected_kind, actual)),
+            format!("expected {expected_kind}, detected {actual}")
+        );
+        assert_eq!(
+            message(&agent_blocked_error(name)),
+            format!("agent {name} is blocked during startup and is not ready for prompts")
+        );
+        assert_eq!(
+            message(&agent_exited_before_interactive_error()),
+            "agent process exited before becoming interactive"
+        );
+        assert_eq!(
+            agent_explain_file_error(path, &err),
+            format!("failed to read agent explain file {path}: {err}")
+        );
+    }
+
+    // The Chinese notes of two messages are fixed here as whole sentences.
+    #[test]
+    fn agent_error_messages_add_chinese_notes_in_chinese() {
+        let _restore = RestoreLang::new(Lang::Zh);
+
+        assert_eq!(
+            message(&agent_wait_timeout()),
+            "timed out waiting for agent startup（等待编程助手启动超时）"
+        );
+        assert_eq!(
+            message(&agent_name_lost_error("cli:agent:start", "writer")),
+            "named agent writer no longer owns the target terminal（名为 writer 的编程助手不再拥有目标终端）"
+        );
+    }
+
+    // Every message is one translated sentence. In Chinese the message must
+    // be that sentence with its Chinese note, and nothing else may change.
+    #[test]
+    fn agent_error_messages_keep_the_english_text_in_chinese() {
+        let path = "explain.json";
+        let err = std::io::Error::other("boom");
+        let expected_name = "writer";
+        let name = "writer";
+        let expected_kind = "codex";
+        let actual = "claude";
+
+        assert_two_part_message(
+            || message(&agent_wait_timeout()),
+            &["timed out waiting for agent startup"],
+            "timed out waiting for agent startup",
+        );
+        assert_two_part_message(
+            || message(&agent_name_lost_error("cli:agent:start", expected_name)),
+            &["named agent {0} no longer owns the target terminal"],
+            &format!("named agent {expected_name} no longer owns the target terminal"),
+        );
+        assert_two_part_message(
+            || message(&agent_start_terminal_missing_error()),
+            &["agent start response did not include terminal_id"],
+            "agent start response did not include terminal_id",
+        );
+        assert_two_part_message(
+            || agent_attach_terminal_missing_line().to_owned(),
+            &["agent attach failed: response did not include terminal_id"],
+            "agent attach failed: response did not include terminal_id",
+        );
+        assert_two_part_message(
+            || message(&agent_kind_mismatch_error(expected_kind, actual)),
+            &["expected {0}, detected {1}"],
+            &format!("expected {expected_kind}, detected {actual}"),
+        );
+        assert_two_part_message(
+            || message(&agent_blocked_error(name)),
+            &["agent {0} is blocked during startup and is not ready for prompts"],
+            &format!("agent {name} is blocked during startup and is not ready for prompts"),
+        );
+        assert_two_part_message(
+            || message(&agent_exited_before_interactive_error()),
+            &["agent process exited before becoming interactive"],
+            "agent process exited before becoming interactive",
+        );
+        assert_two_part_message(
+            || agent_explain_file_error(path, &err),
+            &["failed to read agent explain file {0}: "],
+            &format!("failed to read agent explain file {path}: {err}"),
+        );
+    }
 }

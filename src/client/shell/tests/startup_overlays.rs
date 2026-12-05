@@ -474,20 +474,21 @@ fn onboarding_completion_persists_and_opens_endpoint_integrations() {
     std::fs::remove_file(path).expect("remove onboarding config");
 }
 
-/// Restores the process-wide UI language when the test ends; the
-/// language picker persists a choice into the config and switches the
-/// live language, which would otherwise leak into later tests.
-struct RestoreUiLang(crate::i18n::Lang);
-
-impl Drop for RestoreUiLang {
-    fn drop(&mut self) {
-        crate::i18n::set_lang(self.0);
-    }
+/// The language picker switches the process-wide UI language, so a test
+/// that drives it holds the language lock and restores the previous value
+/// when it ends. The restore guard is dropped before the lock is released.
+fn language_guard() -> (
+    crate::i18n::testing::RestoreLang,
+    std::sync::MutexGuard<'static, ()>,
+) {
+    let lock = crate::i18n::testing::lock_lang();
+    let restore = crate::i18n::testing::RestoreLang::new(crate::i18n::lang());
+    (restore, lock)
 }
 
 #[test]
 fn language_pick_precedes_welcome_and_persists_choice() {
-    let _ui_lang = RestoreUiLang(crate::i18n::lang());
+    let (_ui_lang, _lang_lock) = language_guard();
     let path = std::env::temp_dir().join(format!(
         "herdr-client-language-pick-{}-{}.toml",
         std::process::id(),
@@ -516,7 +517,11 @@ fn language_pick_precedes_welcome_and_persists_choice() {
     let down = state.handle_input_bytes(b"\x1b[B");
     assert!(down.repaint);
     let confirmed = state.handle_input_bytes(b"\r");
-    assert!(matches!(state.overlay, Some(ClientShellOverlay::Onboarding)));
+    assert!(confirmed.repaint);
+    assert!(matches!(
+        state.overlay,
+        Some(ClientShellOverlay::Onboarding)
+    ));
     let persisted = std::fs::read_to_string(&path).expect("read language pick config");
     assert!(persisted.contains("language = \"zh\""));
 
@@ -535,7 +540,7 @@ fn language_pick_precedes_welcome_and_persists_choice() {
 
 #[test]
 fn language_pick_esc_skips_to_welcome_without_persisting() {
-    let _ui_lang = RestoreUiLang(crate::i18n::lang());
+    let (_ui_lang, _lang_lock) = language_guard();
     let path = std::env::temp_dir().join(format!(
         "herdr-client-language-skip-{}-{}.toml",
         std::process::id(),
@@ -560,7 +565,10 @@ fn language_pick_esc_skips_to_welcome_without_persisting() {
     state.set_pane_surface(surface());
     let skipped = state.handle_input_bytes(b"\x1b");
     assert!(skipped.repaint);
-    assert!(matches!(state.overlay, Some(ClientShellOverlay::Onboarding)));
+    assert!(matches!(
+        state.overlay,
+        Some(ClientShellOverlay::Onboarding)
+    ));
     let persisted = std::fs::read_to_string(&path).expect("read language skip config");
     assert!(!persisted.contains("language ="));
     std::fs::remove_file(path).expect("remove language skip config");
@@ -822,7 +830,19 @@ fn update_ready_menu_opens_client_owned_release_notes_and_dismisses_by_version()
         .collect::<Vec<_>>()
         .join("\n");
     assert!(text.contains("● update ready"));
-    let update_row = state.hits.global_menu_rows[3].0;
+    // Rows follow global_menu_items; find the "update ready" row by its action, not by index.
+    let update_index = state
+        .snapshot
+        .as_deref()
+        .and_then(|snapshot| {
+            super::super::global_menu::global_menu_items(snapshot)
+                .iter()
+                .position(|(_, action)| {
+                    *action == super::super::global_menu::ClientGlobalMenuAction::WhatsNew
+                })
+        })
+        .expect("update ready menu item");
+    let update_row = state.hits.global_menu_rows[update_index].0;
     assert_eq!(update_row.width, 16);
     let menu_buffer = menu.to_ratatui_buffer().expect("menu buffer");
     assert_eq!(
@@ -833,7 +853,7 @@ fn update_ready_menu_opens_client_owned_release_notes_and_dismisses_by_version()
         menu_buffer[(update_row.x + 3, update_row.y)].fg,
         state.config.palette.text
     );
-    state.activate_global_menu_item(3, &mut ClientShellInput::default());
+    state.activate_global_menu_item(update_index, &mut ClientShellInput::default());
     let notes = state.compose(106, 30).expect("release notes");
     let bottom_row_start = usize::from(notes.width) * usize::from(notes.height - 1);
     let bottom_row = notes.cells[bottom_row_start..]
@@ -1012,8 +1032,17 @@ fn coalesced_release_notes_open_and_scroll_uses_current_geometry() {
     state.set_snapshot(Box::new(endpoint_snapshot));
     state.set_pane_surface(surface());
     state.compose(106, 30).expect("initial shell");
+    // Rows follow the menu (the fork puts "search" first); find "update ready" by its action, not by index.
+    let update_row = crate::client::shell::global_menu::global_menu_items(
+        state.snapshot.as_deref().expect("snapshot"),
+    )
+    .iter()
+    .position(|(_, action)| {
+        *action == crate::client::shell::global_menu::ClientGlobalMenuAction::WhatsNew
+    })
+    .expect("update ready row");
     state.overlay = Some(ClientShellOverlay::GlobalMenu(ClientGlobalMenuOverlay {
-        highlighted: 3,
+        highlighted: update_row,
     }));
 
     state.handle_raw_events(vec![
@@ -1054,6 +1083,18 @@ fn coalesced_release_notes_open_and_mouse_uses_current_geometry() {
     state.set_pane_surface(surface());
     state.compose(106, 30).expect("initial shell");
 
+    let whats_new = state
+        .snapshot
+        .as_deref()
+        .and_then(|snapshot| {
+            super::super::global_menu::global_menu_items(snapshot)
+                .iter()
+                .position(|(_, action)| {
+                    *action == super::super::global_menu::ClientGlobalMenuAction::WhatsNew
+                })
+        })
+        .expect("update ready menu item");
+
     let outer = crate::ui::centered_popup_rect(
         Rect::new(0, 0, 106, 30),
         crate::ui::RELEASE_NOTES_MODAL_SIZE.0,
@@ -1084,7 +1125,7 @@ fn coalesced_release_notes_open_and_mouse_uses_current_geometry() {
     ));
 
     state.overlay = Some(ClientShellOverlay::GlobalMenu(ClientGlobalMenuOverlay {
-        highlighted: 3,
+        highlighted: whats_new,
     }));
     state.handle_raw_events(vec![
         RawInputEvent::Key(crate::input::TerminalKey::new(
@@ -1106,7 +1147,7 @@ fn coalesced_release_notes_open_and_mouse_uses_current_geometry() {
     ));
 
     state.overlay = Some(ClientShellOverlay::GlobalMenu(ClientGlobalMenuOverlay {
-        highlighted: 3,
+        highlighted: whats_new,
     }));
     let closed = state.handle_raw_events(vec![
         RawInputEvent::Key(crate::input::TerminalKey::new(
@@ -1154,7 +1195,22 @@ fn outdated_integration_badges_launcher_settings_and_settings_tab() {
     assert!(menu_text.contains("● settings"));
     assert!(!menu_text.contains("update ready"));
 
-    state.activate_global_menu_item(0, &mut ClientShellInput::default());
+    // Rows follow global_menu_items (the fork puts "search" first); find the settings row by its action.
+    let settings_index = state
+        .snapshot
+        .as_deref()
+        .and_then(|snapshot| {
+            super::super::global_menu::global_menu_items(snapshot)
+                .iter()
+                .position(|(_, action)| {
+                    *action
+                        == super::super::global_menu::ClientGlobalMenuAction::Binding(
+                            crate::input::KeybindAction::Settings,
+                        )
+                })
+        })
+        .expect("settings menu item");
+    state.activate_global_menu_item(settings_index, &mut ClientShellInput::default());
     let settings = state.compose(106, 30).expect("settings integration badge");
     let settings_text = settings
         .cells
@@ -1248,8 +1304,24 @@ fn client_settings_preview_restore_and_endpoint_integrations_are_owned_by_overla
     let mut state = ClientShellState::new(ClientShellConfig::from_config(&Config::default()));
     state.set_snapshot(Box::new(snapshot()));
     state.set_pane_surface(surface());
+    // The fork launcher menu starts with "search" (opens the Navigator);
+    // find the settings row by its action instead of trusting row order.
+    let settings_row = state
+        .snapshot
+        .as_deref()
+        .and_then(|snapshot| {
+            super::super::global_menu::global_menu_items(snapshot)
+                .iter()
+                .position(|(_, action)| {
+                    *action
+                        == super::super::global_menu::ClientGlobalMenuAction::Binding(
+                            crate::input::KeybindAction::Settings,
+                        )
+                })
+        })
+        .expect("settings row in the launcher menu");
     state.overlay = Some(ClientShellOverlay::GlobalMenu(ClientGlobalMenuOverlay {
-        highlighted: 0,
+        highlighted: settings_row,
     }));
     let open = state.handle_input_bytes(b"\r");
     assert!(open.actions.is_empty());

@@ -25,11 +25,17 @@ pub(super) fn mismatch_response(
 
     let message = if client_protocol > server_protocol {
         format!(
-            "client protocol {client_protocol} is newer than server protocol {server_protocol}; restart the Herdr server before using this command. {restart_guidance}"
+            "{} {}",
+            crate::i18n::trf(
+                "client protocol {0} is newer than server protocol {1}; restart the Herdr server before using this command.",
+                &[&client_protocol.to_string(), &server_protocol.to_string()],
+            ),
+            restart_guidance
         )
     } else {
-        format!(
-            "client protocol {client_protocol} is older than server protocol {server_protocol}; upgrade the Herdr client before using this command"
+        crate::i18n::trf(
+            "client protocol {0} is older than server protocol {1}; upgrade the Herdr client before using this command",
+                &[&client_protocol.to_string(), &server_protocol.to_string()],
         )
     };
 
@@ -106,5 +112,30 @@ mod tests {
         assert!(!was_reported(&std::io::Error::other(
             "protocol mismatch was already reported"
         )));
+    }
+
+    // The expected English text is the message of the upstream Herdr source:
+    // `mismatch_response` in src/cli/protocol_guard.rs.
+    #[test]
+    fn newer_client_message_keeps_the_upstream_sentence() {
+        let client_protocol = crate::protocol::PROTOCOL_VERSION;
+        let server_protocol = client_protocol - 1;
+        let restart_guidance = "Run the session stop command, then restart.";
+        crate::i18n::testing::assert_two_part_message(
+            || mismatch_response("req", server_protocol, restart_guidance).unwrap().error.message,
+            &["client protocol {0} is newer than server protocol {1}; restart the Herdr server before using this command."],
+            &format!("client protocol {client_protocol} is newer than server protocol {server_protocol}; restart the Herdr server before using this command. {restart_guidance}"),
+        );
+    }
+
+    #[test]
+    fn older_client_message_keeps_the_upstream_sentence() {
+        let client_protocol = crate::protocol::PROTOCOL_VERSION;
+        let server_protocol = client_protocol + 1;
+        crate::i18n::testing::assert_two_part_message(
+            || mismatch_response("req", server_protocol, "unused restart guidance").unwrap().error.message,
+            &["client protocol {0} is older than server protocol {1}; upgrade the Herdr client before using this command"],
+            &format!("client protocol {client_protocol} is older than server protocol {server_protocol}; upgrade the Herdr client before using this command"),
+        );
     }
 }

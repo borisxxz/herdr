@@ -78,7 +78,7 @@ pub(super) fn render_mode_bar(
     let mut segments = Vec::<(String, Style)>::new();
     if let Some(error) = endpoint_error {
         segments.extend([
-            (" ERROR ".to_owned(), mode_style),
+            (crate::i18n::tr(" ERROR ").to_owned(), mode_style),
             (format!(" {error}"), base),
         ]);
     } else {
@@ -133,9 +133,9 @@ pub(super) fn render_mode_bar(
                     if bar.width >= 8 {
                         buffer.set_string(bar.x + 7, bar.y, marker, key);
                     }
-                    let footer = &crate::i18n::tr("  enter search  esc cancel").to_owned();
+                    let footer = crate::i18n::tr("  enter search  esc cancel");
                     let footer_width = if bar.width >= 50 {
-                        footer.len() as u16
+                        display_width(footer)
                     } else {
                         0
                     };
