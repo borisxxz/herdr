@@ -1,12 +1,12 @@
 {
-  "version": "0.9.6",
-  "notes": "v0.9.6 中文版：中英双语界面、首次启动语言选择、退出服务、代理状态中文显示、更新源指向本仓库。",
+  "version": "0.9.7",
+  "notes": "v0.9.7 中文版：简体中文翻译大幅补全（界面、通知、命令行提示）；新增语言设置：环境变量 HERDR_LANGUAGE 和设置页的“语言”分区；修正粘贴之后光标短暂停留的问题；界面上各种编程代理统称“编程助手”。",
   "assets": {
     "windows-x86_64": {
-      "url": "https://cnb.cool/boris007/herdr/-/git/raw/hmux/dist/herdr-v0.9.6-windows-x86_64.zip"
+      "url": "https://cnb.cool/boris007/herdr/-/git/raw/hmux/dist/herdr-v0.9.7-windows-x86_64.zip"
     }
   },
   "sha256": {
-    "windows-x86_64": "23f7f163a1790bcb24baf44dba8d96c0768e274c7089168fdb24042ab8c4bcde"
+    "windows-x86_64": "67d3607ff45a59b580098b57f9e811c13aefc43f66aca374d75918fcfc0e90e8"
   }
 }
