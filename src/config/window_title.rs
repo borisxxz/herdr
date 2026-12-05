@@ -121,9 +121,12 @@ impl WindowTitleTemplate {
 }
 
 pub(crate) fn window_title_diagnostics(template: &str) -> Option<String> {
-    WindowTitleTemplate::parse(template)
-        .err()
-        .map(|err| crate::i18n::trf("ui.window_title {0}; leaving the outer terminal title alone", &[&err]))
+    WindowTitleTemplate::parse(template).err().map(|err| {
+        crate::i18n::trf(
+            "ui.window_title {0}; leaving the outer terminal title alone",
+            &[&err],
+        )
+    })
 }
 
 #[cfg(test)]

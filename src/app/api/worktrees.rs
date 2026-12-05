@@ -109,11 +109,11 @@ impl App {
             (ws_idx, false)
         } else if target_is_source {
             let ws_idx = source.workspace_idx.unwrap_or_else(|| {
-                                                 panic!(
-                                                     "{}",
-                                                     crate::i18n::tr("source workspace should exist after membership ensure")
-                                                 )
-                                             });
+                panic!(
+                    "{}",
+                    crate::i18n::tr("source workspace should exist after membership ensure")
+                )
+            });
             if params.focus {
                 self.state.switch_workspace(ws_idx);
             }
@@ -160,17 +160,19 @@ impl App {
             ResponseResult::WorktreeOpened {
                 workspace: self.workspace_info(ws_idx),
                 tab: self.tab_info(ws_idx, tab_idx).unwrap_or_else(|| {
-                                                       panic!(
-                                                           "{}",
-                                                           crate::i18n::tr("opened worktree workspace should have an active tab")
-                                                       )
-                                                   }),
+                    panic!(
+                        "{}",
+                        crate::i18n::tr("opened worktree workspace should have an active tab")
+                    )
+                }),
                 root_pane: self.root_pane_info(ws_idx, tab_idx).unwrap_or_else(|| {
-                                                                   panic!(
-                                                                       "{}",
-                                                                       crate::i18n::tr("opened worktree workspace should have an active root pane")
-                                                                   )
-                                                               }),
+                    panic!(
+                        "{}",
+                        crate::i18n::tr(
+                            "opened worktree workspace should have an active root pane"
+                        )
+                    )
+                }),
                 worktree,
                 already_open: already_open.is_some(),
             },
@@ -560,10 +562,12 @@ fn find_worktree_entry(
         entries
             .into_iter()
             .find(|entry| crate::worktree::canonical_or_original(&entry.path) == expected)
-            .ok_or_else(|| ApiFailure::new(
-                "worktree_not_found",
-                crate::i18n::tr("worktree path not found"),
-            ))
+            .ok_or_else(|| {
+                ApiFailure::new(
+                    "worktree_not_found",
+                    crate::i18n::tr("worktree path not found"),
+                )
+            })
     } else if let Some(branch) = branch {
         let matches = entries
             .into_iter()
@@ -582,9 +586,7 @@ fn find_worktree_entry(
             1 => Ok(matches
                 .into_iter()
                 .next()
-                .unwrap_or_else(|| {
-                    panic!("{}", crate::i18n::tr("one match should exist"))
-                })),
+                .unwrap_or_else(|| panic!("{}", crate::i18n::tr("one match should exist")))),
             _ => Err(ApiFailure::new(
                 "ambiguous_worktree_branch",
                 crate::i18n::tr("multiple worktrees matched branch"),

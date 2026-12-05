@@ -162,10 +162,9 @@ mod tests {
         ] {
             let mut buffer = Buffer::empty(area);
             let mut covered = Vec::new();
-            let rows =
-                render_config_diagnostic_buffer(&mut buffer, area, line, &palette, |rect| {
-                    covered.push(rect)
-                });
+            let rows = render_config_diagnostic_buffer(&mut buffer, area, line, &palette, |rect| {
+                covered.push(rect)
+            });
             let text = format!(" {line} ");
             let width = display_width(&text) as u16;
             assert_eq!(rows, 1);

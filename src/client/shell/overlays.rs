@@ -546,7 +546,10 @@ fn render_onboarding_language_overlay(
     p: &Palette,
 ) -> Option<OverlayRender> {
     let hint = crate::i18n::tr(" ↑↓ select · ↵ confirm · esc skip ");
-    let width = display_width("Language / 语言").max(display_width(hint)).max(48) + 6;
+    let width = display_width("Language / 语言")
+        .max(display_width(hint))
+        .max(48)
+        + 6;
     let outer = popup_with_width_cap(b.area, width, 12, 3)?;
     let inner = panel(b, outer, p.accent, p.panel_bg)?;
     if inner.height < 8 {
@@ -1039,7 +1042,9 @@ fn render_navigator_overlay(
                     rect.right() - columns + 1,
                     rect.y,
                     11,
-                    r.agent.as_deref().unwrap_or_else(|| crate::i18n::tr("terminal")),
+                    r.agent
+                        .as_deref()
+                        .unwrap_or_else(|| crate::i18n::tr("terminal")),
                     meta_style,
                 );
             }

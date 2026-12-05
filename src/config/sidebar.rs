@@ -75,9 +75,9 @@ impl<'de> Deserialize<'de> for SidebarTokenColor {
                 && hex.bytes().all(|byte| byte.is_ascii_hexdigit())
         });
         let Some(hex) = hex else {
-            return Err(serde::de::Error::custom(
-                crate::i18n::tr("sidebar token fg must be #RGB or #RRGGBB"),
-            ));
+            return Err(serde::de::Error::custom(crate::i18n::tr(
+                "sidebar token fg must be #RGB or #RRGGBB",
+            )));
         };
         let (r, g, b) = if hex.len() == 3 {
             let mut digits = hex
@@ -199,7 +199,9 @@ impl RawSidebarToken {
             Self::Plain(token) => Ok((token, None, Vec::new())),
             Self::Styled(token) => {
                 if token.rules.len() > 16 {
-                    return Err(crate::i18n::tr("sidebar tokens may contain at most 16 rules").into());
+                    return Err(
+                        crate::i18n::tr("sidebar tokens may contain at most 16 rules").into(),
+                    );
                 }
                 if !token.rules.is_empty()
                     && matches!(token.token.as_str(), "state_icon" | "git_status")
@@ -239,7 +241,10 @@ where
             .chars()
             .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-'))
     {
-        return Err(crate::i18n::trf("invalid custom sidebar token `{0}`", &[&value]));
+        return Err(crate::i18n::trf(
+            "invalid custom sidebar token `{0}`",
+            &[&value],
+        ));
     }
     Ok(T::from(name.to_string()))
 }

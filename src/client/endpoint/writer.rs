@@ -107,12 +107,10 @@ impl NativeEndpointTransport {
             .try_send(WriterCommand::Frames(batch.clone()))
             .map_err(|error| match error {
                 mpsc::TrySendError::Full(_) => queue_full(),
-                mpsc::TrySendError::Disconnected(_) => {
-                    io::Error::new(
-                        io::ErrorKind::BrokenPipe,
-                        crate::i18n::tr("endpoint writer stopped"),
-                    )
-                }
+                mpsc::TrySendError::Disconnected(_) => io::Error::new(
+                    io::ErrorKind::BrokenPipe,
+                    crate::i18n::tr("endpoint writer stopped"),
+                ),
             })?;
         self.pending_batch = Some(batch);
         Ok(())
@@ -165,18 +163,14 @@ impl EndpointTransport for NativeEndpointTransport {
         completion
             .recv_timeout(deadline.saturating_duration_since(Instant::now()))
             .map_err(|error| match error {
-                mpsc::RecvTimeoutError::Timeout => {
-                    io::Error::new(
-                        io::ErrorKind::TimedOut,
-                        crate::i18n::tr("endpoint flush timed out"),
-                    )
-                }
-                mpsc::RecvTimeoutError::Disconnected => {
-                    io::Error::new(
-                        io::ErrorKind::BrokenPipe,
-                        crate::i18n::tr("endpoint writer stopped"),
-                    )
-                }
+                mpsc::RecvTimeoutError::Timeout => io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    crate::i18n::tr("endpoint flush timed out"),
+                ),
+                mpsc::RecvTimeoutError::Disconnected => io::Error::new(
+                    io::ErrorKind::BrokenPipe,
+                    crate::i18n::tr("endpoint writer stopped"),
+                ),
             })
     }
 

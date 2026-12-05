@@ -17,23 +17,18 @@ pub fn run_server() -> io::Result<()> {
     crate::platform::raise_server_nofile_limit();
 
     if handoff_import {
-        let socket_path = args
-            .get(3)
-            .map(PathBuf::from)
-            .ok_or_else(|| {
-                io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    crate::i18n::tr("missing handoff socket"),
-                )
-            })?;
-        let token = args
-            .get(4)
-            .ok_or_else(|| {
-                io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    crate::i18n::tr("missing handoff token"),
-                )
-            })?;
+        let socket_path = args.get(3).map(PathBuf::from).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                crate::i18n::tr("missing handoff socket"),
+            )
+        })?;
+        let token = args.get(4).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                crate::i18n::tr("missing handoff token"),
+            )
+        })?;
         return run_handoff_import_server(&socket_path, token);
     }
 
@@ -54,10 +49,16 @@ pub fn run_server() -> io::Result<()> {
     ) {
         Ok(server) => server,
         Err(err) if err.kind() == io::ErrorKind::AddrInUse => {
-            eprintln!("{}", crate::i18n::tr("error: herdr server is already running"));
             eprintln!(
                 "{}",
-                crate::i18n::trf("api socket: {0}", &[&api::socket_path().display().to_string()])
+                crate::i18n::tr("error: herdr server is already running")
+            );
+            eprintln!(
+                "{}",
+                crate::i18n::trf(
+                    "api socket: {0}",
+                    &[&api::socket_path().display().to_string()]
+                )
             );
             std::process::exit(1);
         }
@@ -90,7 +91,10 @@ pub fn run_server() -> io::Result<()> {
         ) {
             Ok(server) => server,
             Err(err) if err.kind() == io::ErrorKind::AddrInUse => {
-                eprintln!("{}", crate::i18n::tr("error: herdr server is already running"));
+                eprintln!(
+                    "{}",
+                    crate::i18n::tr("error: herdr server is already running")
+                );
                 eprintln!(
                     "{}",
                     crate::i18n::trf(
@@ -233,7 +237,9 @@ fn run_handoff_import_server(socket_path: &Path, token: &str) -> io::Result<()> 
 
 #[cfg(not(unix))]
 fn run_handoff_import_server(_socket_path: &Path, _token: &str) -> io::Result<()> {
-    Err(io::Error::other(crate::i18n::tr("live handoff is only supported on Unix")))
+    Err(io::Error::other(crate::i18n::tr(
+        "live handoff is only supported on Unix",
+    )))
 }
 
 fn print_ready_message(api_socket: &Path, client_socket: &Path) {

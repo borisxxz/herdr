@@ -213,7 +213,9 @@ pub(super) fn normalize_metadata_source(value: String) -> Result<String, &'stati
         return Err(crate::i18n::tr("metadata source must not be empty"));
     }
     if value.chars().count() > METADATA_SOURCE_MAX_CHARS {
-        return Err(crate::i18n::tr("metadata source must be 80 characters or fewer"));
+        return Err(crate::i18n::tr(
+            "metadata source must be 80 characters or fewer",
+        ));
     }
     if !value
         .chars()

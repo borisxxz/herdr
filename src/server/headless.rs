@@ -653,10 +653,7 @@ impl HeadlessServer {
                     ) => {
                         if let Ok(message) =
                             Self::frame_server_message(&ServerMessage::ServerShutdown {
-                                reason: Some(
-                                    crate::i18n::tr("server is shutting down")
-                                        .to_owned(),
-                                ),
+                                reason: Some(crate::i18n::tr("server is shutting down").to_owned()),
                             })
                         {
                             let _ = writer.control.send(message);
@@ -1277,12 +1274,10 @@ impl HeadlessServer {
             self.send_to_client(
                 client_id,
                 ServerMessage::ServerShutdown {
-                    reason: Some(
-                        crate::i18n::trf(
-                            "terminal session {0} failed: connection is not pending terminal session",
-                            &[action],
-                        ),
-                    ),
+                    reason: Some(crate::i18n::trf(
+                        "terminal session {0} failed: connection is not pending terminal session",
+                        &[action],
+                    )),
                 },
             );
             self.remove_client_and_resize_if_needed(client_id);
@@ -1814,9 +1809,7 @@ impl HeadlessServer {
                 self.send_to_client(
                     existing_owner,
                     ServerMessage::ServerShutdown {
-                        reason: Some(
-                            crate::i18n::tr("terminal attach taken over").to_owned(),
-                        ),
+                        reason: Some(crate::i18n::tr("terminal attach taken over").to_owned()),
                     },
                 );
                 self.remove_client_and_resize_if_needed(existing_owner);

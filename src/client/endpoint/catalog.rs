@@ -274,7 +274,10 @@ impl EndpointCatalog {
                 .iter()
                 .any(|profile| &profile.id == selected && profile.enabled)
         }) {
-            return Err(crate::i18n::tr("selected SSH endpoint is absent or disabled in the catalog").into());
+            return Err(crate::i18n::tr(
+                "selected SSH endpoint is absent or disabled in the catalog",
+            )
+            .into());
         }
         Ok(())
     }
@@ -290,11 +293,12 @@ impl EndpointCatalog {
                 ))
             }
         };
-        let metadata = file
-            .metadata()
-            .map_err(|error| {
-                crate::i18n::trf("failed to inspect endpoint catalog: {0}", &[&error.to_string()])
-            })?;
+        let metadata = file.metadata().map_err(|error| {
+            crate::i18n::trf(
+                "failed to inspect endpoint catalog: {0}",
+                &[&error.to_string()],
+            )
+        })?;
         if metadata.len() > MAX_CATALOG_BYTES {
             return Err(crate::i18n::tr("endpoint catalog exceeds the storage limit").into());
         }
@@ -302,15 +306,20 @@ impl EndpointCatalog {
         file.take(MAX_CATALOG_BYTES + 1)
             .read_to_string(&mut content)
             .map_err(|error| {
-                crate::i18n::trf("failed to read endpoint catalog: {0}", &[&error.to_string()])
+                crate::i18n::trf(
+                    "failed to read endpoint catalog: {0}",
+                    &[&error.to_string()],
+                )
             })?;
         if content.len() as u64 > MAX_CATALOG_BYTES {
             return Err(crate::i18n::tr("endpoint catalog exceeds the storage limit").into());
         }
-        let catalog: Self = serde_json::from_str(&content)
-            .map_err(|error| {
-                crate::i18n::trf("stored endpoint catalog is invalid: {0}", &[&error.to_string()])
-            })?;
+        let catalog: Self = serde_json::from_str(&content).map_err(|error| {
+            crate::i18n::trf(
+                "stored endpoint catalog is invalid: {0}",
+                &[&error.to_string()],
+            )
+        })?;
         catalog.validate()?;
         Ok(catalog)
     }

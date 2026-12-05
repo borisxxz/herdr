@@ -1508,9 +1508,8 @@ async fn run_client_loop(
                 }
                 match *message {
                     ServerMessage::ClientShellSnapshot(_) => {
-                        let message = crate::i18n::tr(
-                            "server sent an unnegotiated binary endpoint snapshot",
-                        );
+                        let message =
+                            crate::i18n::tr("server sent an unnegotiated binary endpoint snapshot");
                         if federated || !endpoint_id.is_local() {
                             if handle_endpoint_attention(
                                 &mut state,

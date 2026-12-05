@@ -545,7 +545,11 @@ pub(super) fn render_expanded(
             buffer,
             workspace_area,
             footer_y,
-            if attention { crate::i18n::tr("● menu") } else { crate::i18n::tr("menu") },
+            if attention {
+                crate::i18n::tr("● menu")
+            } else {
+                crate::i18n::tr("menu")
+            },
             Style::default().fg(if attention {
                 palette.accent
             } else {
@@ -584,7 +588,10 @@ fn active_endpoint_label<'a>(state: &'a ShellRenderState<'_>) -> &'a str {
         .endpoints
         .iter()
         .find(|endpoint| &endpoint.endpoint_id == state.active_endpoint_id)
-        .map_or_else(|| crate::i18n::tr("Local"), |endpoint| endpoint.display_label())
+        .map_or_else(
+            || crate::i18n::tr("Local"),
+            |endpoint| endpoint.display_label(),
+        )
 }
 
 fn render_endpoint_row(

@@ -515,17 +515,19 @@ impl App {
             ResponseResult::WorktreeCreated {
                 workspace: self.workspace_info(ws_idx),
                 tab: self.tab_info(ws_idx, tab_idx).unwrap_or_else(|| {
-                                                       panic!(
-                                                           "{}",
-                                                           crate::i18n::tr("created worktree workspace should have an active tab")
-                                                       )
-                                                   }),
+                    panic!(
+                        "{}",
+                        crate::i18n::tr("created worktree workspace should have an active tab")
+                    )
+                }),
                 root_pane: self.root_pane_info(ws_idx, tab_idx).unwrap_or_else(|| {
-                                                                   panic!(
-                                                                       "{}",
-                                                                       crate::i18n::tr("created worktree workspace should have an active root pane")
-                                                                   )
-                                                               }),
+                    panic!(
+                        "{}",
+                        crate::i18n::tr(
+                            "created worktree workspace should have an active root pane"
+                        )
+                    )
+                }),
                 worktree,
             },
         );

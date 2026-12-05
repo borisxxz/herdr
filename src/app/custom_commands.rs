@@ -138,12 +138,18 @@ impl App {
     ) -> Result<(), (&'static str, String)> {
         if let Some(pane_id) = params.pane_id.as_deref() {
             let Some((workspace_index, pane)) = self.parse_pane_id(pane_id) else {
-                return Err(("pane_not_found", crate::i18n::trf("pane not found: {0}", &[pane_id])));
+                return Err((
+                    "pane_not_found",
+                    crate::i18n::trf("pane not found: {0}", &[pane_id]),
+                ));
             };
             let Some(tab_index) =
                 self.state.workspaces[workspace_index].find_tab_index_for_pane(pane)
             else {
-                return Err(("pane_not_found", crate::i18n::trf("pane not found: {0}", &[pane_id])));
+                return Err((
+                    "pane_not_found",
+                    crate::i18n::trf("pane not found: {0}", &[pane_id]),
+                ));
             };
             self.validate_client_shell_command_parent_ids(params, workspace_index, tab_index)?;
             self.state.focus_pane_in_workspace(workspace_index, pane);
@@ -152,7 +158,10 @@ impl App {
 
         if let Some(tab_id) = params.tab_id.as_deref() {
             let Some((workspace_index, tab_index)) = self.parse_tab_id(tab_id) else {
-                return Err(("tab_not_found", crate::i18n::trf("tab not found: {0}", &[tab_id])));
+                return Err((
+                    "tab_not_found",
+                    crate::i18n::trf("tab not found: {0}", &[tab_id]),
+                ));
             };
             self.validate_client_shell_command_workspace_id(params, workspace_index)?;
             self.state.switch_workspace_tab(workspace_index, tab_index);
@@ -204,7 +213,8 @@ impl App {
         {
             return Err((
                 "command_target_mismatch",
-                crate::i18n::tr("command target does not belong to the requested workspace").to_owned(),
+                crate::i18n::tr("command target does not belong to the requested workspace")
+                    .to_owned(),
             ));
         }
         Ok(())
@@ -309,18 +319,18 @@ impl App {
             .state
             .active
             .ok_or_else(|| std::io::Error::other(crate::i18n::tr("no active workspace")))?;
-        let ws = self
-            .state
-            .workspaces
-            .get(ws_idx)
-            .ok_or_else(|| std::io::Error::other(crate::i18n::tr("active workspace disappeared")))?;
+        let ws = self.state.workspaces.get(ws_idx).ok_or_else(|| {
+            std::io::Error::other(crate::i18n::tr("active workspace disappeared"))
+        })?;
         let pane_id = ws
             .focused_pane_id()
             .ok_or_else(|| std::io::Error::other(crate::i18n::tr("no focused pane")))?;
         let scrollback = self
             .state
             .runtime_for_pane_in_workspace(&self.terminal_runtimes, ws_idx, pane_id)
-            .ok_or_else(|| std::io::Error::other(crate::i18n::tr("focused pane has no scrollback runtime")))?
+            .ok_or_else(|| {
+                std::io::Error::other(crate::i18n::tr("focused pane has no scrollback runtime"))
+            })?
             .recent_unwrapped_text_snapshot(usize::MAX)
             .text;
 
@@ -366,7 +376,9 @@ impl App {
         temp_files: Vec<std::path::PathBuf>,
     ) -> std::io::Result<()> {
         let Some(ws_idx) = self.state.active else {
-            return Err(std::io::Error::other(crate::i18n::tr("no active workspace")));
+            return Err(std::io::Error::other(crate::i18n::tr(
+                "no active workspace",
+            )));
         };
         let previous_focus_target = self.state.current_pane_focus_target();
         let (rows, cols) = self
@@ -374,11 +386,9 @@ impl App {
             .new_pane_size(crate::ui::NewPanePlacement::ZoomedOverlay);
         let (env, _) = self.custom_command_env();
 
-        let ws = self
-            .state
-            .workspaces
-            .get_mut(ws_idx)
-            .ok_or_else(|| std::io::Error::other(crate::i18n::tr("active workspace disappeared")))?;
+        let ws = self.state.workspaces.get_mut(ws_idx).ok_or_else(|| {
+            std::io::Error::other(crate::i18n::tr("active workspace disappeared"))
+        })?;
         let tab_idx = ws.active_tab_index();
         let previous_focus = ws
             .focused_pane_id()
@@ -416,15 +426,11 @@ impl App {
             self.state.previous_pane_focus = previous_focus_target;
         }
         ws.active_tab_mut()
-            .unwrap_or_else(|| {
-                panic!("{}", crate::i18n::tr("workspace must have an active tab"))
-            })
+            .unwrap_or_else(|| panic!("{}", crate::i18n::tr("workspace must have an active tab")))
             .layout
             .focus_pane(new_pane_id);
         ws.active_tab_mut()
-            .unwrap_or_else(|| {
-                panic!("{}", crate::i18n::tr("workspace must have an active tab"))
-            })
+            .unwrap_or_else(|| panic!("{}", crate::i18n::tr("workspace must have an active tab")))
             .zoomed = true;
         self.overlay_panes.insert(
             new_pane_id,
@@ -449,18 +455,18 @@ impl App {
         temp_files: Vec<std::path::PathBuf>,
     ) -> std::io::Result<(usize, crate::workspace::NewPane)> {
         let Some(ws_idx) = self.state.active else {
-            return Err(std::io::Error::other(crate::i18n::tr("no active workspace")));
+            return Err(std::io::Error::other(crate::i18n::tr(
+                "no active workspace",
+            )));
         };
         let previous_focus_target = self.state.current_pane_focus_target();
         let (rows, cols) = self
             .state
             .new_pane_size(crate::ui::NewPanePlacement::ZoomedOverlay);
 
-        let ws = self
-            .state
-            .workspaces
-            .get(ws_idx)
-            .ok_or_else(|| std::io::Error::other(crate::i18n::tr("active workspace disappeared")))?;
+        let ws = self.state.workspaces.get(ws_idx).ok_or_else(|| {
+            std::io::Error::other(crate::i18n::tr("active workspace disappeared"))
+        })?;
         let previous_focus = ws
             .focused_pane_id()
             .ok_or_else(|| std::io::Error::other(crate::i18n::tr("no focused pane")))?;
@@ -475,11 +481,9 @@ impl App {
         });
 
         let (tab_idx, new_pane, workspace_id) = {
-            let ws = self
-                .state
-                .workspaces
-                .get_mut(ws_idx)
-                .ok_or_else(|| std::io::Error::other(crate::i18n::tr("active workspace disappeared")))?;
+            let ws = self.state.workspaces.get_mut(ws_idx).ok_or_else(|| {
+                std::io::Error::other(crate::i18n::tr("active workspace disappeared"))
+            })?;
             let previous_zoomed = ws.active_tab().map(|tab| tab.zoomed).unwrap_or(false);
             let result = ws.split_pane_argv_command(
                 previous_focus,
@@ -497,11 +501,17 @@ impl App {
             let (tab_idx, new_pane) = match result {
                 Some(Ok(result)) => result,
                 Some(Err(err)) => return Err(err),
-                None => return Err(std::io::Error::other(crate::i18n::tr("focused pane disappeared"))),
+                None => {
+                    return Err(std::io::Error::other(crate::i18n::tr(
+                        "focused pane disappeared",
+                    )))
+                }
             };
             ws.tabs
                 .get_mut(tab_idx)
-                .ok_or_else(|| std::io::Error::other(crate::i18n::tr("plugin overlay tab disappeared")))?
+                .ok_or_else(|| {
+                    std::io::Error::other(crate::i18n::tr("plugin overlay tab disappeared"))
+                })?
                 .zoomed = true;
             self.overlay_panes.insert(
                 new_pane.pane_id,

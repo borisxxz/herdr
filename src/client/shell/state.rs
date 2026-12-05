@@ -601,9 +601,7 @@ pub(super) struct ClientConfirmCloseOverlay {
 #[derive(Debug)]
 pub(super) enum ClientShellOverlay {
     Onboarding,
-    OnboardingLanguage {
-        selected: usize,
-    },
+    OnboardingLanguage { selected: usize },
     ProductAnnouncement(crate::app::state::ProductAnnouncementState),
     ReleaseNotes(crate::app::state::ReleaseNotesState),
     Rename(ClientRenameOverlay),

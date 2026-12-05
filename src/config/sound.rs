@@ -110,7 +110,11 @@ impl SoundConfig {
             } else if !resolved.is_file() {
                 diagnostics.push(crate::i18n::trf(
                     "invalid sound file: {0} = {1} resolves to {2}; using default sound",
-                    &[field, &path.display().to_string(), &resolved.display().to_string()],
+                    &[
+                        field,
+                        &path.display().to_string(),
+                        &resolved.display().to_string(),
+                    ],
                 ));
             }
         }

@@ -3677,12 +3677,10 @@ impl PaneRuntime {
     }
 
     pub fn try_send_bytes(&self, bytes: Bytes) -> Result<(), mpsc::error::TrySendError<Bytes>> {
-        self.terminal
-            .input_echo()
-            .record(
-                std::time::Instant::now(),
-                cursor::pty_input_display_columns(&bytes),
-            );
+        self.terminal.input_echo().record(
+            std::time::Instant::now(),
+            cursor::pty_input_display_columns(&bytes),
+        );
         self.io.try_send_bytes(bytes)
     }
 

@@ -123,9 +123,9 @@ impl ClientShellState {
             Ok(_) => {
                 self.pane_scroll_queued.remove(&pane_id);
                 self.pane_scroll_targets.remove(&pane_id);
-                self.set_endpoint_error(
-                    crate::i18n::tr("endpoint returned an unexpected pane-scroll result"),
-                );
+                self.set_endpoint_error(crate::i18n::tr(
+                    "endpoint returned an unexpected pane-scroll result",
+                ));
                 true
             }
             Err(_) => {
@@ -695,7 +695,10 @@ impl ClientShellState {
             self.navigate_workspace_id = None;
             outcome.repaint = true;
         }
-        if matches!(self.overlay, Some(ClientShellOverlay::OnboardingLanguage { .. })) {
+        if matches!(
+            self.overlay,
+            Some(ClientShellOverlay::OnboardingLanguage { .. })
+        ) {
             if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
                 let mut new_selected: Option<usize> = None;
                 for (rect, row_index) in &self.hits.onboarding_language_rows {

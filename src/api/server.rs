@@ -575,8 +575,10 @@ fn handle_request(
         return error_response_json(
             request.id,
             "connection_local_only",
-            crate::i18n::tr("client_shell.surface.set is only available through a client shell endpoint")
-                .into(),
+            crate::i18n::tr(
+                "client_shell.surface.set is only available through a client shell endpoint",
+            )
+            .into(),
         );
     }
 

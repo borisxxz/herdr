@@ -6,7 +6,10 @@ pub(super) fn normalize_launch_env(
     let mut normalized = Vec::with_capacity(env.len());
     for (key, value) in env {
         if key.is_empty() {
-            return Err(("invalid_env".into(), crate::i18n::tr("env key must not be empty").into()));
+            return Err((
+                "invalid_env".into(),
+                crate::i18n::tr("env key must not be empty").into(),
+            ));
         }
         if key.contains('=') {
             return Err((

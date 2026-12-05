@@ -463,7 +463,9 @@ impl ClientShellState {
         self.endpoints
             .iter()
             .find(|endpoint| &endpoint.endpoint_id == endpoint_id)
-            .map_or(crate::i18n::tr("Unknown endpoint"), |endpoint| endpoint.display_label())
+            .map_or(crate::i18n::tr("Unknown endpoint"), |endpoint| {
+                endpoint.display_label()
+            })
     }
 
     pub(crate) fn active_endpoint_label(&self) -> &str {
@@ -723,7 +725,9 @@ pub(super) fn endpoint_status_presentation(
     match status {
         ClientEndpointStatus::Connecting => ("◐", crate::i18n::tr("connecting"), palette.yellow),
         ClientEndpointStatus::Online => ("●", crate::i18n::tr("online"), palette.green),
-        ClientEndpointStatus::Reconnecting => ("◐", crate::i18n::tr("reconnecting"), palette.yellow),
+        ClientEndpointStatus::Reconnecting => {
+            ("◐", crate::i18n::tr("reconnecting"), palette.yellow)
+        }
         ClientEndpointStatus::Attention => ("!", crate::i18n::tr("attention"), palette.red),
         ClientEndpointStatus::Disabled => ("·", crate::i18n::tr("disabled"), palette.overlay0),
     }

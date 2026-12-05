@@ -46,8 +46,7 @@ impl PendingEndpointActivation {
     ) -> Result<Self, ActivationBeginError> {
         resize_geometry(&resize).ok_or_else(|| {
             ActivationBeginError::Preflight(
-                crate::i18n::tr("endpoint activation did not include a surface resize")
-                    .to_owned(),
+                crate::i18n::tr("endpoint activation did not include a surface resize").to_owned(),
             )
         })?;
         let source_id = endpoints.active_id().clone();
@@ -955,12 +954,9 @@ impl PendingEndpointActivation {
                 ..
             } => {
                 let completion = ActivationCompletion::RestoredSource {
-                    error: self
-                        .rollback_error
-                        .clone()
-                        .unwrap_or_else(|| {
-                            crate::i18n::tr("endpoint handoff was rolled back").into()
-                        }),
+                    error: self.rollback_error.clone().unwrap_or_else(|| {
+                        crate::i18n::tr("endpoint handoff was rolled back").into()
+                    }),
                     successor: self.successor.clone(),
                 };
                 (

@@ -85,9 +85,8 @@ pub(crate) fn pty_input_display_columns(bytes: &[u8]) -> u16 {
         } else if ch.is_control() {
             continue;
         } else {
-            columns = columns.saturating_add(
-                unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0) as u16,
-            );
+            columns = columns
+                .saturating_add(unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0) as u16);
         }
     }
     columns
@@ -354,9 +353,7 @@ impl CursorPositionSettleState {
         let Some(columns) = stamp.recent(now, INPUT_ECHO_WINDOW) else {
             return false;
         };
-        current.y == settled.y
-            && current.x > settled.x
-            && current.x - settled.x <= columns
+        current.y == settled.y && current.x > settled.x && current.x - settled.x <= columns
     }
 
     fn settle(&mut self, cursor: Option<TerminalCursorState>) {
@@ -922,12 +919,22 @@ mod tests {
         let mut settle = CursorPositionSettleState::default();
         settle.set_input_echo(stamp);
         settle.observe(Some(cursor(1, 0, true, 0)), now);
-        settle.observe(Some(cursor(5, 0, true, 0)), now + Duration::from_millis(200));
+        settle.observe(
+            Some(cursor(5, 0, true, 0)),
+            now + Duration::from_millis(200),
+        );
 
         let reported = settle
-            .reported_cursor(Some(cursor(5, 0, true, 0)), now + Duration::from_millis(201))
+            .reported_cursor(
+                Some(cursor(5, 0, true, 0)),
+                now + Duration::from_millis(201),
+            )
             .unwrap();
-        assert_eq!((reported.x, reported.y), (1, 0), "expired echo falls back to hold");
+        assert_eq!(
+            (reported.x, reported.y),
+            (1, 0),
+            "expired echo falls back to hold"
+        );
     }
 
     #[test]
@@ -944,14 +951,21 @@ mod tests {
         let reported = settle
             .reported_cursor(Some(cursor(5, 1, true, 0)), now + Duration::from_millis(2))
             .unwrap();
-        assert_eq!((reported.x, reported.y), (1, 0), "row change is not echo-covered");
+        assert_eq!(
+            (reported.x, reported.y),
+            (1, 0),
+            "row change is not echo-covered"
+        );
     }
 
     #[test]
     fn pty_input_display_columns_counts_bracketed_paste_content() {
         // 括号粘贴：包在外面的 CSI 序列占 0 列，内容按显示宽度计算。
         assert_eq!(pty_input_display_columns(b"\x1b[200~ls\x1b[201~"), 2);
-        assert_eq!(pty_input_display_columns("\u{1b}[200~中文\u{1b}[201~".as_bytes()), 4);
+        assert_eq!(
+            pty_input_display_columns("\u{1b}[200~中文\u{1b}[201~".as_bytes()),
+            4
+        );
     }
 
     #[test]

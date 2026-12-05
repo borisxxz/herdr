@@ -54,10 +54,9 @@ pub(crate) fn decode_endpoint_control(
         ));
     }
     if kind == crate::protocol::endpoint::ENDPOINT_SNAPSHOT_KIND {
-        let snapshot = serde_json::from_str(data)
-            .map_err(|error| {
-                crate::i18n::trf("invalid endpoint snapshot: {0}", &[&error.to_string()])
-            })?;
+        let snapshot = serde_json::from_str(data).map_err(|error| {
+            crate::i18n::trf("invalid endpoint snapshot: {0}", &[&error.to_string()])
+        })?;
         return Ok(EndpointControlMessage::Snapshot(Box::new(snapshot)));
     }
     if kind.starts_with("shell.snapshot.") {

@@ -21,18 +21,10 @@ impl App {
                 );
             };
             let Some(plugin) = self.state.installed_plugins.get(&plugin_id) else {
-                return encode_error(
-                    id,
-                    "plugin_not_found",
-                    crate::i18n::tr("plugin not found"),
-                );
+                return encode_error(id, "plugin_not_found", crate::i18n::tr("plugin not found"));
             };
             if !plugin.enabled {
-                return encode_error(
-                    id,
-                    "plugin_disabled",
-                    crate::i18n::tr("plugin is disabled"),
-                );
+                return encode_error(id, "plugin_disabled", crate::i18n::tr("plugin is disabled"));
             }
         }
         let source = params.source.clone();

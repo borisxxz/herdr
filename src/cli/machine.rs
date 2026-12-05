@@ -254,9 +254,10 @@ fn parse_add_args(args: &[String]) -> Result<AddArgs, String> {
                 ));
             }
             "--label" => {
-                return Err(
-                    crate::i18n::trf("{0} can only be specified once", &["--label"]),
-                );
+                return Err(crate::i18n::trf(
+                    "{0} can only be specified once",
+                    &["--label"],
+                ));
             }
             _ => unreachable!("validated machine add option"),
         }

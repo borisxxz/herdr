@@ -200,20 +200,20 @@ fn rewrite(
     let root = CstRootNode::parse(content, &strict_parse_options()).map_err(|err| {
         io::Error::other(crate::i18n::trf(
             "failed to parse {0}: {1}",
-            &[&settings_path.display().to_string(), &err.to_string()]
+            &[&settings_path.display().to_string(), &err.to_string()],
         ))
     })?;
     let root_value = root.value().ok_or_else(|| {
         io::Error::other(crate::i18n::trf(
             "claude settings at {0} must be a JSON object",
-            &[&settings_path.display().to_string()]
+            &[&settings_path.display().to_string()],
         ))
     })?;
     reject_duplicate_keys(&root_value, settings_path)?;
     let root_object = root_value.as_object().ok_or_else(|| {
         io::Error::other(crate::i18n::trf(
             "claude settings at {0} must be a JSON object",
-            &[&settings_path.display().to_string()]
+            &[&settings_path.display().to_string()],
         ))
     })?;
 
@@ -221,7 +221,7 @@ fn rewrite(
         Some(property) => property.object_value().ok_or_else(|| {
             io::Error::other(crate::i18n::trf(
                 "claude settings hooks at {0} must be a JSON object",
-                &[&settings_path.display().to_string()]
+                &[&settings_path.display().to_string()],
             ))
         })?,
         None if kind == EditKind::Install
@@ -235,7 +235,7 @@ fn rewrite(
             .object_value()
             .ok_or_else(|| {
                 io::Error::other(crate::i18n::tr(
-                    "failed to create claude settings hooks object"
+                    "failed to create claude settings hooks object",
                 ))
             })?,
         None => return Ok(content.to_string()),
@@ -278,7 +278,7 @@ fn rewrite(
                     .array_value()
                     .ok_or_else(|| {
                         io::Error::other(crate::i18n::tr(
-                            "failed to create SessionStart hook array"
+                            "failed to create SessionStart hook array",
                         ))
                     })?;
                 session_start.append(canonical_hook_input(hook_path));
@@ -397,7 +397,7 @@ fn append_session_property_compact(
     let hooks = root.get_object("hooks").ok_or_else(|| {
         io::Error::other(crate::i18n::trf(
             "claude settings hooks at {0} must be a JSON object",
-            &[&settings_path.display().to_string()]
+            &[&settings_path.display().to_string()],
         ))
     })?;
     let value = format!("[{}]", canonical_hook_json(hook_path)?);
@@ -431,14 +431,14 @@ fn parse_ast_root_object<'a>(content: &'a str, settings_path: &Path) -> io::Resu
         .map_err(|err| {
             io::Error::other(crate::i18n::trf(
                 "failed to parse {0}: {1}",
-                &[&settings_path.display().to_string(), &err.to_string()]
+                &[&settings_path.display().to_string(), &err.to_string()],
             ))
         })?;
     match parsed.value {
         Some(AstValue::Object(object)) => Ok(object),
         _ => Err(io::Error::other(crate::i18n::trf(
             "claude settings at {0} must be a JSON object",
-            &[&settings_path.display().to_string()]
+            &[&settings_path.display().to_string()],
         ))),
     }
 }
@@ -536,7 +536,7 @@ fn verify_updated(updated: String, settings_path: &Path, desired: &Value) -> io:
     if &actual != desired {
         return Err(io::Error::other(crate::i18n::trf(
             "failed to safely update claude settings at {0}",
-            &[&settings_path.display().to_string()]
+            &[&settings_path.display().to_string()],
         )));
     }
     Ok(updated)
@@ -550,7 +550,7 @@ fn parse_value(content: &str, settings_path: &Path) -> io::Result<Value> {
     serde_json::from_str(content).map_err(|err| {
         io::Error::other(crate::i18n::trf(
             "failed to parse {0}: {1}",
-            &[&settings_path.display().to_string(), &err.to_string()]
+            &[&settings_path.display().to_string(), &err.to_string()],
         ))
     })
 }
@@ -562,15 +562,13 @@ fn reject_duplicate_keys(node: &CstNode, settings_path: &Path) -> io::Result<()>
             let name = property
                 .name()
                 .ok_or_else(|| {
-                    io::Error::other(crate::i18n::tr(
-                        "JSON object property is missing a name"
-                    ))
+                    io::Error::other(crate::i18n::tr("JSON object property is missing a name"))
                 })?
                 .decoded_value()
                 .map_err(|err| {
                     io::Error::other(crate::i18n::trf(
                         "failed to decode JSON key: {0}",
-                        &[&err.to_string()]
+                        &[&err.to_string()],
                     ))
                 })?;
             if !names.insert(name.clone()) {

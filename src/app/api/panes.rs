@@ -257,7 +257,10 @@ impl App {
             .content_revision
             .is_some_and(|revision| revision != before || !before.is_multiple_of(2))
         {
-            return Err(("stale_content", crate::i18n::tr("pane content changed").to_owned()));
+            return Err((
+                "stale_content",
+                crate::i18n::tr("pane content changed").to_owned(),
+            ));
         }
         let selection = crate::selection::Selection::absolute_range(
             pane_id,
@@ -271,7 +274,10 @@ impl App {
             ));
         };
         if params.content_revision.is_some() && runtime.content_seq() != before {
-            return Err(("stale_content", crate::i18n::tr("pane content changed").to_owned()));
+            return Err((
+                "stale_content",
+                crate::i18n::tr("pane content changed").to_owned(),
+            ));
         }
         Ok(text)
     }
@@ -822,7 +828,11 @@ impl App {
             let Some((ws_idx, source_pane_id)) =
                 self.resolve_swap_source(params.pane_id.as_deref())
             else {
-                return encode_error(id, "pane_not_found", crate::i18n::tr("source pane not found"));
+                return encode_error(
+                    id,
+                    "pane_not_found",
+                    crate::i18n::tr("source pane not found"),
+                );
             };
             let Some(tab_idx) =
                 self.state.workspaces[ws_idx].find_tab_index_for_pane(source_pane_id)
@@ -1001,12 +1011,20 @@ impl App {
             focus,
         } = params;
         let Some((source_ws_idx, source_pane_id)) = self.parse_pane_id(&pane_id) else {
-            return encode_error(id, "pane_not_found", crate::i18n::tr("source pane not found"));
+            return encode_error(
+                id,
+                "pane_not_found",
+                crate::i18n::tr("source pane not found"),
+            );
         };
         let Some(source_tab_idx) =
             self.state.workspaces[source_ws_idx].find_tab_index_for_pane(source_pane_id)
         else {
-            return encode_error(id, "pane_not_found", crate::i18n::tr("source pane not found"));
+            return encode_error(
+                id,
+                "pane_not_found",
+                crate::i18n::tr("source pane not found"),
+            );
         };
         let previous_pane_id = self
             .public_pane_id(source_ws_idx, source_pane_id)
@@ -1023,7 +1041,11 @@ impl App {
             .and_then(|tab| tab.terminal_id(source_pane_id))
             .cloned()
         else {
-            return encode_error(id, "pane_not_found", crate::i18n::tr("source pane not found"));
+            return encode_error(
+                id,
+                "pane_not_found",
+                crate::i18n::tr("source pane not found"),
+            );
         };
         let recovery_context = PaneMoveRecoveryContext {
             source_ws_idx,
@@ -1045,7 +1067,11 @@ impl App {
                 );
             };
             let Some(pane) = self.pane_info(source_ws_idx, source_pane_id) else {
-                return encode_error(id, "pane_not_found", crate::i18n::tr("source pane not found"));
+                return encode_error(
+                    id,
+                    "pane_not_found",
+                    crate::i18n::tr("source pane not found"),
+                );
             };
             return encode_unchanged_pane_move(
                 id,
@@ -1213,11 +1239,13 @@ impl App {
             .and_then(|ws| ws.take_pane_for_move(source_pane_id))
         {
             Some(taken) => taken,
-            None => return encode_error(
-                id,
-                "pane_move_failed",
-                crate::i18n::tr("source pane could not be moved"),
-            ),
+            None => {
+                return encode_error(
+                    id,
+                    "pane_move_failed",
+                    crate::i18n::tr("source pane could not be moved"),
+                )
+            }
         };
         let source_removed_tab_id = taken.removed_tab_idx.map(|_| previous_tab_id.clone());
         let source_workspace_empty = taken.workspace_empty;
@@ -2187,7 +2215,11 @@ fn normalize_state_labels(
 }
 
 fn pane_not_found(id: String, pane_id: &str) -> String {
-    encode_error(id, "pane_not_found", crate::i18n::trf("pane {0} not found", &[pane_id]))
+    encode_error(
+        id,
+        "pane_not_found",
+        crate::i18n::trf("pane {0} not found", &[pane_id]),
+    )
 }
 
 impl App {
@@ -2413,7 +2445,11 @@ fn split_path_id(idx: usize, path: &[bool]) -> String {
 }
 
 fn invalid_agent(id: String) -> String {
-    encode_error(id, "invalid_agent", crate::i18n::tr("agent label must not be empty"))
+    encode_error(
+        id,
+        "invalid_agent",
+        crate::i18n::tr("agent label must not be empty"),
+    )
 }
 
 fn validate_optional_resume_argv(argv: Option<&[String]>) -> Result<(), String> {

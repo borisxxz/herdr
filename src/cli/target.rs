@@ -238,9 +238,10 @@ fn parse_machine_prefix(args: &[String]) -> Result<Option<(String, Vec<String>)>
     while let Some(arg) = args.get(index) {
         if arg == "--machine" || arg.starts_with("--machine=") {
             if machine.is_some() {
-                return Err(
-                    crate::i18n::trf("{0} can only be specified once", &["--machine"]),
-                );
+                return Err(crate::i18n::trf(
+                    "{0} can only be specified once",
+                    &["--machine"],
+                ));
             }
             let value = if let Some(value) = arg.strip_prefix("--machine=") {
                 value.to_owned()

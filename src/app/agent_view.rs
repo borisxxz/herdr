@@ -229,7 +229,9 @@ fn validate_filter(
     match filter {
         AgentViewFilter::All { filters } | AgentViewFilter::Any { filters } => {
             if filters.is_empty() {
-                return Err(crate::i18n::tr("agent view all/any filters must not be empty").to_string());
+                return Err(
+                    crate::i18n::tr("agent view all/any filters must not be empty").to_string(),
+                );
             }
             for filter in filters {
                 validate_filter(filter, depth + 1, nodes)?;
@@ -275,12 +277,10 @@ fn validate_field_value(field: &AgentViewField, value: &AgentViewValue) -> Resul
                 context: AgentViewContext::CurrentTabId,
             },
         ) => Ok(()),
-        (_, AgentViewValue::Context { .. }) => {
-            Err(
-                crate::i18n::tr("agent view context type does not match the selected field")
-                    .to_string(),
-            )
-        }
+        (_, AgentViewValue::Context { .. }) => Err(crate::i18n::tr(
+            "agent view context type does not match the selected field",
+        )
+        .to_string()),
         (AgentViewField::Builtin(AgentViewBuiltinField::Seen), AgentViewValue::Bool(_))
         | (
             AgentViewField::Builtin(AgentViewBuiltinField::StateChangeSeq),

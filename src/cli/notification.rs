@@ -65,27 +65,30 @@ fn parse_notification_show_args(
         match args[index].as_str() {
             "--body" => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(NotificationShowArgError::Message(
-                        crate::i18n::trf("missing value for {0}", &["--body"]),
-                    ));
+                    return Err(NotificationShowArgError::Message(crate::i18n::trf(
+                        "missing value for {0}",
+                        &["--body"],
+                    )));
                 };
                 body = Some(value.clone());
                 index += 2;
             }
             "--position" => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(NotificationShowArgError::Message(
-                        crate::i18n::trf("missing value for {0}", &["--position"]),
-                    ));
+                    return Err(NotificationShowArgError::Message(crate::i18n::trf(
+                        "missing value for {0}",
+                        &["--position"],
+                    )));
                 };
                 position = Some(parse_toast_position(value)?);
                 index += 2;
             }
             "--sound" => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(NotificationShowArgError::Message(
-                        crate::i18n::trf("missing value for {0}", &["--sound"]),
-                    ));
+                    return Err(NotificationShowArgError::Message(crate::i18n::trf(
+                        "missing value for {0}",
+                        &["--sound"],
+                    )));
                 };
                 sound = parse_notification_sound(value)?;
                 index += 2;

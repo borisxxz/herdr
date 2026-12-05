@@ -293,12 +293,9 @@ impl App {
                         result.request.id,
                         params,
                         source,
-                        data.entries
-                            .into_iter()
-                            .next()
-                            .unwrap_or_else(|| {
-                                panic!("{}", crate::i18n::tr("open discovery selects one worktree"))
-                            }),
+                        data.entries.into_iter().next().unwrap_or_else(|| {
+                            panic!("{}", crate::i18n::tr("open discovery selects one worktree"))
+                        }),
                     ),
                     _ => unreachable!("only worktree list/open use background discovery"),
                 }

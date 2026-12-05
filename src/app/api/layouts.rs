@@ -22,10 +22,18 @@ impl App {
         params: LayoutExportParams,
     ) -> String {
         let Some((ws_idx, tab_idx)) = self.resolve_layout_export_target(&params) else {
-            return encode_error(id, "layout_not_found", crate::i18n::tr("layout target not found"));
+            return encode_error(
+                id,
+                "layout_not_found",
+                crate::i18n::tr("layout target not found"),
+            );
         };
         let Some(layout) = self.layout_description(ws_idx, tab_idx) else {
-            return encode_error(id, "layout_not_found", crate::i18n::tr("layout unavailable"));
+            return encode_error(
+                id,
+                "layout_not_found",
+                crate::i18n::tr("layout unavailable"),
+            );
         };
 
         encode_success(id, ResponseResult::LayoutExport { layout })
@@ -67,7 +75,11 @@ impl App {
         } else if let Some(active) = self.state.active {
             active
         } else {
-            return encode_error(id, "workspace_not_found", crate::i18n::tr("no active workspace"));
+            return encode_error(
+                id,
+                "workspace_not_found",
+                crate::i18n::tr("no active workspace"),
+            );
         };
         if let Err(message) = validate_layout_tree(&params.root) {
             return encode_error(id, "invalid_layout", message);
@@ -201,7 +213,11 @@ impl App {
             .iter()
             .position(|tab| tab.root_pane == new_root_pane)
         else {
-            return encode_error(id, "layout_apply_failed", crate::i18n::tr("new layout tab disappeared"));
+            return encode_error(
+                id,
+                "layout_apply_failed",
+                crate::i18n::tr("new layout tab disappeared"),
+            );
         };
 
         if params.focus || replace_was_active {
@@ -229,7 +245,11 @@ impl App {
         self.emit_layout_updated_event(ws_idx, new_tab_idx);
 
         let Some(layout) = self.layout_description(ws_idx, new_tab_idx) else {
-            return encode_error(id, "layout_apply_failed", crate::i18n::tr("new layout unavailable"));
+            return encode_error(
+                id,
+                "layout_apply_failed",
+                crate::i18n::tr("new layout unavailable"),
+            );
         };
         encode_success(id, ResponseResult::LayoutApply { layout })
     }
@@ -246,7 +266,11 @@ impl App {
             tab_id: params.tab_id,
             pane_id: params.pane_id,
         }) else {
-            return encode_error(id, "layout_not_found", crate::i18n::tr("layout target not found"));
+            return encode_error(
+                id,
+                "layout_not_found",
+                crate::i18n::tr("layout target not found"),
+            );
         };
 
         let changed = self
@@ -256,12 +280,20 @@ impl App {
             .and_then(|ws| ws.tabs.get_mut(tab_idx))
             .is_some_and(|tab| tab.layout.set_ratio_at(&params.path, params.ratio));
         if !changed {
-            return encode_error(id, "split_not_found", crate::i18n::tr("split path not found"));
+            return encode_error(
+                id,
+                "split_not_found",
+                crate::i18n::tr("split path not found"),
+            );
         }
 
         self.schedule_session_save();
         let Some(layout) = self.layout_description(ws_idx, tab_idx) else {
-            return encode_error(id, "layout_not_found", crate::i18n::tr("layout unavailable"));
+            return encode_error(
+                id,
+                "layout_not_found",
+                crate::i18n::tr("layout unavailable"),
+            );
         };
         self.emit_layout_updated_event(ws_idx, tab_idx);
         encode_success(id, ResponseResult::LayoutSplitRatioSet { layout })

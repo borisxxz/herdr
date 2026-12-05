@@ -853,7 +853,9 @@ fn append_custom_command_bindings(
             }
             (None, None)
         };
-        let label = bindings.label().unwrap_or_else(|| crate::i18n::tr("unset").to_string());
+        let label = bindings
+            .label()
+            .unwrap_or_else(|| crate::i18n::tr("unset").to_string());
         keybinds.custom_commands.push(CustomCommandKeybind {
             bindings,
             label,

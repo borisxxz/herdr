@@ -128,7 +128,13 @@ pub(super) fn render_mode_bar(
                         crate::api::schema::PaneCopySearchDirection::Forward => "/",
                         crate::api::schema::PaneCopySearchDirection::Backward => "?",
                     };
-                    buffer.set_stringn(bar.x, bar.y, crate::i18n::tr(" COPY "), usize::from(bar.width), mode_style);
+                    buffer.set_stringn(
+                        bar.x,
+                        bar.y,
+                        crate::i18n::tr(" COPY "),
+                        usize::from(bar.width),
+                        mode_style,
+                    );
                     let prefix = 8.min(bar.width);
                     if bar.width >= 8 {
                         buffer.set_string(bar.x + 7, bar.y, marker, key);
@@ -183,7 +189,10 @@ pub(super) fn render_mode_bar(
                         ("/ ?".to_owned(), key),
                         (crate::i18n::tr(" search  ").to_owned(), base),
                         ("n/N".to_owned(), key),
-                        (format!(" {}{}  ", crate::i18n::tr("repeat"), match_status), base),
+                        (
+                            format!(" {}{}  ", crate::i18n::tr("repeat"), match_status),
+                            base,
+                        ),
                         ("v/space".to_owned(), key),
                         (format!(" {select}  "), base),
                         ("y/enter".to_owned(), key),

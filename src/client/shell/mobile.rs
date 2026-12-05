@@ -799,7 +799,10 @@ fn mobile_items(
             } else {
                 &workspace.label
             };
-            let branch = workspace.branch.as_deref().unwrap_or_else(|| crate::i18n::tr("shell"));
+            let branch = workspace
+                .branch
+                .as_deref()
+                .unwrap_or_else(|| crate::i18n::tr("shell"));
             let detail_prefix = if entry.indented {
                 if entry.last_child {
                     "       "

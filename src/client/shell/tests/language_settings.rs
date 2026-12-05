@@ -176,17 +176,16 @@ fn settings_language_section_names_each_language_in_its_own_words() {
     let frame = state.compose(106, 30).expect("settings frame");
     let text = frame_text(&frame);
     assert!(text.contains("interface language"), "{text}");
-    assert!(text.contains("choose the language of the interface"), "{text}");
+    assert!(
+        text.contains("choose the language of the interface"),
+        "{text}"
+    );
     assert!(text.contains("English"), "{text}");
     assert!(text.contains("简体中文"), "{text}");
     // The page is the sixth tab, and both of its choices can be clicked.
     assert_eq!(state.hits.settings_tabs.len(), 6);
     assert_eq!(
-        state
-            .hits
-            .settings_tabs
-            .last()
-            .map(|(_, section)| *section),
+        state.hits.settings_tabs.last().map(|(_, section)| *section),
         Some(ClientSettingsSection::Language)
     );
     assert_eq!(state.hits.settings_choices.len(), 2);
@@ -279,7 +278,8 @@ fn settings_language_page_is_reachable_by_keyboard_when_its_tab_is_clipped() {
         for width in [40u16, 58, 64, 67] {
             let mut endpoint_snapshot = snapshot();
             endpoint_snapshot.integration_updates_available = integration_badge;
-            let mut state = ClientShellState::new(ClientShellConfig::from_config(&Config::default()));
+            let mut state =
+                ClientShellState::new(ClientShellConfig::from_config(&Config::default()));
             state.set_snapshot(Box::new(endpoint_snapshot));
             state.set_pane_surface(surface());
             open_language_section_by_keyboard(&mut state);
@@ -315,7 +315,14 @@ fn settings_language_choice_is_saved_and_applied_by_keyboard_and_mouse() {
     );
     // The server is asked to read the config file again, as after any
     // other setting.
-    assert_eq!(applied.actions.iter().filter(|action| is_config_reload(action)).count(), 1);
+    assert_eq!(
+        applied
+            .actions
+            .iter()
+            .filter(|action| is_config_reload(action))
+            .count(),
+        1
+    );
 
     // A click on the second row switches to Chinese at once.
     state.compose(106, 30).expect("settings frame");
@@ -393,10 +400,20 @@ fn language_pick_tells_a_connected_server_to_read_the_config_again() {
 
     let confirmed = state.handle_input_bytes(b"\r");
     assert!(confirmed.repaint);
-    assert!(matches!(state.overlay, Some(ClientShellOverlay::Onboarding)));
+    assert!(matches!(
+        state.overlay,
+        Some(ClientShellOverlay::Onboarding)
+    ));
     let saved = std::fs::read_to_string(&file.0).expect("read the config");
     assert!(saved.contains("language = \"zh\""), "{saved}");
-    assert_eq!(confirmed.actions.iter().filter(|action| is_config_reload(action)).count(), 1);
+    assert_eq!(
+        confirmed
+            .actions
+            .iter()
+            .filter(|action| is_config_reload(action))
+            .count(),
+        1
+    );
 
     // The welcome screen is completed as before: the integrations page
     // opens and asks for its list. The reload is not repeated.
@@ -407,7 +424,10 @@ fn language_pick_tells_a_connected_server_to_read_the_config_again() {
     ));
     assert_eq!(completed.actions.len(), 1);
     assert!(completed.actions.iter().any(is_integration_list));
-    assert!(completed.actions.iter().all(|action| !is_config_reload(action)));
+    assert!(completed
+        .actions
+        .iter()
+        .all(|action| !is_config_reload(action)));
 }
 
 #[test]
@@ -421,7 +441,10 @@ fn language_pick_before_the_server_connects_is_saved_and_the_server_is_told_late
     let confirmed = state.handle_input_bytes(b"\r");
     assert!(confirmed.repaint);
     assert!(confirmed.actions.is_empty());
-    assert!(matches!(state.overlay, Some(ClientShellOverlay::Onboarding)));
+    assert!(matches!(
+        state.overlay,
+        Some(ClientShellOverlay::Onboarding)
+    ));
     let saved = std::fs::read_to_string(&file.0).expect("read the config");
     assert!(saved.contains("language = \"zh\""), "{saved}");
 
@@ -429,23 +452,30 @@ fn language_pick_before_the_server_connects_is_saved_and_the_server_is_told_late
     // language picker.
     let early = state.handle_input_bytes(b"\r");
     assert!(early.actions.is_empty());
-    assert!(matches!(state.overlay, Some(ClientShellOverlay::Onboarding)));
+    assert!(matches!(
+        state.overlay,
+        Some(ClientShellOverlay::Onboarding)
+    ));
 
     // The server may have read the config file before the choice reached
     // it, so it is asked to read the file again once it is connected.
     state.set_snapshot(Box::new(snapshot()));
     let completed = state.handle_input_bytes(b"\r");
-    assert_eq!(completed.actions.iter().filter(|action| is_config_reload(action)).count(), 1);
+    assert_eq!(
+        completed
+            .actions
+            .iter()
+            .filter(|action| is_config_reload(action))
+            .count(),
+        1
+    );
     assert!(completed.actions.iter().any(is_integration_list));
     let saved = std::fs::read_to_string(&file.0).expect("read the config");
     assert!(saved.contains("onboarding = false"), "{saved}");
     assert!(saved.contains("language = \"zh\""), "{saved}");
 }
 
-fn notification(
-    kind: SemanticNotificationKind,
-    title: &str,
-) -> ClientVisibleNotification {
+fn notification(kind: SemanticNotificationKind, title: &str) -> ClientVisibleNotification {
     ClientVisibleNotification {
         endpoint_id: ClientEndpointId::Local,
         event: SemanticNotification {
@@ -492,7 +522,13 @@ fn notification_titles_follow_the_language_of_the_client() {
     // An English client keeps the wording of the upstream interface,
     // whichever language the server wrote its title in.
     assert_eq!(
-        title(&notification(SemanticNotificationKind::NeedsAttention, "pi needs attention").event),
+        title(
+            &notification(
+                SemanticNotificationKind::NeedsAttention,
+                "pi needs attention"
+            )
+            .event
+        ),
         "pi needs attention"
     );
     assert_eq!(
@@ -503,56 +539,69 @@ fn notification_titles_follow_the_language_of_the_client() {
         title(&notification(SemanticNotificationKind::Finished, "droid finished").event),
         "droid finished"
     );
-    assert!(
-        banner_text(&notification(SemanticNotificationKind::NeedsAttention, "pi needs attention"))
-            .contains("pi waiting")
-    );
-    assert!(
-        banner_text(&notification(SemanticNotificationKind::NeedsAttention, "pi 需要关注"))
-            .contains("pi waiting")
-    );
-    assert!(
-        banner_text(&notification(SemanticNotificationKind::Finished, "droid finished"))
-            .contains("droid done")
-    );
+    assert!(banner_text(&notification(
+        SemanticNotificationKind::NeedsAttention,
+        "pi needs attention"
+    ))
+    .contains("pi waiting"));
+    assert!(banner_text(&notification(
+        SemanticNotificationKind::NeedsAttention,
+        "pi 需要关注"
+    ))
+    .contains("pi waiting"));
+    assert!(banner_text(&notification(
+        SemanticNotificationKind::Finished,
+        "droid finished"
+    ))
+    .contains("droid done"));
 
     crate::i18n::set_lang(Lang::Zh);
     assert_eq!(
-        title(&notification(SemanticNotificationKind::NeedsAttention, "pi needs attention").event),
+        title(
+            &notification(
+                SemanticNotificationKind::NeedsAttention,
+                "pi needs attention"
+            )
+            .event
+        ),
         "pi 需要关注"
     );
     assert_eq!(
         title(&notification(SemanticNotificationKind::NeedsAttention, "pi 需要关注").event),
         "pi 需要关注"
     );
-    assert!(
-        banner_text(&notification(SemanticNotificationKind::NeedsAttention, "pi needs attention"))
-            .contains("pi 等待中")
-    );
-    assert!(
-        banner_text(&notification(SemanticNotificationKind::Finished, "droid finished"))
-            .contains("droid 已完成")
-    );
+    assert!(banner_text(&notification(
+        SemanticNotificationKind::NeedsAttention,
+        "pi needs attention"
+    ))
+    .contains("pi 等待中"));
+    assert!(banner_text(&notification(
+        SemanticNotificationKind::Finished,
+        "droid finished"
+    ))
+    .contains("droid 已完成"));
 
     // A custom title is shown as it came.
     assert_eq!(
         title(&notification(SemanticNotificationKind::Custom, "custom title").event),
         "custom title"
     );
-    assert!(
-        banner_text(&notification(SemanticNotificationKind::Custom, "custom title"))
-            .contains("custom title")
-    );
+    assert!(banner_text(&notification(
+        SemanticNotificationKind::Custom,
+        "custom title"
+    ))
+    .contains("custom title"));
 
     // An event title without the name of an agent is translated as a whole.
     assert_eq!(
         title(&notification(SemanticNotificationKind::NeedsAttention, "needs attention").event),
         "需要关注"
     );
-    assert!(
-        banner_text(&notification(SemanticNotificationKind::NeedsAttention, "needs attention"))
-            .contains("需要关注")
-    );
+    assert!(banner_text(&notification(
+        SemanticNotificationKind::NeedsAttention,
+        "needs attention"
+    ))
+    .contains("需要关注"));
 }
 
 /// An entry of the integrations list as the server reports it.
@@ -575,9 +624,7 @@ fn integration(
 fn integrations_settings() -> ClientShellState {
     let mut state = language_state();
     state.open_settings_overlay();
-    state
-        .compose(106, 30)
-        .expect("settings overlay");
+    state.compose(106, 30).expect("settings overlay");
     for _ in 0..3 {
         assert!(state.handle_input_bytes(b"\t").actions.is_empty());
     }
@@ -634,11 +681,17 @@ fn settings_page_buttons_are_as_wide_as_their_labels() {
     state.handle_input_bytes(b"j");
     let frame = state.compose(106, 30).expect("integrations frame");
     assert_eq!(state.hits.overlay_primary.width, 15);
-    assert!(frame_text(&frame).contains(" ↵ install all "), "{}", frame_text(&frame));
+    assert!(
+        frame_text(&frame).contains(" ↵ install all "),
+        "{}",
+        frame_text(&frame)
+    );
 
     // The same button in Chinese.
     crate::i18n::set_lang(Lang::Zh);
-    let frame = state.compose(106, 30).expect("integrations frame in Chinese");
+    let frame = state
+        .compose(106, 30)
+        .expect("integrations frame in Chinese");
     assert_eq!(state.hits.overlay_primary.width, 12);
     let text = frame_text(&frame);
     assert!(text.contains(" ↵ 安装全部 "), "{text}");
@@ -648,7 +701,11 @@ fn settings_page_buttons_are_as_wide_as_their_labels() {
         .compose(106, 30)
         .expect("integrations frame in Chinese");
     assert_eq!(state.hits.overlay_primary.width, 14);
-    assert!(frame_text(&frame).contains(" ↵ 安装选中项 "), "{}", frame_text(&frame));
+    assert!(
+        frame_text(&frame).contains(" ↵ 安装选中项 "),
+        "{}",
+        frame_text(&frame)
+    );
 }
 
 /// The integrations tab marks the entry that the install button acts on,
@@ -701,13 +758,19 @@ fn language_pick_is_not_shown_again_once_it_is_answered() {
     let mut state = picking_state(file.0.clone());
 
     state.handle_input_bytes(b"\r");
-    assert!(matches!(state.overlay, Some(ClientShellOverlay::Onboarding)));
+    assert!(matches!(
+        state.overlay,
+        Some(ClientShellOverlay::Onboarding)
+    ));
     assert!(!state.config.onboarding_language_pick);
 
     // The server connects or restarts while the welcome screen is up.
     state.set_snapshot(Box::new(snapshot()));
     state.reset_endpoint_projection();
-    assert!(matches!(state.overlay, Some(ClientShellOverlay::Onboarding)));
+    assert!(matches!(
+        state.overlay,
+        Some(ClientShellOverlay::Onboarding)
+    ));
 
     // After the welcome screen a new start shows neither of the two.
     let _ = state.handle_input_bytes(b"\r");
@@ -716,10 +779,7 @@ fn language_pick_is_not_shown_again_once_it_is_answered() {
     assert!(
         !matches!(
             state.overlay,
-            Some(
-                ClientShellOverlay::Onboarding
-                    | ClientShellOverlay::OnboardingLanguage { .. }
-            )
+            Some(ClientShellOverlay::Onboarding | ClientShellOverlay::OnboardingLanguage { .. })
         ),
         "{:?}",
         state.overlay

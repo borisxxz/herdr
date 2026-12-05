@@ -797,11 +797,10 @@ impl App {
     fn mark_release_notes_seen(&mut self, preview: bool) {
         if !preview {
             if let Err(err) = crate::release_notes::mark_current_version_seen() {
-                self.state.config_diagnostic =
-                    Some(crate::i18n::trf(
-                        "failed to update release notes status: {0}",
-                        &[&err.to_string()],
-                    ));
+                self.state.config_diagnostic = Some(crate::i18n::trf(
+                    "failed to update release notes status: {0}",
+                    &[&err.to_string()],
+                ));
                 self.config_diagnostic_deadline = Some(Instant::now() + Duration::from_secs(5));
             }
         }
@@ -813,11 +812,10 @@ impl App {
                 if let Err(err) =
                     crate::product_announcements::mark_seen(&announcement.version, &announcement.id)
                 {
-                    self.state.config_diagnostic =
-                        Some(crate::i18n::trf(
-                            "failed to update announcement status: {0}",
-                            &[&err.to_string()],
-                        ));
+                    self.state.config_diagnostic = Some(crate::i18n::trf(
+                        "failed to update announcement status: {0}",
+                        &[&err.to_string()],
+                    ));
                     self.config_diagnostic_deadline = Some(Instant::now() + Duration::from_secs(5));
                 }
             }

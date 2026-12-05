@@ -63,9 +63,10 @@ impl TryFrom<RawRule> for SidebarTokenRule {
         .filter(|present| *present)
         .count();
         if count != 1 {
-            return Err(
-                crate::i18n::tr("sidebar rule requires exactly one of equals, contains, starts_with, gt, lt").into(),
-            );
+            return Err(crate::i18n::tr(
+                "sidebar rule requires exactly one of equals, contains, starts_with, gt, lt",
+            )
+            .into());
         }
         let condition = if let Some(value) = raw.equals {
             Condition::Equals(value)
@@ -80,10 +81,14 @@ impl TryFrom<RawRule> for SidebarTokenRule {
                 _ => unreachable!("validated condition count"),
             };
             if !value.is_finite() {
-                return Err(crate::i18n::tr("sidebar numeric rule threshold must be finite").into());
+                return Err(
+                    crate::i18n::tr("sidebar numeric rule threshold must be finite").into(),
+                );
             }
             if raw.ignore_case.is_some() {
-                return Err(crate::i18n::tr("ignore_case applies only to sidebar text conditions").into());
+                return Err(
+                    crate::i18n::tr("ignore_case applies only to sidebar text conditions").into(),
+                );
             }
             if greater {
                 Condition::GreaterThan(value)

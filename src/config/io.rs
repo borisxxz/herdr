@@ -296,8 +296,10 @@ fn load_live_config_from_str(content: &str) -> Result<LoadedConfig, Vec<String>>
         match value.as_str() {
             Some(language) => config.language = Some(language.to_string()),
             None => diagnostics.push(
-                crate::i18n::tr("invalid language setting: expected a string; keeping current language state")
-                    .to_string(),
+                crate::i18n::tr(
+                    "invalid language setting: expected a string; keeping current language state",
+                )
+                .to_string(),
             ),
         }
     }
@@ -812,11 +814,8 @@ mod tests {
 
     #[test]
     fn upsert_top_level_string_prepends_missing_key() {
-        let updated = upsert_top_level_string(
-            "[terminal]\ndefault_shell = \"fish\"\n",
-            "language",
-            "zh",
-        );
+        let updated =
+            upsert_top_level_string("[terminal]\ndefault_shell = \"fish\"\n", "language", "zh");
         assert!(updated.contains("language = \"zh\""));
         assert!(updated.contains("default_shell = \"fish\""));
     }

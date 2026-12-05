@@ -537,7 +537,10 @@ pub(super) fn handle_endpoint_disconnect(
             .endpoint_disconnected(
                 endpoints,
                 endpoint_id,
-                crate::i18n::trf("endpoint connection was lost while activating {0}", &[notice]),
+                crate::i18n::trf(
+                    "endpoint connection was lost while activating {0}",
+                    &[notice],
+                ),
             );
         match outcome {
             endpoint::ActivationRollback::Pending => {}

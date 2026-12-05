@@ -375,7 +375,11 @@ pub(super) fn navigator_rows(
                             match name.or(tab_name).or(title) {
                                 Some(label) => label.to_owned(),
                                 None if multiple_tabs => {
-                                    format!("{} · {}", agent_kind.unwrap_or_else(|| crate::i18n::tr("terminal")), tab.label)
+                                    format!(
+                                        "{} · {}",
+                                        agent_kind.unwrap_or_else(|| crate::i18n::tr("terminal")),
+                                        tab.label
+                                    )
                                 }
                                 None => workspace.label.clone(),
                             }

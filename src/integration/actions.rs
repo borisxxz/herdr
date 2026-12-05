@@ -29,11 +29,11 @@ pub(crate) fn install_experimental_letta() -> io::Result<Vec<String>> {
         vec![
             crate::i18n::trf(
                 "installed letta integration hook to {0}",
-                &[&installed.hook_path.display().to_string()]
+                &[&installed.hook_path.display().to_string()],
             ),
             crate::i18n::trf(
                 "ensured letta settings at {0}",
-                &[&installed.settings_path.display().to_string()]
+                &[&installed.settings_path.display().to_string()],
             ),
         ]
     });
@@ -49,23 +49,23 @@ pub(crate) fn uninstall_experimental_letta() -> io::Result<Vec<String>> {
         if result.removed_hook_file {
             messages.push(crate::i18n::trf(
                 "removed letta hook at {0}",
-                &[&result.hook_path.display().to_string()]
+                &[&result.hook_path.display().to_string()],
             ));
         } else {
             messages.push(crate::i18n::trf(
                 "no letta hook found at {0}",
-                &[&result.hook_path.display().to_string()]
+                &[&result.hook_path.display().to_string()],
             ));
         }
         if result.updated_settings {
             messages.push(crate::i18n::trf(
                 "removed herdr letta hook entry from {0}",
-                &[&result.settings_path.display().to_string()]
+                &[&result.settings_path.display().to_string()],
             ));
         } else {
             messages.push(crate::i18n::trf(
                 "no herdr letta hook entry found in {0}",
-                &[&result.settings_path.display().to_string()]
+                &[&result.settings_path.display().to_string()],
             ));
         }
         messages
@@ -102,18 +102,16 @@ fn install_target_inner(target: crate::api::schema::IntegrationTarget) -> io::Re
             if installed.removed_legacy_pi_extension {
                 messages.push(crate::i18n::trf(
                     "removed legacy pi integration from omp extension directory at {0}",
-                    &[
-                        &installed
-                            .extension_path
-                            .with_file_name(PI_EXTENSION_INSTALL_NAME)
-                            .display()
-                            .to_string(),
-                    ],
+                    &[&installed
+                        .extension_path
+                        .with_file_name(PI_EXTENSION_INSTALL_NAME)
+                        .display()
+                        .to_string()],
                 ));
             }
             messages.push(crate::i18n::trf(
                 "installed omp integration to {0}",
-                &[&installed.extension_path.display().to_string()]
+                &[&installed.extension_path.display().to_string()],
             ));
             messages
         }
@@ -122,11 +120,11 @@ fn install_target_inner(target: crate::api::schema::IntegrationTarget) -> io::Re
             vec![
                 crate::i18n::trf(
                     "installed claude integration hook to {0}",
-                    &[&installed.hook_path.display().to_string()]
+                    &[&installed.hook_path.display().to_string()],
                 ),
                 crate::i18n::trf(
                     "ensured claude settings at {0}",
-                    &[&installed.settings_path.display().to_string()]
+                    &[&installed.settings_path.display().to_string()],
                 ),
             ]
         }
@@ -135,7 +133,7 @@ fn install_target_inner(target: crate::api::schema::IntegrationTarget) -> io::Re
             vec![
                 crate::i18n::trf(
                     "installed codex integration hook to {0}",
-                    &[&installed.hook_path.display().to_string()]
+                    &[&installed.hook_path.display().to_string()],
                 ),
                 crate::i18n::trf(
                     "ensured codex hooks at {0}",
@@ -143,7 +141,7 @@ fn install_target_inner(target: crate::api::schema::IntegrationTarget) -> io::Re
                 ),
                 crate::i18n::trf(
                     "ensured codex config at {0}",
-                    &[&installed.config_path.display().to_string()]
+                    &[&installed.config_path.display().to_string()],
                 ),
             ]
         }
@@ -152,11 +150,11 @@ fn install_target_inner(target: crate::api::schema::IntegrationTarget) -> io::Re
             vec![
                 crate::i18n::trf(
                     "installed copilot integration hook to {0}",
-                    &[&installed.hook_path.display().to_string()]
+                    &[&installed.hook_path.display().to_string()],
                 ),
                 crate::i18n::trf(
                     "ensured copilot settings at {0}",
-                    &[&installed.settings_path.display().to_string()]
+                    &[&installed.settings_path.display().to_string()],
                 ),
             ]
         }
@@ -165,11 +163,11 @@ fn install_target_inner(target: crate::api::schema::IntegrationTarget) -> io::Re
             vec![
                 crate::i18n::trf(
                     "installed devin integration hook to {0}",
-                    &[&installed.hook_path.display().to_string()]
+                    &[&installed.hook_path.display().to_string()],
                 ),
                 crate::i18n::trf(
                     "ensured devin settings at {0}",
-                    &[&installed.settings_path.display().to_string()]
+                    &[&installed.settings_path.display().to_string()],
                 ),
             ]
         }
@@ -178,7 +176,7 @@ fn install_target_inner(target: crate::api::schema::IntegrationTarget) -> io::Re
             vec![
                 crate::i18n::trf(
                     "installed kimi integration hook to {0}",
-                    &[&installed.hook_path.display().to_string()]
+                    &[&installed.hook_path.display().to_string()],
                 ),
                 crate::i18n::trf(
                     "ensured kimi config at {0}",
@@ -192,17 +190,17 @@ fn install_target_inner(target: crate::api::schema::IntegrationTarget) -> io::Re
             let mut messages = vec![
                 crate::i18n::trf(
                     "installed droid integration hook to {0}",
-                    &[&installed.hook_path.display().to_string()]
+                    &[&installed.hook_path.display().to_string()],
                 ),
                 crate::i18n::trf(
                     "ensured droid hooks at {0}",
-                    &[&installed.settings_path.display().to_string()]
+                    &[&installed.settings_path.display().to_string()],
                 ),
             ];
             if installed.updated_legacy_hooks {
                 messages.push(crate::i18n::trf(
                     "removed legacy herdr droid hook entries from {0}",
-                    &[&installed.hooks_path.display().to_string()]
+                    &[&installed.hooks_path.display().to_string()],
                 ));
             }
             messages
@@ -212,15 +210,15 @@ fn install_target_inner(target: crate::api::schema::IntegrationTarget) -> io::Re
             let mut messages = vec![
                 crate::i18n::trf(
                     "installed opencode integration plugin to {0}",
-                    &[&installed.plugin_path.display().to_string()]
+                    &[&installed.plugin_path.display().to_string()],
                 ),
                 crate::i18n::trf(
                     "installed opencode tui integration plugin to {0}",
-                    &[&installed.tui_plugin_path.display().to_string()]
+                    &[&installed.tui_plugin_path.display().to_string()],
                 ),
                 crate::i18n::trf(
                     "ensured opencode tui plugin config at {0}",
-                    &[&installed.tui_config_path.display().to_string()]
+                    &[&installed.tui_config_path.display().to_string()],
                 ),
             ];
             if installed.cli_config_path.is_none() {
@@ -237,7 +235,7 @@ fn install_target_inner(target: crate::api::schema::IntegrationTarget) -> io::Re
             let installed = install_kilo()?;
             vec![crate::i18n::trf(
                 "installed kilo integration plugin to {0}",
-                &[&installed.plugin_path.display().to_string()]
+                &[&installed.plugin_path.display().to_string()],
             )]
         }
         crate::api::schema::IntegrationTarget::Hermes => {
@@ -245,11 +243,11 @@ fn install_target_inner(target: crate::api::schema::IntegrationTarget) -> io::Re
             vec![
                 crate::i18n::trf(
                     "installed hermes integration plugin to {0}",
-                    &[&installed.plugin_dir.display().to_string()]
+                    &[&installed.plugin_dir.display().to_string()],
                 ),
                 crate::i18n::trf(
                     "enabled hermes plugin in {0}",
-                    &[&installed.config_path.display().to_string()]
+                    &[&installed.config_path.display().to_string()],
                 ),
             ]
         }
@@ -258,11 +256,11 @@ fn install_target_inner(target: crate::api::schema::IntegrationTarget) -> io::Re
             vec![
                 crate::i18n::trf(
                     "installed qodercli integration hook to {0}",
-                    &[&installed.hook_path.display().to_string()]
+                    &[&installed.hook_path.display().to_string()],
                 ),
                 crate::i18n::trf(
                     "ensured qodercli settings at {0}",
-                    &[&installed.settings_path.display().to_string()]
+                    &[&installed.settings_path.display().to_string()],
                 ),
             ]
         }
@@ -271,11 +269,11 @@ fn install_target_inner(target: crate::api::schema::IntegrationTarget) -> io::Re
             vec![
                 crate::i18n::trf(
                     "installed qwen integration hook to {0}",
-                    &[&installed.hook_path.display().to_string()]
+                    &[&installed.hook_path.display().to_string()],
                 ),
                 crate::i18n::trf(
                     "ensured qwen settings at {0}",
-                    &[&installed.settings_path.display().to_string()]
+                    &[&installed.settings_path.display().to_string()],
                 ),
             ]
         }
@@ -284,7 +282,7 @@ fn install_target_inner(target: crate::api::schema::IntegrationTarget) -> io::Re
             vec![
                 crate::i18n::trf(
                     "installed cursor integration hook to {0}",
-                    &[&installed.hook_path.display().to_string()]
+                    &[&installed.hook_path.display().to_string()],
                 ),
                 crate::i18n::trf(
                     "updated cursor hooks at {0}",
@@ -297,11 +295,11 @@ fn install_target_inner(target: crate::api::schema::IntegrationTarget) -> io::Re
             vec![
                 crate::i18n::trf(
                     "installed mastracode integration hook to {0}",
-                    &[&installed.hook_path.display().to_string()]
+                    &[&installed.hook_path.display().to_string()],
                 ),
                 crate::i18n::trf(
                     "ensured mastracode hooks at {0}",
-                    &[&installed.hooks_path.display().to_string()]
+                    &[&installed.hooks_path.display().to_string()],
                 ),
             ]
         }
@@ -310,11 +308,11 @@ fn install_target_inner(target: crate::api::schema::IntegrationTarget) -> io::Re
             vec![
                 crate::i18n::trf(
                     "installed antigravity-cli integration hook to {0}",
-                    &[&installed.hook_path.display().to_string()]
+                    &[&installed.hook_path.display().to_string()],
                 ),
                 crate::i18n::trf(
                     "ensured antigravity-cli hooks at {0}",
-                    &[&installed.hooks_path.display().to_string()]
+                    &[&installed.hooks_path.display().to_string()],
                 ),
             ]
         }
@@ -323,11 +321,11 @@ fn install_target_inner(target: crate::api::schema::IntegrationTarget) -> io::Re
             vec![
                 crate::i18n::trf(
                     "installed grok integration hook to {0}",
-                    &[&installed.hook_path.display().to_string()]
+                    &[&installed.hook_path.display().to_string()],
                 ),
                 crate::i18n::trf(
                     "registered grok hook config at {0}",
-                    &[&installed.config_path.display().to_string()]
+                    &[&installed.config_path.display().to_string()],
                 ),
             ]
         }
@@ -349,12 +347,12 @@ pub(crate) fn uninstall_target(
             if result.removed_extension {
                 vec![crate::i18n::trf(
                     "removed pi integration extension at {0}",
-                    &[&result.extension_path.display().to_string()]
+                    &[&result.extension_path.display().to_string()],
                 )]
             } else {
                 vec![crate::i18n::trf(
                     "no pi integration extension found at {0}",
-                    &[&result.extension_path.display().to_string()]
+                    &[&result.extension_path.display().to_string()],
                 )]
             }
         }
@@ -363,12 +361,12 @@ pub(crate) fn uninstall_target(
             if result.removed_extension {
                 vec![crate::i18n::trf(
                     "removed omp integration extension at {0}",
-                    &[&result.extension_path.display().to_string()]
+                    &[&result.extension_path.display().to_string()],
                 )]
             } else {
                 vec![crate::i18n::trf(
                     "no omp integration extension found at {0}",
-                    &[&result.extension_path.display().to_string()]
+                    &[&result.extension_path.display().to_string()],
                 )]
             }
         }
@@ -378,23 +376,23 @@ pub(crate) fn uninstall_target(
             if result.removed_hook_file {
                 messages.push(crate::i18n::trf(
                     "removed claude hook at {0}",
-                    &[&result.hook_path.display().to_string()]
+                    &[&result.hook_path.display().to_string()],
                 ));
             } else {
                 messages.push(crate::i18n::trf(
                     "no claude hook found at {0}",
-                    &[&result.hook_path.display().to_string()]
+                    &[&result.hook_path.display().to_string()],
                 ));
             }
             if result.updated_settings {
                 messages.push(crate::i18n::trf(
                     "removed herdr claude hook entries from {0}",
-                    &[&result.settings_path.display().to_string()]
+                    &[&result.settings_path.display().to_string()],
                 ));
             } else {
                 messages.push(crate::i18n::trf(
                     "no herdr claude hook entries found in {0}",
-                    &[&result.settings_path.display().to_string()]
+                    &[&result.settings_path.display().to_string()],
                 ));
             }
             messages
@@ -405,28 +403,28 @@ pub(crate) fn uninstall_target(
             if result.removed_hook_file {
                 messages.push(crate::i18n::trf(
                     "removed codex hook at {0}",
-                    &[&result.hook_path.display().to_string()]
+                    &[&result.hook_path.display().to_string()],
                 ));
             } else {
                 messages.push(crate::i18n::trf(
                     "no codex hook found at {0}",
-                    &[&result.hook_path.display().to_string()]
+                    &[&result.hook_path.display().to_string()],
                 ));
             }
             if result.updated_hooks {
                 messages.push(crate::i18n::trf(
                     "removed herdr codex hook entries from {0}",
-                    &[&result.hooks_path.display().to_string()]
+                    &[&result.hooks_path.display().to_string()],
                 ));
             } else {
                 messages.push(crate::i18n::trf(
                     "no herdr codex hook entries found in {0}",
-                    &[&result.hooks_path.display().to_string()]
+                    &[&result.hooks_path.display().to_string()],
                 ));
             }
             messages.push(crate::i18n::trf(
                 "left codex config unchanged at {0}",
-                &[&result.config_path.display().to_string()]
+                &[&result.config_path.display().to_string()],
             ));
             messages
         }
@@ -436,23 +434,23 @@ pub(crate) fn uninstall_target(
             if result.removed_hook_file {
                 messages.push(crate::i18n::trf(
                     "removed copilot hook at {0}",
-                    &[&result.hook_path.display().to_string()]
+                    &[&result.hook_path.display().to_string()],
                 ));
             } else {
                 messages.push(crate::i18n::trf(
                     "no copilot hook found at {0}",
-                    &[&result.hook_path.display().to_string()]
+                    &[&result.hook_path.display().to_string()],
                 ));
             }
             if result.updated_settings {
                 messages.push(crate::i18n::trf(
                     "removed herdr copilot hook entries from {0}",
-                    &[&result.settings_path.display().to_string()]
+                    &[&result.settings_path.display().to_string()],
                 ));
             } else {
                 messages.push(crate::i18n::trf(
                     "no herdr copilot hook entries found in {0}",
-                    &[&result.settings_path.display().to_string()]
+                    &[&result.settings_path.display().to_string()],
                 ));
             }
             messages
@@ -463,23 +461,23 @@ pub(crate) fn uninstall_target(
             if result.removed_hook_file {
                 messages.push(crate::i18n::trf(
                     "removed devin hook at {0}",
-                    &[&result.hook_path.display().to_string()]
+                    &[&result.hook_path.display().to_string()],
                 ));
             } else {
                 messages.push(crate::i18n::trf(
                     "no devin hook found at {0}",
-                    &[&result.hook_path.display().to_string()]
+                    &[&result.hook_path.display().to_string()],
                 ));
             }
             if result.updated_settings {
                 messages.push(crate::i18n::trf(
                     "removed herdr devin hook entries from {0}",
-                    &[&result.settings_path.display().to_string()]
+                    &[&result.settings_path.display().to_string()],
                 ));
             } else {
                 messages.push(crate::i18n::trf(
                     "no herdr devin hook entries found in {0}",
-                    &[&result.settings_path.display().to_string()]
+                    &[&result.settings_path.display().to_string()],
                 ));
             }
             messages
@@ -490,23 +488,23 @@ pub(crate) fn uninstall_target(
             if result.removed_hook_file {
                 messages.push(crate::i18n::trf(
                     "removed kimi hook at {0}",
-                    &[&result.hook_path.display().to_string()]
+                    &[&result.hook_path.display().to_string()],
                 ));
             } else {
                 messages.push(crate::i18n::trf(
                     "no kimi hook found at {0}",
-                    &[&result.hook_path.display().to_string()]
+                    &[&result.hook_path.display().to_string()],
                 ));
             }
             if result.updated_config {
                 messages.push(crate::i18n::trf(
                     "removed herdr kimi hook entries from {0}",
-                    &[&result.config_path.display().to_string()]
+                    &[&result.config_path.display().to_string()],
                 ));
             } else {
                 messages.push(crate::i18n::trf(
                     "no herdr kimi hook entries found in {0}",
-                    &[&result.config_path.display().to_string()]
+                    &[&result.config_path.display().to_string()],
                 ));
             }
             messages
@@ -517,34 +515,34 @@ pub(crate) fn uninstall_target(
             if result.removed_hook_file {
                 messages.push(crate::i18n::trf(
                     "removed droid hook at {0}",
-                    &[&result.hook_path.display().to_string()]
+                    &[&result.hook_path.display().to_string()],
                 ));
             } else {
                 messages.push(crate::i18n::trf(
                     "no droid hook found at {0}",
-                    &[&result.hook_path.display().to_string()]
+                    &[&result.hook_path.display().to_string()],
                 ));
             }
             if result.updated_hooks {
                 messages.push(crate::i18n::trf(
                     "removed legacy herdr droid hook entries from {0}",
-                    &[&result.hooks_path.display().to_string()]
+                    &[&result.hooks_path.display().to_string()],
                 ));
             } else {
                 messages.push(crate::i18n::trf(
                     "no legacy herdr droid hook entries found in {0}",
-                    &[&result.hooks_path.display().to_string()]
+                    &[&result.hooks_path.display().to_string()],
                 ));
             }
             if result.updated_settings {
                 messages.push(crate::i18n::trf(
                     "removed herdr droid hook entries from {0}",
-                    &[&result.settings_path.display().to_string()]
+                    &[&result.settings_path.display().to_string()],
                 ));
             } else {
                 messages.push(crate::i18n::trf(
                     "no herdr droid hook entries found in {0}",
-                    &[&result.settings_path.display().to_string()]
+                    &[&result.settings_path.display().to_string()],
                 ));
             }
             messages
@@ -554,29 +552,29 @@ pub(crate) fn uninstall_target(
             let mut messages = vec![if result.removed_plugin {
                 crate::i18n::trf(
                     "removed opencode integration plugin at {0}",
-                    &[&result.plugin_path.display().to_string()]
+                    &[&result.plugin_path.display().to_string()],
                 )
             } else {
                 crate::i18n::trf(
                     "no opencode integration plugin found at {0}",
-                    &[&result.plugin_path.display().to_string()]
+                    &[&result.plugin_path.display().to_string()],
                 )
             }];
             messages.push(if result.removed_tui_plugin {
                 crate::i18n::trf(
                     "removed opencode tui integration plugin at {0}",
-                    &[&result.tui_plugin_path.display().to_string()]
+                    &[&result.tui_plugin_path.display().to_string()],
                 )
             } else {
                 crate::i18n::trf(
                     "no opencode tui integration plugin found at {0}",
-                    &[&result.tui_plugin_path.display().to_string()]
+                    &[&result.tui_plugin_path.display().to_string()],
                 )
             });
             for path in result.updated_tui_configs {
                 messages.push(crate::i18n::trf(
                     "removed herdr opencode plugin entry from {0}",
-                    &[&path.display().to_string()]
+                    &[&path.display().to_string()],
                 ));
             }
             messages
@@ -586,12 +584,12 @@ pub(crate) fn uninstall_target(
             if result.removed_plugin {
                 vec![crate::i18n::trf(
                     "removed kilo integration plugin at {0}",
-                    &[&result.plugin_path.display().to_string()]
+                    &[&result.plugin_path.display().to_string()],
                 )]
             } else {
                 vec![crate::i18n::trf(
                     "no kilo integration plugin found at {0}",
-                    &[&result.plugin_path.display().to_string()]
+                    &[&result.plugin_path.display().to_string()],
                 )]
             }
         }
@@ -601,23 +599,23 @@ pub(crate) fn uninstall_target(
             if result.removed_plugin_dir {
                 messages.push(crate::i18n::trf(
                     "removed hermes integration plugin at {0}",
-                    &[&result.plugin_dir.display().to_string()]
+                    &[&result.plugin_dir.display().to_string()],
                 ));
             } else {
                 messages.push(crate::i18n::trf(
                     "no hermes integration plugin found at {0}",
-                    &[&result.plugin_dir.display().to_string()]
+                    &[&result.plugin_dir.display().to_string()],
                 ));
             }
             if result.updated_config {
                 messages.push(crate::i18n::trf(
                     "disabled hermes plugin in {0}",
-                    &[&result.config_path.display().to_string()]
+                    &[&result.config_path.display().to_string()],
                 ));
             } else {
                 messages.push(crate::i18n::trf(
                     "no hermes plugin entry found in {0}",
-                    &[&result.config_path.display().to_string()]
+                    &[&result.config_path.display().to_string()],
                 ));
             }
             messages
@@ -628,23 +626,23 @@ pub(crate) fn uninstall_target(
             if result.removed_hook_file {
                 messages.push(crate::i18n::trf(
                     "removed qodercli hook at {0}",
-                    &[&result.hook_path.display().to_string()]
+                    &[&result.hook_path.display().to_string()],
                 ));
             } else {
                 messages.push(crate::i18n::trf(
                     "no qodercli hook found at {0}",
-                    &[&result.hook_path.display().to_string()]
+                    &[&result.hook_path.display().to_string()],
                 ));
             }
             if result.updated_settings {
                 messages.push(crate::i18n::trf(
                     "removed herdr qodercli hook entries from {0}",
-                    &[&result.settings_path.display().to_string()]
+                    &[&result.settings_path.display().to_string()],
                 ));
             } else {
                 messages.push(crate::i18n::trf(
                     "no herdr qodercli hook entries found in {0}",
-                    &[&result.settings_path.display().to_string()]
+                    &[&result.settings_path.display().to_string()],
                 ));
             }
             messages
@@ -655,23 +653,23 @@ pub(crate) fn uninstall_target(
             if result.removed_hook_file {
                 messages.push(crate::i18n::trf(
                     "removed qwen hook at {0}",
-                    &[&result.hook_path.display().to_string()]
+                    &[&result.hook_path.display().to_string()],
                 ));
             } else {
                 messages.push(crate::i18n::trf(
                     "no qwen hook found at {0}",
-                    &[&result.hook_path.display().to_string()]
+                    &[&result.hook_path.display().to_string()],
                 ));
             }
             if result.updated_settings {
                 messages.push(crate::i18n::trf(
                     "removed herdr qwen hook entries from {0}",
-                    &[&result.settings_path.display().to_string()]
+                    &[&result.settings_path.display().to_string()],
                 ));
             } else {
                 messages.push(crate::i18n::trf(
                     "no herdr qwen hook entries found in {0}",
-                    &[&result.settings_path.display().to_string()]
+                    &[&result.settings_path.display().to_string()],
                 ));
             }
             messages
@@ -682,23 +680,23 @@ pub(crate) fn uninstall_target(
             if result.removed_hook_file {
                 messages.push(crate::i18n::trf(
                     "removed cursor hook at {0}",
-                    &[&result.hook_path.display().to_string()]
+                    &[&result.hook_path.display().to_string()],
                 ));
             } else {
                 messages.push(crate::i18n::trf(
                     "no cursor hook found at {0}",
-                    &[&result.hook_path.display().to_string()]
+                    &[&result.hook_path.display().to_string()],
                 ));
             }
             if result.updated_hooks {
                 messages.push(crate::i18n::trf(
                     "removed herdr cursor hook entries from {0}",
-                    &[&result.hooks_path.display().to_string()]
+                    &[&result.hooks_path.display().to_string()],
                 ));
             } else {
                 messages.push(crate::i18n::trf(
                     "no herdr cursor hook entries found in {0}",
-                    &[&result.hooks_path.display().to_string()]
+                    &[&result.hooks_path.display().to_string()],
                 ));
             }
             messages
@@ -709,23 +707,23 @@ pub(crate) fn uninstall_target(
             if result.removed_hook_file {
                 messages.push(crate::i18n::trf(
                     "removed mastracode hook at {0}",
-                    &[&result.hook_path.display().to_string()]
+                    &[&result.hook_path.display().to_string()],
                 ));
             } else {
                 messages.push(crate::i18n::trf(
                     "no mastracode hook found at {0}",
-                    &[&result.hook_path.display().to_string()]
+                    &[&result.hook_path.display().to_string()],
                 ));
             }
             if result.updated_hooks {
                 messages.push(crate::i18n::trf(
                     "removed herdr mastracode hook entries from {0}",
-                    &[&result.hooks_path.display().to_string()]
+                    &[&result.hooks_path.display().to_string()],
                 ));
             } else {
                 messages.push(crate::i18n::trf(
                     "no herdr mastracode hook entries found in {0}",
-                    &[&result.hooks_path.display().to_string()]
+                    &[&result.hooks_path.display().to_string()],
                 ));
             }
             messages
@@ -736,23 +734,23 @@ pub(crate) fn uninstall_target(
             if result.removed_hook_file {
                 messages.push(crate::i18n::trf(
                     "removed antigravity-cli hook at {0}",
-                    &[&result.hook_path.display().to_string()]
+                    &[&result.hook_path.display().to_string()],
                 ));
             } else {
                 messages.push(crate::i18n::trf(
                     "no antigravity-cli hook found at {0}",
-                    &[&result.hook_path.display().to_string()]
+                    &[&result.hook_path.display().to_string()],
                 ));
             }
             if result.updated_hooks {
                 messages.push(crate::i18n::trf(
                     "removed herdr antigravity-cli hook entries from {0}",
-                    &[&result.hooks_path.display().to_string()]
+                    &[&result.hooks_path.display().to_string()],
                 ));
             } else {
                 messages.push(crate::i18n::trf(
                     "no herdr antigravity-cli hook entries found in {0}",
-                    &[&result.hooks_path.display().to_string()]
+                    &[&result.hooks_path.display().to_string()],
                 ));
             }
             messages
@@ -763,23 +761,23 @@ pub(crate) fn uninstall_target(
             if result.removed_hook_file {
                 messages.push(crate::i18n::trf(
                     "removed grok hook at {0}",
-                    &[&result.hook_path.display().to_string()]
+                    &[&result.hook_path.display().to_string()],
                 ));
             } else {
                 messages.push(crate::i18n::trf(
                     "no grok hook found at {0}",
-                    &[&result.hook_path.display().to_string()]
+                    &[&result.hook_path.display().to_string()],
                 ));
             }
             if result.removed_config_file {
                 messages.push(crate::i18n::trf(
                     "removed grok hook config at {0}",
-                    &[&result.config_path.display().to_string()]
+                    &[&result.config_path.display().to_string()],
                 ));
             } else {
                 messages.push(crate::i18n::trf(
                     "no grok hook config found at {0}",
-                    &[&result.config_path.display().to_string()]
+                    &[&result.config_path.display().to_string()],
                 ));
             }
             messages

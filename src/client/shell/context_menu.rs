@@ -28,7 +28,10 @@ impl ClientContextMenuOverlay {
             } => vec![
                 item(crate::i18n::tr("Rename"), Action::Rename),
                 item(crate::i18n::tr("Close"), Action::Close),
-                item(crate::i18n::tr("Delete worktree checkout..."), Action::RemoveWorktree),
+                item(
+                    crate::i18n::tr("Delete worktree checkout..."),
+                    Action::RemoveWorktree,
+                ),
             ],
             ClientContextMenuTarget::Workspace {
                 has_worktree_children: true,
@@ -38,13 +41,21 @@ impl ClientContextMenuOverlay {
             } => vec![
                 item(crate::i18n::tr("Rename"), Action::Rename),
                 item(
-                    if *close_group { crate::i18n::tr("Close group") } else { crate::i18n::tr("Close") },
+                    if *close_group {
+                        crate::i18n::tr("Close group")
+                    } else {
+                        crate::i18n::tr("Close")
+                    },
                     Action::Close,
                 ),
                 item(crate::i18n::tr("New worktree"), Action::NewWorktree),
                 item(crate::i18n::tr("Open worktree..."), Action::OpenWorktree),
                 item(
-                    if *collapsed { crate::i18n::tr("Expand") } else { crate::i18n::tr("Collapse") },
+                    if *collapsed {
+                        crate::i18n::tr("Expand")
+                    } else {
+                        crate::i18n::tr("Collapse")
+                    },
                     Action::ToggleGroup,
                 ),
             ],
@@ -62,10 +73,16 @@ impl ClientContextMenuOverlay {
             } => {
                 let mut items = vec![item(crate::i18n::tr("Rename pane"), Action::RenamePane)];
                 if *has_manual_label {
-                    items.push(item(crate::i18n::tr("Clear pane name"), Action::ClearPaneName));
+                    items.push(item(
+                        crate::i18n::tr("Clear pane name"),
+                        Action::ClearPaneName,
+                    ));
                 }
                 if source_pane_id.is_some() {
-                    items.push(item(crate::i18n::tr("Swap with focused pane"), Action::SwapWithFocusedPane));
+                    items.push(item(
+                        crate::i18n::tr("Swap with focused pane"),
+                        Action::SwapWithFocusedPane,
+                    ));
                 }
                 items.extend([
                     item(crate::i18n::tr("Split right"), Action::SplitRight),

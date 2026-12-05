@@ -150,7 +150,12 @@ pub(super) fn render_worktree_open_overlay(
     let count = if filtered.len() == open.entries.len() {
         format!("{} {}", open.entries.len(), crate::i18n::tr("checkouts"))
     } else {
-        format!("{}/{} {}", filtered.len(), open.entries.len(), crate::i18n::tr("checkouts"))
+        format!(
+            "{}/{} {}",
+            filtered.len(),
+            open.entries.len(),
+            crate::i18n::tr("checkouts")
+        )
     };
     let cursor = if open.search_focused {
         text_editor::render(

@@ -821,10 +821,8 @@ pub(crate) fn handle_client_handshake(
                 version: PROTOCOL_VERSION,
                 encoding: RenderEncoding::SemanticFrame,
                 error: Some(
-                    crate::i18n::tr(
-                        "expected TerminalHello or ClientShellHello as first message",
-                    )
-                    .to_owned(),
+                    crate::i18n::tr("expected TerminalHello or ClientShellHello as first message")
+                        .to_owned(),
                 ),
             };
             let _ = protocol::write_message(&mut stream, &welcome);

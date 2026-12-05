@@ -41,7 +41,8 @@ pub use self::{
 pub(crate) use self::keybinds::parse_key_combo;
 pub(crate) use self::write::{update_file_at, write_edit, ConfigEdit};
 pub(crate) use self::{
-    io::upsert_top_level_bool, io::upsert_top_level_string,
+    io::upsert_top_level_bool,
+    io::upsert_top_level_string,
     tab_bar::{
         parse_tab_bar_datetime_format, tab_bar_right_diagnostics,
         MAX_TAB_BAR_COMMAND_INTERVAL_SECONDS, MAX_TAB_BAR_COMMAND_TIMEOUT_SECONDS,
@@ -94,7 +95,9 @@ pub(crate) fn test_config_env_lock() -> &'static std::sync::Mutex<()> {
 /// while holding the lock does not fail the tests that come after it.
 #[cfg(test)]
 pub(crate) fn lock_test_config_env() -> std::sync::MutexGuard<'static, ()> {
-    test_config_env_lock().lock().unwrap_or_else(|e| e.into_inner())
+    test_config_env_lock()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
 }
 
 impl Config {

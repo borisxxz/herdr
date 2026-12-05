@@ -139,8 +139,12 @@ pub(crate) fn load_plugin_manifest(
         .map_err(|err| ("plugin_manifest_read_failed", err.to_string()))?;
     let raw: RawPluginManifest = toml::from_str(&content)
         .map_err(|err| ("plugin_manifest_parse_failed", err.to_string()))?;
-    let plugin_id = normalize_plugin_id(&raw.id)
-        .ok_or_else(|| ("invalid_plugin_id", crate::i18n::tr("invalid plugin id").to_string()))?;
+    let plugin_id = normalize_plugin_id(&raw.id).ok_or_else(|| {
+        (
+            "invalid_plugin_id",
+            crate::i18n::tr("invalid plugin id").to_string(),
+        )
+    })?;
     let name = non_empty_trimmed(
         &raw.name,
         "invalid_plugin_name",
@@ -398,7 +402,10 @@ fn normalize_manifest_action(
     action: RawPluginManifestAction,
 ) -> Result<PluginManifestAction, (&'static str, String)> {
     let id = normalize_action_id(&action.id).ok_or_else(|| {
-        ("invalid_plugin_action_id", crate::i18n::tr("invalid action id").to_string())
+        (
+            "invalid_plugin_action_id",
+            crate::i18n::tr("invalid action id").to_string(),
+        )
     })?;
     let title = non_empty_trimmed(
         &action.title,
@@ -424,8 +431,12 @@ fn normalize_manifest_action(
 fn normalize_manifest_pane(
     pane: RawPluginManifestPane,
 ) -> Result<PluginManifestPane, (&'static str, String)> {
-    let id = normalize_action_id(&pane.id)
-        .ok_or_else(|| ("invalid_plugin_pane_id", crate::i18n::tr("invalid pane id").to_string()))?;
+    let id = normalize_action_id(&pane.id).ok_or_else(|| {
+        (
+            "invalid_plugin_pane_id",
+            crate::i18n::tr("invalid pane id").to_string(),
+        )
+    })?;
     let title = non_empty_trimmed(
         &pane.title,
         "invalid_plugin_pane_title",

@@ -236,7 +236,9 @@ impl HeadlessServer {
         &mut self,
         _params: crate::api::schema::ServerLiveHandoffParams,
     ) -> io::Result<()> {
-        Err(io::Error::other(crate::i18n::tr("live handoff is only supported on Unix")))
+        Err(io::Error::other(crate::i18n::tr(
+            "live handoff is only supported on Unix",
+        )))
     }
 
     #[cfg(unix)]

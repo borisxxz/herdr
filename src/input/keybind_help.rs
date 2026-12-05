@@ -39,7 +39,9 @@ fn entry(key: impl Into<String>, label: &'static str) -> KeybindHelpEntry {
 }
 
 fn binding_label(bindings: &ActionKeybinds) -> String {
-    bindings.label().unwrap_or_else(|| crate::i18n::tr("unset").to_owned())
+    bindings
+        .label()
+        .unwrap_or_else(|| crate::i18n::tr("unset").to_owned())
 }
 
 fn indexed_label(bindings: &[IndexedKeybind]) -> String {

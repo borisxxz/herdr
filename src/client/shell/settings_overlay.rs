@@ -413,14 +413,7 @@ fn render_integrations(
                 ("–", palette.overlay0, crate::i18n::tr("not found"))
             }
         };
-        put_text(
-            buffer,
-            area.x,
-            y,
-            3,
-            &format!(" {marker}"),
-            style(color),
-        );
+        put_text(buffer, area.x, y, 3, &format!(" {marker}"), style(color));
         put_text(
             buffer,
             area.x + 3,

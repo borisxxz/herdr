@@ -60,7 +60,11 @@ impl App {
         } else if let Some(active) = self.state.active {
             active
         } else {
-            return encode_error(id, "workspace_not_found", crate::i18n::tr("no active workspace"));
+            return encode_error(
+                id,
+                "workspace_not_found",
+                crate::i18n::tr("no active workspace"),
+            );
         };
         let cwd = cwd.map(PathBuf::from).unwrap_or_else(|| {
             self.resolve_new_terminal_cwd(self.focused_pane_cwd_in_workspace(ws_idx))

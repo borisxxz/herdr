@@ -1061,14 +1061,12 @@ pub(crate) fn install_qwen() -> io::Result<QwenInstallPaths> {
 }
 
 fn letta_install_artifact_path(path: &Path, role: &str) -> io::Result<PathBuf> {
-    let file_name = path
-        .file_name()
-        .ok_or_else(|| {
-            io::Error::other(crate::i18n::trf(
-                "invalid install path: {0}",
-                &[&path.display().to_string()],
-            ))
-        })?;
+    let file_name = path.file_name().ok_or_else(|| {
+        io::Error::other(crate::i18n::trf(
+            "invalid install path: {0}",
+            &[&path.display().to_string()],
+        ))
+    })?;
     let mut artifact_name = file_name.to_os_string();
     artifact_name.push(format!(".herdr-install-{}-{role}", std::process::id()));
     Ok(path.with_file_name(artifact_name))
@@ -1176,7 +1174,9 @@ fn ensure_letta_session_hook(hooks: &mut Map<String, Value>, command: String) ->
         .or_insert_with(|| Value::Array(Vec::new()))
         .as_array_mut()
         .ok_or_else(|| {
-            io::Error::other(crate::i18n::tr("hook entries for SessionStart must be an array"))
+            io::Error::other(crate::i18n::tr(
+                "hook entries for SessionStart must be an array",
+            ))
         })?;
 
     entries.push(json!({

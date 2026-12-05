@@ -218,9 +218,7 @@ impl App {
                     return encode_error(
                         id,
                         "workspace_move_block_failed",
-                        crate::i18n::tr(
-                            "before_workspace_id must not be part of workspace_ids",
-                        ),
+                        crate::i18n::tr("before_workspace_id must not be part of workspace_ids"),
                     );
                 }
                 Some(workspace.id.clone())
@@ -284,7 +282,10 @@ impl App {
                 "metadata_token_limit",
                 crate::i18n::trf(
                     "workspace metadata may contain at most {0} tokens",
-                    &[&super::super::api_helpers::MAX_METADATA_TOKEN_KEYS_PER_RESOURCE.to_string()],
+                    &[
+                        &super::super::api_helpers::MAX_METADATA_TOKEN_KEYS_PER_RESOURCE
+                            .to_string(),
+                    ],
                 ),
             );
         }

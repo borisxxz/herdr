@@ -19,7 +19,7 @@ pub(crate) fn ensure_hooks_object<'a>(
     let root = settings.as_object_mut().ok_or_else(|| {
         io::Error::other(crate::i18n::trf(
             "{0} at {1} must be a JSON object",
-            &[root_description, &settings_path.display().to_string()]
+            &[root_description, &settings_path.display().to_string()],
         ))
     })?;
 
@@ -27,7 +27,7 @@ pub(crate) fn ensure_hooks_object<'a>(
     hooks.as_object_mut().ok_or_else(|| {
         io::Error::other(crate::i18n::trf(
             "{0} at {1} must be a JSON object",
-            &[hooks_description, &settings_path.display().to_string()]
+            &[hooks_description, &settings_path.display().to_string()],
         ))
     })
 }
@@ -41,7 +41,7 @@ pub(crate) fn hooks_object_if_present<'a>(
     let root = settings.as_object_mut().ok_or_else(|| {
         io::Error::other(crate::i18n::trf(
             "{0} at {1} must be a JSON object",
-            &[root_description, &settings_path.display().to_string()]
+            &[root_description, &settings_path.display().to_string()],
         ))
     })?;
 
@@ -52,7 +52,7 @@ pub(crate) fn hooks_object_if_present<'a>(
     hooks.as_object_mut().map(Some).ok_or_else(|| {
         io::Error::other(crate::i18n::trf(
             "{0} at {1} must be a JSON object",
-            &[hooks_description, &settings_path.display().to_string()]
+            &[hooks_description, &settings_path.display().to_string()],
         ))
     })
 }

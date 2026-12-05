@@ -8,7 +8,10 @@ pub(super) fn merged_config_diagnostic(
         (Some(local), Some(endpoint)) if local == endpoint => {
             Some(crate::i18n::trf("client + endpoint: {0}", &[local]))
         }
-        (Some(local), Some(endpoint)) => Some(crate::i18n::trf("client: {0}\nendpoint: {1}", &[local, endpoint])),
+        (Some(local), Some(endpoint)) => Some(crate::i18n::trf(
+            "client: {0}\nendpoint: {1}",
+            &[local, endpoint],
+        )),
         (Some(local), None) => Some(local.to_owned()),
         (None, Some(endpoint)) => Some(endpoint.to_owned()),
         (None, None) => None,
@@ -341,17 +344,20 @@ impl ClientShellConfig {
                     self.keybinds = keybinds;
                     diagnostics.extend(keybind_diagnostics);
                 }
-                Err(keybind_diagnostics) => diagnostics.extend(
-                    keybind_diagnostics
-                        .into_iter()
-                        .map(|diagnostic| crate::i18n::trf("{0}; kept current keybinds", &[&diagnostic])),
-                ),
+                Err(keybind_diagnostics) => {
+                    diagnostics.extend(keybind_diagnostics.into_iter().map(|diagnostic| {
+                        crate::i18n::trf("{0}; kept current keybinds", &[&diagnostic])
+                    }))
+                }
             }
         }
 
         if !invalid_section("ui") {
             if let Some(diagnostic) = config.invalid_sidebar_bounds_diagnostic() {
-                diagnostics.push(crate::i18n::trf("{0}; keeping previous [ui] settings", &[&diagnostic]));
+                diagnostics.push(crate::i18n::trf(
+                    "{0}; keeping previous [ui] settings",
+                    &[&diagnostic],
+                ));
             } else {
                 let ui = &config.ui;
                 diagnostics.extend(ui.sound.diagnostics());

@@ -242,9 +242,11 @@ mod tests {
     /// row shows the name in the interface language.
     #[test]
     fn machine_token_keeps_rule_matching_on_the_stored_name_in_chinese() {
-        let config: AgentsSidebarConfig = toml::from_str(r##"
+        let config: AgentsSidebarConfig = toml::from_str(
+            r##"
 rows = [[{ token = "machine", rules = [{ equals = "Local", fg = "#f00" }] }]]
-"##)
+"##,
+        )
         .unwrap();
         let entry = entry();
         let mut context = context(&entry);

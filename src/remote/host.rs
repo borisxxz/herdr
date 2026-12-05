@@ -44,7 +44,9 @@ fn ensure_remote_server_running() -> io::Result<()> {
             &crate::api::socket_path(),
             Duration::from_millis(500),
         )?
-        .ok_or_else(|| io::Error::other(crate::i18n::tr("remote server status API is unavailable")))?;
+        .ok_or_else(|| {
+            io::Error::other(crate::i18n::tr("remote server status API is unavailable"))
+        })?;
         if status
             .capabilities
             .as_ref()

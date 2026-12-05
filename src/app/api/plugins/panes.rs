@@ -132,7 +132,11 @@ impl App {
         let (rows, cols) = self.state.new_pane_size(new_pane_placement);
         let previous_focus = self.state.current_pane_focus_target();
         let Some(ws) = self.state.workspaces.get_mut(ws_idx) else {
-            return encode_error(id, "workspace_not_found", crate::i18n::tr("workspace not found"));
+            return encode_error(
+                id,
+                "workspace_not_found",
+                crate::i18n::tr("workspace not found"),
+            );
         };
         let result = ws.split_pane_argv_command(
             target_pane,
@@ -223,7 +227,11 @@ impl App {
             };
         let (rows, cols) = self.state.new_pane_size(crate::ui::NewPanePlacement::Alone);
         let Some(ws) = self.state.workspaces.get_mut(ws_idx) else {
-            return encode_error(id, "workspace_not_found", crate::i18n::tr("workspace not found"));
+            return encode_error(
+                id,
+                "workspace_not_found",
+                crate::i18n::tr("workspace not found"),
+            );
         };
         let (tab_idx, terminal, runtime) = match ws.create_tab_argv_command(
             rows,

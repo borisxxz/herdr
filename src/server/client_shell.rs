@@ -177,15 +177,11 @@ pub(super) fn snapshot_with_completions(
         })
         .collect();
 
-    let agent_view_label = app
-        .state
-        .agent_view_override
-        .as_ref()
-        .map(|view| {
-            view.label
-                .clone()
-                .unwrap_or_else(|| crate::i18n::tr("filtered").to_owned())
-        });
+    let agent_view_label = app.state.agent_view_override.as_ref().map(|view| {
+        view.label
+            .clone()
+            .unwrap_or_else(|| crate::i18n::tr("filtered").to_owned())
+    });
     let agent_order = crate::ui::agent_panel_entries_from(&app.state, &app.terminal_runtimes)
         .into_iter()
         .filter_map(|entry| app.public_pane_id(entry.ws_idx, entry.pane_id))

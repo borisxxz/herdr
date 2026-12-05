@@ -593,9 +593,10 @@ fn parse_pane_input_args(
             }
             "--right-click" => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(
-                        crate::i18n::trf("missing value for {0}", &["--right-click"]),
-                    );
+                    return Err(crate::i18n::trf(
+                        "missing value for {0}",
+                        &["--right-click"],
+                    ));
                 };
                 right_click = Some(parse_right_click_target(value)?);
                 index += 2;
@@ -711,9 +712,10 @@ fn parse_pane_split_args(
             }
             "--right-click" => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(
-                        crate::i18n::trf("missing value for {0}", &["--right-click"]),
-                    );
+                    return Err(crate::i18n::trf(
+                        "missing value for {0}",
+                        &["--right-click"],
+                    ));
                 };
                 right_click = parse_right_click_target(value)?;
                 index += 2;
@@ -828,9 +830,10 @@ fn parse_pane_move_args(args: &[String]) -> Result<PaneMoveParams, String> {
             }
             "--target-pane" => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(
-                        crate::i18n::trf("missing value for {0}", &["--target-pane"]),
-                    );
+                    return Err(crate::i18n::trf(
+                        "missing value for {0}",
+                        &["--target-pane"],
+                    ));
                 };
                 target_pane_id = Some(super::normalize_pane_id(value));
                 index += 2;
@@ -961,18 +964,20 @@ fn parse_pane_swap_args(args: &[String]) -> Result<PaneSwapParams, String> {
             }
             "--source-pane" => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(
-                        crate::i18n::trf("missing value for {0}", &["--source-pane"]),
-                    );
+                    return Err(crate::i18n::trf(
+                        "missing value for {0}",
+                        &["--source-pane"],
+                    ));
                 };
                 source_pane_id = Some(super::normalize_pane_id(value));
                 index += 2;
             }
             "--target-pane" => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(
-                        crate::i18n::trf("missing value for {0}", &["--target-pane"]),
-                    );
+                    return Err(crate::i18n::trf(
+                        "missing value for {0}",
+                        &["--target-pane"],
+                    ));
                 };
                 target_pane_id = Some(super::normalize_pane_id(value));
                 index += 2;

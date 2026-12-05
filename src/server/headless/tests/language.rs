@@ -90,11 +90,13 @@ fn attach_missing_terminal_reason() -> Option<String> {
         pixel_mouse: false,
         writer,
     }));
-    assert!(!server.handle_server_event(ServerEvent::ClientAttachTerminal {
-        client_id: 7,
-        terminal_id: "term_missing".to_owned(),
-        takeover: false,
-    }));
+    assert!(
+        !server.handle_server_event(ServerEvent::ClientAttachTerminal {
+            client_id: 7,
+            terminal_id: "term_missing".to_owned(),
+            takeover: false,
+        })
+    );
 
     read_server_shutdown_reason(control_rx.recv().expect("shutdown message"))
 }
@@ -142,7 +144,6 @@ fn terminal_detach_reason_is_never_translated() {
 
     server.send_terminal_stream_detach_shutdown(1);
 
-    let reason =
-        read_server_shutdown_reason(client_control_rx.recv().expect("shutdown message"));
+    let reason = read_server_shutdown_reason(client_control_rx.recv().expect("shutdown message"));
     assert_eq!(reason, Some("detached".to_owned()));
 }

@@ -211,9 +211,7 @@ impl ClientShellState {
         if let Err(error) = crate::config::update_file_at(
             &self.config.local_config_path,
             "language setting",
-            |content| {
-                crate::config::upsert_top_level_string(content, "language", lang.as_str())
-            },
+            |content| crate::config::upsert_top_level_string(content, "language", lang.as_str()),
         ) {
             self.set_local_config_diagnostic(Some(error));
         }
@@ -532,11 +530,13 @@ impl ClientShellState {
     ) {
         use crossterm::event::KeyModifiers;
 
-        if matches!(self.overlay, Some(ClientShellOverlay::OnboardingLanguage { .. })) {
+        if matches!(
+            self.overlay,
+            Some(ClientShellOverlay::OnboardingLanguage { .. })
+        ) {
             let mut skip = false;
             let mut confirm: Option<usize> = None;
-            if let Some(ClientShellOverlay::OnboardingLanguage { selected }) =
-                self.overlay.as_mut()
+            if let Some(ClientShellOverlay::OnboardingLanguage { selected }) = self.overlay.as_mut()
             {
                 match key.code {
                     KeyCode::Up | KeyCode::Char('k') => {

@@ -101,13 +101,19 @@ mod windows {
                 .map_err(|err| match err {
                     mpsc::error::TrySendError::Full(command) => {
                         let PtyIoDataCommand::WriteUserInput(bytes) = command else {
-                            unreachable!("{}", crate::i18n::tr("queued write returned another command"))
+                            unreachable!(
+                                "{}",
+                                crate::i18n::tr("queued write returned another command")
+                            )
                         };
                         mpsc::error::TrySendError::Full(bytes)
                     }
                     mpsc::error::TrySendError::Closed(command) => {
                         let PtyIoDataCommand::WriteUserInput(bytes) = command else {
-                            unreachable!("{}", crate::i18n::tr("queued write returned another command"))
+                            unreachable!(
+                                "{}",
+                                crate::i18n::tr("queued write returned another command")
+                            )
                         };
                         mpsc::error::TrySendError::Closed(bytes)
                     }
@@ -145,9 +151,10 @@ mod windows {
                         std::io::ErrorKind::WouldBlock,
                         crate::i18n::tr("pty input queue is full"),
                     ),
-                    mpsc::error::TrySendError::Closed(_) => {
-                        std::io::Error::new(std::io::ErrorKind::BrokenPipe, crate::i18n::tr("pty actor closed"))
-                    }
+                    mpsc::error::TrySendError::Closed(_) => std::io::Error::new(
+                        std::io::ErrorKind::BrokenPipe,
+                        crate::i18n::tr("pty actor closed"),
+                    ),
                 })?;
             Ok(reply_rx)
         }
@@ -430,7 +437,10 @@ mod windows {
     }
 
     fn pty_actor_closed() -> std::io::Error {
-        std::io::Error::new(std::io::ErrorKind::BrokenPipe, crate::i18n::tr("pty actor closed"))
+        std::io::Error::new(
+            std::io::ErrorKind::BrokenPipe,
+            crate::i18n::tr("pty actor closed"),
+        )
     }
 
     fn input_submission_timed_out() -> std::io::Error {

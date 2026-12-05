@@ -737,10 +737,7 @@ fn bundled_manifest(agent: Agent) -> Option<AgentManifest> {
             parse_manifest(content).unwrap_or_else(|err| {
                 panic!(
                     "{}",
-                    crate::i18n::trf(
-                        "bundled {0} manifest is invalid: {1}",
-                        &[id, err.as_str()],
-                    )
+                    crate::i18n::trf("bundled {0} manifest is invalid: {1}", &[id, err.as_str()],)
                 )
             })
         })

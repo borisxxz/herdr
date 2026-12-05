@@ -86,12 +86,9 @@ pub(super) fn coherent_completion_surface(
         crate::i18n::tr("endpoint activation completed without a surface acknowledgement")
             .to_owned()
     })?;
-    let surface = evidence
-        .surface
-        .clone()
-        .ok_or_else(|| {
-            crate::i18n::tr("endpoint activation completed without a surface").to_owned()
-        })?;
+    let surface = evidence.surface.clone().ok_or_else(|| {
+        crate::i18n::tr("endpoint activation completed without a surface").to_owned()
+    })?;
     if surface.projection_revision < acknowledgement_revision
         || !surface_matches_geometry(&surface, geometry)
     {
@@ -173,9 +170,7 @@ pub(super) fn surface_set_revision(
             active,
             projection_revision,
         } if *active == expected_active => Ok(*projection_revision),
-        _ => Err(
-            crate::i18n::tr("surface activation returned an invalid acknowledgement").into(),
-        ),
+        _ => Err(crate::i18n::tr("surface activation returned an invalid acknowledgement").into()),
     }
 }
 

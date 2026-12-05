@@ -950,7 +950,9 @@ impl App {
                 return responses::encode_error(
                     request.id,
                     "connection_local_only",
-                    crate::i18n::tr("SSH agent registration requires a persistent local JSON API connection"),
+                    crate::i18n::tr(
+                        "SSH agent registration requires a persistent local JSON API connection",
+                    ),
                 );
             }
             Method::ServerLiveHandoff(_) => {
@@ -958,7 +960,10 @@ impl App {
                     id: request.id,
                     error: ErrorBody {
                         code: "unsupported_in_app_mode".into(),
-                        message: crate::i18n::tr("live handoff is only supported by the headless server").into(),
+                        message: crate::i18n::tr(
+                            "live handoff is only supported by the headless server",
+                        )
+                        .into(),
                     },
                 };
                 return serde_json::to_string(&response).unwrap_or_else(|_| "{}".to_string());
@@ -1086,7 +1091,9 @@ impl App {
                 return responses::encode_error(
                     request.id,
                     "invalid_request",
-                    crate::i18n::tr("worktree discovery is handled asynchronously by the app runtime"),
+                    crate::i18n::tr(
+                        "worktree discovery is handled asynchronously by the app runtime",
+                    ),
                 );
             }
             Method::WorktreeCreate(params) => {
@@ -1210,7 +1217,11 @@ impl App {
                 return if self.close_popup_pane() {
                     responses::encode_success(request.id, ResponseResult::Ok {})
                 } else {
-                    responses::encode_error(request.id, "popup_not_open", crate::i18n::tr("no popup is open"))
+                    responses::encode_error(
+                        request.id,
+                        "popup_not_open",
+                        crate::i18n::tr("no popup is open"),
+                    )
                 };
             }
             Method::PaneSendKeys(params) => return self.handle_pane_send_keys(request.id, params),
