@@ -58,7 +58,7 @@ fn worktree_list(args: &[String]) -> std::io::Result<i32> {
             }
             "--json" => index += 1,
             other => {
-                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&other]));
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[other]));
                 return Ok(2);
             }
         }
@@ -159,7 +159,7 @@ fn worktree_create(args: &[String]) -> std::io::Result<i32> {
             }
             "--json" => index += 1,
             other => {
-                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&other]));
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[other]));
                 return Ok(2);
             }
         }
@@ -258,7 +258,7 @@ fn worktree_open(args: &[String]) -> std::io::Result<i32> {
             }
             "--json" => index += 1,
             other => {
-                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&other]));
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[other]));
                 return Ok(2);
             }
         }
@@ -316,7 +316,7 @@ fn worktree_remove(args: &[String]) -> std::io::Result<i32> {
             }
             "--json" => index += 1,
             other => {
-                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&other]));
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[other]));
                 return Ok(2);
             }
         }

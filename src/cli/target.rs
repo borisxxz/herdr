@@ -239,7 +239,7 @@ fn parse_machine_prefix(args: &[String]) -> Result<Option<(String, Vec<String>)>
         if arg == "--machine" || arg.starts_with("--machine=") {
             if machine.is_some() {
                 return Err(
-                    crate::i18n::trf("{0} can only be specified once", &["--machine"]).into(),
+                    crate::i18n::trf("{0} can only be specified once", &["--machine"]),
                 );
             }
             let value = if let Some(value) = arg.strip_prefix("--machine=") {
@@ -298,19 +298,19 @@ pub(super) fn resolve_machine<'a>(
         let profile = matches.next().ok_or_else(|| {
             crate::i18n::trf(
                 "unknown machine '{0}'; use `herdr machine list`",
-                &[&selector],
+                &[selector],
             )
         })?;
         if matches.next().is_some() {
             return Err(crate::i18n::trf(
                 "machine label '{0}' is ambiguous; use its profile ID",
-                &[&selector],
+                &[selector],
             ));
         }
         profile
     };
     if !profile.enabled {
-        return Err(crate::i18n::trf("machine '{0}' is disabled", &[&selector]));
+        return Err(crate::i18n::trf("machine '{0}' is disabled", &[selector]));
     }
     Ok(profile)
 }
@@ -342,7 +342,7 @@ fn validate_machine_command(args: &[String]) -> Result<(), String> {
     if supported {
         Ok(())
     } else {
-        Err(crate::i18n::trf("`{0} {1}` is not an API-backed machine command; --machine does not run local management commands or attach a TUI", &[&command, &subcommand]))
+        Err(crate::i18n::trf("`{0} {1}` is not an API-backed machine command; --machine does not run local management commands or attach a TUI", &[command, subcommand]))
     }
 }
 

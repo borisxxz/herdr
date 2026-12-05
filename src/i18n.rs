@@ -3788,7 +3788,7 @@ mod tests {
             )
             .expect("valid regex")
         });
-        remove_test_items(&remove_test_items(text, &module), &function)
+        remove_test_items(&remove_test_items(text, module), function)
     }
 
     /// The text without each item that `attribute` matches, from the attribute

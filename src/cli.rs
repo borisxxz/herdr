@@ -723,7 +723,7 @@ fn parse_terminal_session_options(
                     "{}",
                     crate::i18n::trf(
                         "unknown terminal session {0} option: {1}",
-                        &[&command, &other]
+                        &[command, other]
                     )
                 );
                 eprintln!("{usage}");
@@ -746,14 +746,14 @@ fn parse_terminal_dimension(raw: &str, flag: &str) -> std::io::Result<u16> {
             std::io::ErrorKind::InvalidInput,
             crate::i18n::trf(
                 "{0} must be an integer between 1 and {1}",
-                &[&flag, &u16::MAX.to_string()],
+                &[flag, &u16::MAX.to_string()],
             ),
         )
     })?;
     if parsed == 0 {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
-            crate::i18n::trf("{0} must be greater than 0", &[&flag]),
+            crate::i18n::trf("{0} must be greater than 0", &[flag]),
         ));
     }
     Ok(parsed)
@@ -810,7 +810,7 @@ pub(super) fn parse_attach_target(args: &[String], usage: &str) -> Result<(Strin
                 return Err(0);
             }
             other => {
-                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&other]));
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[other]));
                 return Err(2);
             }
         }
@@ -953,7 +953,7 @@ pub(super) fn parse_split_direction(value: &str) -> std::io::Result<SplitDirecti
         "down" => Ok(SplitDirection::Down),
         _ => Err(std::io::Error::other(crate::i18n::trf(
             "invalid split direction: {0}",
-            &[&value],
+            &[value],
         ))),
     }
 }
@@ -966,7 +966,7 @@ pub(super) fn parse_read_source(value: &str) -> std::io::Result<ReadSource> {
         "detection" => Ok(ReadSource::Detection),
         _ => Err(std::io::Error::other(crate::i18n::trf(
             "invalid read source: {0}",
-            &[&value],
+            &[value],
         ))),
     }
 }
@@ -977,7 +977,7 @@ pub(super) fn parse_read_format(value: &str) -> std::io::Result<ReadFormat> {
         "ansi" => Ok(ReadFormat::Ansi),
         _ => Err(std::io::Error::other(crate::i18n::trf(
             "invalid read format: {0}",
-            &[&value],
+            &[value],
         ))),
     }
 }
@@ -991,7 +991,7 @@ fn parse_agent_status(value: &str) -> std::io::Result<AgentStatus> {
         "unknown" => Ok(AgentStatus::Unknown),
         _ => Err(std::io::Error::other(crate::i18n::trf(
             "invalid agent status: {0} (expected idle, working, blocked, done, or unknown)",
-            &[&value],
+            &[value],
         ))),
     }
 }
@@ -1004,7 +1004,7 @@ pub(super) fn parse_pane_agent_state(value: &str) -> std::io::Result<PaneAgentSt
         "unknown" => Ok(PaneAgentState::Unknown),
         _ => Err(std::io::Error::other(crate::i18n::trf(
             "invalid pane agent state: {0} (expected idle, working, blocked, or unknown)",
-            &[&value],
+            &[value],
         ))),
     }
 }
@@ -1013,7 +1013,7 @@ pub(super) fn parse_u32_flag(flag: &str, value: &str) -> std::io::Result<u32> {
     value.parse::<u32>().map_err(|_| {
         std::io::Error::other(crate::i18n::trf(
             "invalid value for {0}: {1}",
-            &[&flag, &value],
+            &[flag, value],
         ))
     })
 }
@@ -1022,7 +1022,7 @@ pub(super) fn parse_u64_flag(flag: &str, value: &str) -> std::io::Result<u64> {
     value.parse::<u64>().map_err(|_| {
         std::io::Error::other(crate::i18n::trf(
             "invalid value for {0}: {1}",
-            &[&flag, &value],
+            &[flag, value],
         ))
     })
 }

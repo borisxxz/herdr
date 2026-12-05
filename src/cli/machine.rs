@@ -240,7 +240,7 @@ fn parse_add_args(args: &[String]) -> Result<AddArgs, String> {
             unknown => {
                 return Err(crate::i18n::trf(
                     "unknown machine add option: {0}",
-                    &[&unknown],
+                    &[unknown],
                 ));
             }
         };
@@ -251,12 +251,11 @@ fn parse_add_args(args: &[String]) -> Result<AddArgs, String> {
                 return Err(crate::i18n::trf(
                     "{0} can only be specified once",
                     &["--remote-session"],
-                )
-                .into());
+                ));
             }
             "--label" => {
                 return Err(
-                    crate::i18n::trf("{0} can only be specified once", &["--label"]).into(),
+                    crate::i18n::trf("{0} can only be specified once", &["--label"]),
                 );
             }
             _ => unreachable!("validated machine add option"),
@@ -298,13 +297,13 @@ fn check_default_label(catalog: &EndpointCatalog, label: &str) -> Result<(), Str
     if label.len() > MAX_LABEL_BYTES {
         return Err(crate::i18n::trf(
             "default machine name '{0}' is longer than {1} bytes; pass --label to choose a name",
-            &[&label, &MAX_LABEL_BYTES.to_string()],
+            &[label, &MAX_LABEL_BYTES.to_string()],
         ));
     }
     if catalog.ssh.iter().any(|profile| profile.label == label) {
         return Err(crate::i18n::trf(
             "a machine named '{0}' already exists; pass --label to choose another name",
-            &[&label],
+            &[label],
         ));
     }
     Ok(())

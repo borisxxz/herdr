@@ -87,7 +87,7 @@ fn agent_explain(args: &[String]) -> std::io::Result<i32> {
                             "{}",
                             crate::i18n::trf(
                                 "invalid --format: {0} (expected text or json)",
-                                &[&other]
+                                &[other]
                             )
                         );
                         return Ok(2);
@@ -107,7 +107,7 @@ fn agent_explain(args: &[String]) -> std::io::Result<i32> {
                 return Ok(0);
             }
             value if value.starts_with('-') => {
-                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&value]));
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[value]));
                 return Ok(2);
             }
             value => {
@@ -347,7 +347,7 @@ fn agent_start(args: &[String]) -> std::io::Result<i32> {
                 index += 2;
             }
             other => {
-                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&other]));
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[other]));
                 return Ok(2);
             }
         }
@@ -567,7 +567,7 @@ fn agent_wait(args: &[String]) -> std::io::Result<i32> {
                 return Ok(0);
             }
             other => {
-                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&other]));
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[other]));
                 return Ok(2);
             }
         }
@@ -897,7 +897,7 @@ fn agent_prompt(args: &[String]) -> std::io::Result<i32> {
                 index += 2;
             }
             option => {
-                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&option]));
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[option]));
                 return Ok(2);
             }
         }
@@ -994,7 +994,7 @@ fn agent_read(args: &[String]) -> std::io::Result<i32> {
                 index += 1;
             }
             other => {
-                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&other]));
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[other]));
                 return Ok(2);
             }
         }

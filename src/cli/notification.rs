@@ -66,7 +66,7 @@ fn parse_notification_show_args(
             "--body" => {
                 let Some(value) = args.get(index + 1) else {
                     return Err(NotificationShowArgError::Message(
-                        crate::i18n::trf("missing value for {0}", &["--body"]).into(),
+                        crate::i18n::trf("missing value for {0}", &["--body"]),
                     ));
                 };
                 body = Some(value.clone());
@@ -75,7 +75,7 @@ fn parse_notification_show_args(
             "--position" => {
                 let Some(value) = args.get(index + 1) else {
                     return Err(NotificationShowArgError::Message(
-                        crate::i18n::trf("missing value for {0}", &["--position"]).into(),
+                        crate::i18n::trf("missing value for {0}", &["--position"]),
                     ));
                 };
                 position = Some(parse_toast_position(value)?);
@@ -84,7 +84,7 @@ fn parse_notification_show_args(
             "--sound" => {
                 let Some(value) = args.get(index + 1) else {
                     return Err(NotificationShowArgError::Message(
-                        crate::i18n::trf("missing value for {0}", &["--sound"]).into(),
+                        crate::i18n::trf("missing value for {0}", &["--sound"]),
                     ));
                 };
                 sound = parse_notification_sound(value)?;
@@ -93,7 +93,7 @@ fn parse_notification_show_args(
             other => {
                 return Err(NotificationShowArgError::Message(crate::i18n::trf(
                     "unknown option: {0}",
-                    &[&other],
+                    &[other],
                 )));
             }
         }
@@ -115,7 +115,7 @@ fn parse_toast_position(value: &str) -> Result<ToastHerdrPosition, NotificationS
         "bottom-right" => Ok(ToastHerdrPosition::BottomRight),
         _ => Err(NotificationShowArgError::Message(crate::i18n::trf(
             "invalid position: {0} (expected top-left, top-right, bottom-left, or bottom-right)",
-            &[&value],
+            &[value],
         ))),
     }
 }
@@ -129,7 +129,7 @@ fn parse_notification_sound(
         "request" => Ok(NotificationShowSound::Request),
         _ => Err(NotificationShowArgError::Message(crate::i18n::trf(
             "invalid sound: {0} (expected none, done, or request)",
-            &[&value],
+            &[value],
         ))),
     }
 }

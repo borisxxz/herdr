@@ -67,7 +67,7 @@ fn plugin_link(args: &[String]) -> std::io::Result<i32> {
                 index += 1;
             }
             other => {
-                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&other]));
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[other]));
                 return Ok(2);
             }
         }
@@ -120,7 +120,7 @@ fn plugin_list(args: &[String]) -> std::io::Result<i32> {
                 plugin_id = Some(value);
             }
             other => {
-                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&other]));
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[other]));
                 return Ok(2);
             }
         }
@@ -180,7 +180,7 @@ fn parse_plugin_install_args(args: &[String]) -> Result<PluginInstallArgs, Strin
                 index += 1;
             }
             other if other.starts_with('-') || source_arg.is_some() => {
-                return Err(crate::i18n::trf("unknown option: {0}", &[&other]));
+                return Err(crate::i18n::trf("unknown option: {0}", &[other]));
             }
             other => {
                 source_arg = Some(other);
@@ -233,7 +233,7 @@ fn plugin_update(args: &[String]) -> std::io::Result<i32> {
         match arg.as_str() {
             "--yes" | "-y" => yes = true,
             other if other.starts_with('-') => {
-                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&other]));
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[other]));
                 return Ok(2);
             }
             _ => targets.push(arg.as_str()),
@@ -637,7 +637,7 @@ fn plugin_log_list(args: &[String]) -> std::io::Result<i32> {
                 limit = Some(parsed);
             }
             other => {
-                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&other]));
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[other]));
                 return Ok(2);
             }
         }
@@ -680,7 +680,7 @@ fn plugin_action_list(args: &[String]) -> std::io::Result<i32> {
                 plugin_id = Some(value);
             }
             other => {
-                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&other]));
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[other]));
                 return Ok(2);
             }
         }
@@ -707,7 +707,7 @@ fn plugin_action_invoke(args: &[String]) -> std::io::Result<i32> {
                 plugin_id = Some(value);
             }
             other => {
-                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&other]));
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[other]));
                 return Ok(2);
             }
         }
@@ -861,7 +861,7 @@ fn plugin_pane_open(args: &[String]) -> std::io::Result<i32> {
                 index += 1;
             }
             other => {
-                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&other]));
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[other]));
                 return Ok(2);
             }
         }
@@ -937,7 +937,7 @@ fn plugin_pane_close(args: &[String]) -> std::io::Result<i32> {
 
 fn required_value(args: &[String], index: &mut usize, flag: &str) -> Option<String> {
     let Some(value) = args.get(*index + 1) else {
-        eprintln!("{}", crate::i18n::trf("missing value for {0}", &[&flag]));
+        eprintln!("{}", crate::i18n::trf("missing value for {0}", &[flag]));
         return None;
     };
     *index += 2;
@@ -954,7 +954,7 @@ fn parse_pane_placement(value: &str) -> Option<PluginPanePlacement> {
         _ => {
             eprintln!(
                 "{}",
-                crate::i18n::trf("invalid pane placement: {0}", &[&value])
+                crate::i18n::trf("invalid pane placement: {0}", &[value])
             );
             None
         }
@@ -968,7 +968,7 @@ fn parse_split_direction(value: &str) -> Option<SplitDirection> {
         _ => {
             eprintln!(
                 "{}",
-                crate::i18n::trf("invalid split direction: {0}", &[&value])
+                crate::i18n::trf("invalid split direction: {0}", &[value])
             );
             None
         }
@@ -1128,12 +1128,12 @@ fn same_update_target(expected: &InstalledPluginInfo, current: &InstalledPluginI
 
 fn validate_github_segment(label: &str, value: &str) -> Result<(), String> {
     if value.is_empty() {
-        return Err(crate::i18n::trf("GitHub {0} must not be empty", &[&label]));
+        return Err(crate::i18n::trf("GitHub {0} must not be empty", &[label]));
     }
     if value == "." || value == ".." {
         return Err(crate::i18n::trf(
             "GitHub {0} is invalid: {1}",
-            &[&label, &value],
+            &[label, value],
         ));
     }
     if !value
@@ -1142,7 +1142,7 @@ fn validate_github_segment(label: &str, value: &str) -> Result<(), String> {
     {
         return Err(crate::i18n::trf(
             "GitHub {0} contains invalid characters: {1}",
-            &[&label, &value],
+            &[label, value],
         ));
     }
     Ok(())
@@ -1152,13 +1152,13 @@ fn validate_subdir_segment(value: &str) -> Result<(), String> {
     if value.is_empty() || value == "." || value == ".." {
         return Err(crate::i18n::trf(
             "invalid plugin subdir segment: {0}",
-            &[&value],
+            &[value],
         ));
     }
     if value.contains('\\') || value.contains('\0') {
         return Err(crate::i18n::trf(
             "invalid plugin subdir segment: {0}",
-            &[&value],
+            &[value],
         ));
     }
     Ok(())

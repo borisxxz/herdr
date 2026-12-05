@@ -70,7 +70,7 @@ fn pane_list(args: &[String]) -> std::io::Result<i32> {
                 index += 2;
             }
             other => {
-                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&other]));
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[other]));
                 return Ok(2);
             }
         }
@@ -126,7 +126,7 @@ fn parse_pane_current_args(
         match args[index].as_str() {
             "--pane" => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(crate::i18n::trf("missing value for {0}", &["--pane"]).into());
+                    return Err(crate::i18n::trf("missing value for {0}", &["--pane"]));
                 };
                 caller_pane_id = Some(super::normalize_pane_id(value));
                 index += 2;
@@ -135,7 +135,7 @@ fn parse_pane_current_args(
                 caller_pane_id = env_pane_id.map(super::normalize_pane_id);
                 index += 1;
             }
-            other => return Err(crate::i18n::trf("unknown option: {0}", &[&other])),
+            other => return Err(crate::i18n::trf("unknown option: {0}", &[other])),
         }
     }
     Ok(caller_pane_id)
@@ -240,7 +240,7 @@ fn parse_optional_current_pane_args(
         match args[index].as_str() {
             "--pane" => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(crate::i18n::trf("missing value for {0}", &["--pane"]).into());
+                    return Err(crate::i18n::trf("missing value for {0}", &["--pane"]));
                 };
                 pane_id = Some(super::normalize_pane_id(value));
                 index += 2;
@@ -249,7 +249,7 @@ fn parse_optional_current_pane_args(
                 pane_id = env_pane_id.map(super::normalize_pane_id);
                 index += 1;
             }
-            other => return Err(crate::i18n::trf("unknown option: {0}", &[&other])),
+            other => return Err(crate::i18n::trf("unknown option: {0}", &[other])),
         }
     }
     Ok(pane_id)
@@ -264,7 +264,7 @@ fn parse_pane_neighbor_args(args: &[String]) -> Result<PaneNeighborParams, Strin
         match args[index].as_str() {
             "--pane" => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(crate::i18n::trf("missing value for {0}", &["--pane"]).into());
+                    return Err(crate::i18n::trf("missing value for {0}", &["--pane"]));
                 };
                 pane_id = Some(super::normalize_pane_id(value));
                 index += 2;
@@ -275,12 +275,12 @@ fn parse_pane_neighbor_args(args: &[String]) -> Result<PaneNeighborParams, Strin
             }
             "--direction" => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(crate::i18n::trf("missing value for {0}", &["--direction"]).into());
+                    return Err(crate::i18n::trf("missing value for {0}", &["--direction"]));
                 };
                 direction = Some(parse_pane_direction(value)?);
                 index += 2;
             }
-            other => return Err(crate::i18n::trf("unknown option: {0}", &[&other])),
+            other => return Err(crate::i18n::trf("unknown option: {0}", &[other])),
         }
     }
 
@@ -314,7 +314,7 @@ fn parse_pane_resize_args(args: &[String]) -> Result<PaneResizeParams, String> {
         match args[index].as_str() {
             "--pane" => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(crate::i18n::trf("missing value for {0}", &["--pane"]).into());
+                    return Err(crate::i18n::trf("missing value for {0}", &["--pane"]));
                 };
                 pane_id = Some(super::normalize_pane_id(value));
                 index += 2;
@@ -325,25 +325,25 @@ fn parse_pane_resize_args(args: &[String]) -> Result<PaneResizeParams, String> {
             }
             "--direction" => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(crate::i18n::trf("missing value for {0}", &["--direction"]).into());
+                    return Err(crate::i18n::trf("missing value for {0}", &["--direction"]));
                 };
                 direction = Some(parse_pane_direction(value)?);
                 index += 2;
             }
             "--amount" => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(crate::i18n::trf("missing value for {0}", &["--amount"]).into());
+                    return Err(crate::i18n::trf("missing value for {0}", &["--amount"]));
                 };
                 let parsed = value
                     .parse::<f32>()
-                    .map_err(|_| crate::i18n::trf("invalid amount: {0}", &[&value]))?;
+                    .map_err(|_| crate::i18n::trf("invalid amount: {0}", &[value]))?;
                 if !parsed.is_finite() {
-                    return Err(crate::i18n::trf("invalid amount: {0}", &[&value]));
+                    return Err(crate::i18n::trf("invalid amount: {0}", &[value]));
                 }
                 amount = Some(parsed);
                 index += 2;
             }
-            other => return Err(crate::i18n::trf("unknown option: {0}", &[&other])),
+            other => return Err(crate::i18n::trf("unknown option: {0}", &[other])),
         }
     }
 
@@ -390,7 +390,7 @@ fn parse_pane_zoom_args(args: &[String]) -> Result<PaneZoomParams, String> {
         match args[index].as_str() {
             "--pane" => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(crate::i18n::trf("missing value for {0}", &["--pane"]).into());
+                    return Err(crate::i18n::trf("missing value for {0}", &["--pane"]));
                 };
                 pane_id = Some(super::normalize_pane_id(value));
                 index += 2;
@@ -429,7 +429,7 @@ fn parse_pane_zoom_args(args: &[String]) -> Result<PaneZoomParams, String> {
                 mode_seen = true;
                 index += 1;
             }
-            other => return Err(crate::i18n::trf("unknown option: {0}", &[&other])),
+            other => return Err(crate::i18n::trf("unknown option: {0}", &[other])),
         }
     }
 
@@ -489,14 +489,14 @@ fn parse_pane_read_args(args: &[String]) -> Result<PaneReadParams, String> {
         match args[index].as_str() {
             "--source" => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(crate::i18n::trf("missing value for {0}", &["--source"]).into());
+                    return Err(crate::i18n::trf("missing value for {0}", &["--source"]));
                 };
                 source = super::parse_read_source(value).map_err(|err| err.to_string())?;
                 index += 2;
             }
             "--lines" => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(crate::i18n::trf("missing value for {0}", &["--lines"]).into());
+                    return Err(crate::i18n::trf("missing value for {0}", &["--lines"]));
                 };
                 lines =
                     Some(super::parse_u32_flag("--lines", value).map_err(|err| err.to_string())?);
@@ -504,7 +504,7 @@ fn parse_pane_read_args(args: &[String]) -> Result<PaneReadParams, String> {
             }
             "--format" => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(crate::i18n::trf("missing value for {0}", &["--format"]).into());
+                    return Err(crate::i18n::trf("missing value for {0}", &["--format"]));
                 };
                 format = super::parse_read_format(value).map_err(|err| err.to_string())?;
                 index += 2;
@@ -519,11 +519,11 @@ fn parse_pane_read_args(args: &[String]) -> Result<PaneReadParams, String> {
                 index += 1;
             }
             option if option.starts_with('-') => {
-                return Err(crate::i18n::trf("unknown option: {0}", &[&option]));
+                return Err(crate::i18n::trf("unknown option: {0}", &[option]));
             }
             positional => {
                 if pane_id.is_some() {
-                    return Err(crate::i18n::trf("unexpected argument: {0}", &[&positional]));
+                    return Err(crate::i18n::trf("unexpected argument: {0}", &[positional]));
                 }
                 pane_id = Some(super::normalize_pane_id(positional));
                 index += 1;
@@ -575,7 +575,7 @@ fn parse_pane_input_args(
                     return Err(crate::i18n::tr("provide only one pane selector").into());
                 }
                 let Some(value) = args.get(index + 1) else {
-                    return Err(crate::i18n::trf("missing value for {0}", &["--pane"]).into());
+                    return Err(crate::i18n::trf("missing value for {0}", &["--pane"]));
                 };
                 pane_id = Some(super::normalize_pane_id(value));
                 index += 2;
@@ -594,18 +594,18 @@ fn parse_pane_input_args(
             "--right-click" => {
                 let Some(value) = args.get(index + 1) else {
                     return Err(
-                        crate::i18n::trf("missing value for {0}", &["--right-click"]).into(),
+                        crate::i18n::trf("missing value for {0}", &["--right-click"]),
                     );
                 };
                 right_click = Some(parse_right_click_target(value)?);
                 index += 2;
             }
             option if option.starts_with('-') => {
-                return Err(crate::i18n::trf("unknown option: {0}", &[&option]))
+                return Err(crate::i18n::trf("unknown option: {0}", &[option]))
             }
             positional => {
                 if pane_id.is_some() {
-                    return Err(crate::i18n::trf("unexpected argument: {0}", &[&positional]));
+                    return Err(crate::i18n::trf("unexpected argument: {0}", &[positional]));
                 }
                 pane_id = Some(super::normalize_pane_id(positional));
                 index += 1;
@@ -625,7 +625,7 @@ fn parse_right_click_target(value: &str) -> Result<PaneRightClickTarget, String>
         "pane" => Ok(PaneRightClickTarget::Pane),
         _ => Err(crate::i18n::trf(
             "invalid right-click target: {0}",
-            &[&value],
+            &[value],
         )),
     }
 }
@@ -668,7 +668,7 @@ fn parse_pane_split_args(
         match args[index].as_str() {
             "--pane" => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(crate::i18n::trf("missing value for {0}", &["--pane"]).into());
+                    return Err(crate::i18n::trf("missing value for {0}", &["--pane"]));
                 };
                 pane_id = Some(super::normalize_pane_id(value));
                 index += 2;
@@ -683,7 +683,7 @@ fn parse_pane_split_args(
             }
             "--direction" => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(crate::i18n::trf("missing value for {0}", &["--direction"]).into());
+                    return Err(crate::i18n::trf("missing value for {0}", &["--direction"]));
                 };
                 direction =
                     Some(super::parse_split_direction(value).map_err(|err| err.to_string())?);
@@ -691,20 +691,20 @@ fn parse_pane_split_args(
             }
             "--ratio" => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(crate::i18n::trf("missing value for {0}", &["--ratio"]).into());
+                    return Err(crate::i18n::trf("missing value for {0}", &["--ratio"]));
                 };
                 let parsed = value
                     .parse::<f32>()
-                    .map_err(|_| crate::i18n::trf("invalid ratio: {0}", &[&value]))?;
+                    .map_err(|_| crate::i18n::trf("invalid ratio: {0}", &[value]))?;
                 if !parsed.is_finite() {
-                    return Err(crate::i18n::trf("invalid ratio: {0}", &[&value]));
+                    return Err(crate::i18n::trf("invalid ratio: {0}", &[value]));
                 }
                 ratio = Some(parsed);
                 index += 2;
             }
             "--cwd" => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(crate::i18n::trf("missing value for {0}", &["--cwd"]).into());
+                    return Err(crate::i18n::trf("missing value for {0}", &["--cwd"]));
                 };
                 cwd = Some(value.clone());
                 index += 2;
@@ -712,7 +712,7 @@ fn parse_pane_split_args(
             "--right-click" => {
                 let Some(value) = args.get(index + 1) else {
                     return Err(
-                        crate::i18n::trf("missing value for {0}", &["--right-click"]).into(),
+                        crate::i18n::trf("missing value for {0}", &["--right-click"]),
                     );
                 };
                 right_click = parse_right_click_target(value)?;
@@ -728,13 +728,13 @@ fn parse_pane_split_args(
             }
             "--env" => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(crate::i18n::trf("missing value for {0}", &["--env"]).into());
+                    return Err(crate::i18n::trf("missing value for {0}", &["--env"]));
                 };
                 let (key, value) = super::parse_env_assignment(value)?;
                 env.insert(key, value);
                 index += 2;
             }
-            other => return Err(crate::i18n::trf("unknown option: {0}", &[&other])),
+            other => return Err(crate::i18n::trf("unknown option: {0}", &[other])),
         }
     }
 
@@ -806,7 +806,7 @@ fn parse_pane_move_args(args: &[String]) -> Result<PaneMoveParams, String> {
         match args[index].as_str() {
             "--tab" => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(crate::i18n::trf("missing value for {0}", &["--tab"]).into());
+                    return Err(crate::i18n::trf("missing value for {0}", &["--tab"]));
                 };
                 tab_id = Some(super::normalize_tab_id(value));
                 index += 2;
@@ -821,7 +821,7 @@ fn parse_pane_move_args(args: &[String]) -> Result<PaneMoveParams, String> {
             }
             "--workspace" => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(crate::i18n::trf("missing value for {0}", &["--workspace"]).into());
+                    return Err(crate::i18n::trf("missing value for {0}", &["--workspace"]));
                 };
                 workspace_id = Some(super::normalize_workspace_id(value));
                 index += 2;
@@ -829,7 +829,7 @@ fn parse_pane_move_args(args: &[String]) -> Result<PaneMoveParams, String> {
             "--target-pane" => {
                 let Some(value) = args.get(index + 1) else {
                     return Err(
-                        crate::i18n::trf("missing value for {0}", &["--target-pane"]).into(),
+                        crate::i18n::trf("missing value for {0}", &["--target-pane"]),
                     );
                 };
                 target_pane_id = Some(super::normalize_pane_id(value));
@@ -837,34 +837,34 @@ fn parse_pane_move_args(args: &[String]) -> Result<PaneMoveParams, String> {
             }
             "--split" => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(crate::i18n::trf("missing value for {0}", &["--split"]).into());
+                    return Err(crate::i18n::trf("missing value for {0}", &["--split"]));
                 };
                 split = Some(parse_split_direction(value)?);
                 index += 2;
             }
             "--ratio" => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(crate::i18n::trf("missing value for {0}", &["--ratio"]).into());
+                    return Err(crate::i18n::trf("missing value for {0}", &["--ratio"]));
                 };
                 let parsed = value
                     .parse::<f32>()
-                    .map_err(|_| crate::i18n::trf("invalid ratio: {0}", &[&value]))?;
+                    .map_err(|_| crate::i18n::trf("invalid ratio: {0}", &[value]))?;
                 if !parsed.is_finite() {
-                    return Err(crate::i18n::trf("invalid ratio: {0}", &[&value]));
+                    return Err(crate::i18n::trf("invalid ratio: {0}", &[value]));
                 }
                 ratio = Some(parsed);
                 index += 2;
             }
             "--label" => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(crate::i18n::trf("missing value for {0}", &["--label"]).into());
+                    return Err(crate::i18n::trf("missing value for {0}", &["--label"]));
                 };
                 label = Some(value.clone());
                 index += 2;
             }
             "--tab-label" => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(crate::i18n::trf("missing value for {0}", &["--tab-label"]).into());
+                    return Err(crate::i18n::trf("missing value for {0}", &["--tab-label"]));
                 };
                 tab_label = Some(value.clone());
                 index += 2;
@@ -877,7 +877,7 @@ fn parse_pane_move_args(args: &[String]) -> Result<PaneMoveParams, String> {
                 focus = false;
                 index += 1;
             }
-            other => return Err(crate::i18n::trf("unknown option: {0}", &[&other])),
+            other => return Err(crate::i18n::trf("unknown option: {0}", &[other])),
         }
     }
 
@@ -943,7 +943,7 @@ fn parse_pane_swap_args(args: &[String]) -> Result<PaneSwapParams, String> {
         match args[index].as_str() {
             "--pane" => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(crate::i18n::trf("missing value for {0}", &["--pane"]).into());
+                    return Err(crate::i18n::trf("missing value for {0}", &["--pane"]));
                 };
                 pane_id = Some(super::normalize_pane_id(value));
                 index += 2;
@@ -954,7 +954,7 @@ fn parse_pane_swap_args(args: &[String]) -> Result<PaneSwapParams, String> {
             }
             "--direction" => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(crate::i18n::trf("missing value for {0}", &["--direction"]).into());
+                    return Err(crate::i18n::trf("missing value for {0}", &["--direction"]));
                 };
                 direction = Some(parse_pane_direction(value)?);
                 index += 2;
@@ -962,7 +962,7 @@ fn parse_pane_swap_args(args: &[String]) -> Result<PaneSwapParams, String> {
             "--source-pane" => {
                 let Some(value) = args.get(index + 1) else {
                     return Err(
-                        crate::i18n::trf("missing value for {0}", &["--source-pane"]).into(),
+                        crate::i18n::trf("missing value for {0}", &["--source-pane"]),
                     );
                 };
                 source_pane_id = Some(super::normalize_pane_id(value));
@@ -971,13 +971,13 @@ fn parse_pane_swap_args(args: &[String]) -> Result<PaneSwapParams, String> {
             "--target-pane" => {
                 let Some(value) = args.get(index + 1) else {
                     return Err(
-                        crate::i18n::trf("missing value for {0}", &["--target-pane"]).into(),
+                        crate::i18n::trf("missing value for {0}", &["--target-pane"]),
                     );
                 };
                 target_pane_id = Some(super::normalize_pane_id(value));
                 index += 2;
             }
-            other => return Err(crate::i18n::trf("unknown option: {0}", &[&other])),
+            other => return Err(crate::i18n::trf("unknown option: {0}", &[other])),
         }
     }
 
@@ -1009,7 +1009,7 @@ fn parse_split_direction(value: &str) -> Result<SplitDirection, String> {
         "down" => Ok(SplitDirection::Down),
         _ => Err(crate::i18n::trf(
             "invalid split direction: {0} (expected right or down)",
-            &[&value],
+            &[value],
         )),
     }
 }
@@ -1022,7 +1022,7 @@ fn parse_pane_direction(value: &str) -> Result<PaneDirection, String> {
         "down" => Ok(PaneDirection::Down),
         _ => Err(crate::i18n::trf(
             "invalid pane direction: {0} (expected left, right, up, or down)",
-            &[&value],
+            &[value],
         )),
     }
 }
@@ -1110,7 +1110,7 @@ fn parse_pane_wait_output_args(args: &[String]) -> Result<PaneWaitForOutputParam
         match args[index].as_str() {
             option @ ("--match" | "--regex") => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(crate::i18n::trf("missing value for {0}", &[&option]));
+                    return Err(crate::i18n::trf("missing value for {0}", &[option]));
                 };
                 if matcher.is_some() {
                     return Err(
@@ -1130,14 +1130,14 @@ fn parse_pane_wait_output_args(args: &[String]) -> Result<PaneWaitForOutputParam
             }
             "--source" => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(crate::i18n::trf("missing value for {0}", &["--source"]).into());
+                    return Err(crate::i18n::trf("missing value for {0}", &["--source"]));
                 };
                 source = super::parse_read_source(value).map_err(|err| err.to_string())?;
                 index += 2;
             }
             "--lines" => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(crate::i18n::trf("missing value for {0}", &["--lines"]).into());
+                    return Err(crate::i18n::trf("missing value for {0}", &["--lines"]));
                 };
                 lines =
                     Some(super::parse_u32_flag("--lines", value).map_err(|err| err.to_string())?);
@@ -1145,7 +1145,7 @@ fn parse_pane_wait_output_args(args: &[String]) -> Result<PaneWaitForOutputParam
             }
             "--timeout" => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(crate::i18n::trf("missing value for {0}", &["--timeout"]).into());
+                    return Err(crate::i18n::trf("missing value for {0}", &["--timeout"]));
                 };
                 timeout_ms =
                     Some(super::parse_u64_flag("--timeout", value).map_err(|err| err.to_string())?);
@@ -1156,11 +1156,11 @@ fn parse_pane_wait_output_args(args: &[String]) -> Result<PaneWaitForOutputParam
                 index += 1;
             }
             option if option.starts_with('-') => {
-                return Err(crate::i18n::trf("unknown option: {0}", &[&option]));
+                return Err(crate::i18n::trf("unknown option: {0}", &[option]));
             }
             positional => {
                 if pane_id.is_some() {
-                    return Err(crate::i18n::trf("unexpected argument: {0}", &[&positional]));
+                    return Err(crate::i18n::trf("unexpected argument: {0}", &[positional]));
                 }
                 pane_id = Some(super::normalize_pane_id(positional));
                 index += 1;
@@ -1286,14 +1286,14 @@ fn pane_report_agent(args: &[String]) -> std::io::Result<i32> {
                 index += 2;
             }
             option if option.starts_with('-') => {
-                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&option]));
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[option]));
                 return Ok(2);
             }
             positional => {
                 if pane_id.is_some() {
                     eprintln!(
                         "{}",
-                        crate::i18n::trf("unexpected argument: {0}", &[&positional])
+                        crate::i18n::trf("unexpected argument: {0}", &[positional])
                     );
                     return Ok(2);
                 }
@@ -1436,14 +1436,14 @@ fn pane_report_agent_session(args: &[String]) -> std::io::Result<i32> {
                 index += 2;
             }
             option if option.starts_with('-') => {
-                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&option]));
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[option]));
                 return Ok(2);
             }
             positional => {
                 if pane_id.is_some() {
                     eprintln!(
                         "{}",
-                        crate::i18n::trf("unexpected argument: {0}", &[&positional])
+                        crate::i18n::trf("unexpected argument: {0}", &[positional])
                     );
                     return Ok(2);
                 }
@@ -1531,7 +1531,7 @@ fn pane_release_agent(args: &[String]) -> std::io::Result<i32> {
                 index += 2;
             }
             other => {
-                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&other]));
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[other]));
                 return Ok(2);
             }
         }
@@ -1725,7 +1725,7 @@ fn pane_report_metadata(args: &[String]) -> std::io::Result<i32> {
                 index += 2;
             }
             other => {
-                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&other]));
+                eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[other]));
                 return Ok(2);
             }
         }

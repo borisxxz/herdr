@@ -964,7 +964,7 @@ mod tests {
     fn startup_error_messages_keep_the_upstream_sentences() {
         let err = "argument 2 is not valid UTF-8";
         assert_two_part_message(
-            || startup_error(&err),
+            || startup_error(err),
             &["error: "],
             &format!("error: {err}"),
         );

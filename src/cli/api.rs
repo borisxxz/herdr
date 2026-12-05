@@ -45,7 +45,7 @@ fn api_schema(args: &[String]) -> std::io::Result<i32> {
             print_api_schema_help();
         }
         [other] if other.starts_with('-') => {
-            eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[&other]));
+            eprintln!("{}", crate::i18n::trf("unknown option: {0}", &[other]));
             return Ok(2);
         }
         _ => {
