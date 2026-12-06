@@ -34,8 +34,10 @@ pub(crate) const STABLE_UPDATE_MANIFEST_URL: &str =
 /// in the manifest. Remote installs consult the fork's manifest only for
 /// these platforms.
 pub(crate) const FORK_PUBLISHED_ASSET_KEYS: [&str; 1] = ["windows-x86_64"];
-const PREVIEW_UPDATE_MANIFEST_URL: &str =
-    "https://cnb.cool/boris007/herdr/-/git/raw/hmux/preview.json";
+// This fork does not publish a preview channel yet. When a `preview.json`
+// manifest is added to the repository root, set this to:
+// `Some("https://cnb.cool/boris007/herdr/-/git/raw/hmux/preview.json")`.
+const PREVIEW_UPDATE_MANIFEST_URL: Option<&str> = None;
 const HOMEBREW_FORMULA_API_URL: &str = "https://formulae.brew.sh/api/formula/herdr.json";
 const HERDR_UPDATE_COMMAND: &str = "herdr update";
 const HOMEBREW_UPDATE_COMMAND: &str = "brew update && brew upgrade herdr";
@@ -341,8 +343,17 @@ fn fetch_update_manifest() -> Result<UpdateManifest, String> {
     fetch_json_manifest(STABLE_UPDATE_MANIFEST_URL)
 }
 
+fn preview_channel_unavailable_message() -> &'static str {
+    crate::i18n::tr(
+        "preview channel is not published by this fork; use the stable channel instead.",
+    )
+}
+
 fn fetch_preview_manifest() -> Result<PreviewManifest, String> {
-    fetch_json_manifest(PREVIEW_UPDATE_MANIFEST_URL)
+    let Some(url) = PREVIEW_UPDATE_MANIFEST_URL else {
+        return Err(preview_channel_unavailable_message().to_string());
+    };
+    fetch_json_manifest(url)
 }
 
 fn fetch_json_manifest<T>(url: &str) -> Result<T, String>
@@ -1128,7 +1139,7 @@ pub(crate) fn parse_self_update_args(args: &[String]) -> Result<SelfUpdateOption
             "--help" | "-h" => {
                 return Err("usage: herdr update [--handoff]".to_string());
             }
-            _ => return Err(format!("unknown update option: {arg}")),
+            _ => return Err(crate::i18n::trf("unknown update option: {0}", &[arg])),
         }
     }
     Ok(options)
@@ -1147,22 +1158,35 @@ fn prompt_to_stop_old_servers_before_update(
     }
 
     eprintln!(
-        "Running sessions that must stop to use {}:",
-        release.label()
+        "{}",
+        crate::i18n::trf(
+            "Running sessions that must stop to use {0}:",
+            &[release.label()]
+        )
     );
     for plan in plans {
         eprintln!(
-            "  {}: server v{}",
-            plan.label(),
-            version_label(plan.server.version.as_deref())
+            "{}",
+            crate::i18n::trf(
+                "  {0}: server v{1}",
+                &[plan.label(), version_label(plan.server.version.as_deref())],
+            )
         );
     }
     eprintln!();
-    eprintln!("If you choose no, these sessions keep using the old server until you stop them.");
-    eprintln!("Stop the old server after installing? Stopping exits pane processes.");
+    eprintln!(
+        "{}",
+        crate::i18n::tr(
+            "If you choose no, these sessions keep using the old server until you stop them."
+        )
+    );
+    eprintln!(
+        "{}",
+        crate::i18n::tr("Stop the old server after installing? Stopping exits pane processes.")
+    );
 
     loop {
-        eprint!("stop after installing? [y/N] ");
+        eprint!("{}", crate::i18n::tr("stop after installing? [y/N] "));
         io::stderr()
             .flush()
             .map_err(|e| format!("failed to flush prompt: {e}"))?;
@@ -1178,7 +1202,7 @@ fn prompt_to_stop_old_servers_before_update(
         match input.trim().to_ascii_lowercase().as_str() {
             "y" | "yes" => return Ok(true),
             "" | "n" | "no" => return Ok(false),
-            _ => eprintln!("please answer y or n"),
+            _ => eprintln!("{}", crate::i18n::tr("please answer y or n")),
         }
     }
 }
@@ -1272,25 +1296,39 @@ fn prompt_to_complete_plain_update(
     let (singular, plural) = target_group_nouns(&plans);
     let noun = if plans.len() == 1 { singular } else { plural };
     eprintln!(
-        "To complete the update, Herdr must stop {} running {}.",
-        plans.len(),
-        noun
+        "{}",
+        crate::i18n::trf(
+            "To complete the update, Herdr must stop {0} running {1}.",
+            &[&plans.len().to_string(), crate::i18n::tr(noun)],
+        )
     );
-    eprintln!("This stops active pane processes, including shells, dev servers, and tests.");
+    eprintln!(
+        "{}",
+        crate::i18n::tr(
+            "This stops active pane processes, including shells, dev servers, and tests."
+        )
+    );
     for plan in plans {
         eprintln!(
-            "  {} {}: server v{}",
-            plan.target_noun(),
-            plan.label(),
-            version_label(plan.server.version.as_deref())
+            "{}",
+            crate::i18n::trf(
+                "  {0} {1}: server v{2}",
+                &[
+                    crate::i18n::tr(plan.target_noun()),
+                    plan.label(),
+                    version_label(plan.server.version.as_deref()),
+                ],
+            )
         );
     }
 
     loop {
         eprint!(
-            "Stop running {} and install {} now? [y/N] ",
-            noun,
-            release.label()
+            "{}",
+            crate::i18n::trf(
+                "Stop running {0} and install {1} now? [y/N] ",
+                &[crate::i18n::tr(noun), release.label()],
+            )
         );
         io::stderr()
             .flush()
@@ -1307,7 +1345,7 @@ fn prompt_to_complete_plain_update(
         if let Some(answer) = parse_stop_old_servers_after_update_response(&input, false) {
             return Ok(answer);
         }
-        eprintln!("please answer y or n");
+        eprintln!("{}", crate::i18n::tr("please answer y or n"));
     }
 }
 
@@ -1332,29 +1370,36 @@ fn print_running_session_update_summary(
     release: &ReleaseInfo,
     options: SelfUpdateOptions,
 ) {
-    eprintln!("running herdr targets:");
+    eprintln!("{}", crate::i18n::tr("running herdr targets:"));
     for plan in plans {
         if options.live_handoff {
             let capability = if server_supports_live_handoff(&plan.server) {
-                "handoff supported"
+                crate::i18n::tr("handoff supported")
             } else {
-                "too old for handoff"
+                crate::i18n::tr("too old for handoff")
             };
             eprintln!(
-                "  {}: server v{} ({})",
-                plan.label(),
-                version_label(plan.server.version.as_deref()),
-                capability
+                "{}",
+                crate::i18n::trf(
+                    "  {0}: server v{1} ({2})",
+                    &[
+                        plan.label(),
+                        version_label(plan.server.version.as_deref()),
+                        capability
+                    ],
+                )
             );
         } else {
             eprintln!(
-                "  {}: server v{}",
-                plan.label(),
-                version_label(plan.server.version.as_deref())
+                "{}",
+                crate::i18n::trf(
+                    "  {0}: server v{1}",
+                    &[plan.label(), version_label(plan.server.version.as_deref())],
+                )
             );
         }
     }
-    eprintln!("  update: {}", release.label());
+    eprintln!("{}", crate::i18n::trf("  update: {0}", &[release.label()]));
     eprintln!();
 }
 
@@ -1365,16 +1410,20 @@ fn live_handoff_running_server_for_update(
     updated_exe: &Path,
 ) -> Result<(), String> {
     eprintln!(
-        "asking {} {} to hand off live panes to the updated server...",
-        plan.target_noun(),
-        plan.label()
+        "{}",
+        crate::i18n::trf(
+            "asking {0} {1} to hand off live panes to the updated server...",
+            &[crate::i18n::tr(plan.target_noun()), plan.label()],
+        )
     );
     live_handoff_server_via_api_for_update_at(plan.socket_path(), updated_exe, release)?;
     wait_for_server_handoff_at(plan.socket_path(), SERVER_HANDOFF_CONFIRM_TIMEOUT, release)?;
     eprintln!(
-        "live handoff complete for {} {}; pane processes should still be running.",
-        plan.target_noun(),
-        plan.label()
+        "{}",
+        crate::i18n::trf(
+            "live handoff complete for {0} {1}; pane processes should still be running.",
+            &[crate::i18n::tr(plan.target_noun()), plan.label()],
+        )
     );
     Ok(())
 }
@@ -1410,28 +1459,48 @@ fn prompt_to_stop_old_server_after_failed_handoff(
     status: &crate::api::RuntimeStatus,
 ) -> Result<bool, String> {
     eprintln!(
-        "live handoff failed, but {} {} is still running with your panes.",
-        plan.target_noun(),
-        plan.label()
+        "{}",
+        crate::i18n::trf(
+            "live handoff failed, but {0} {1} is still running with your panes.",
+            &[crate::i18n::tr(plan.target_noun()), plan.label()],
+        )
     );
-    eprintln!("  server: v{}", version_label(status.version.as_deref()));
-    eprintln!("  installed: {}", release.label());
     eprintln!(
-        "you can keep using the old server, or stop it now so the next `herdr` start uses {}.",
-        release.label()
+        "{}",
+        crate::i18n::trf(
+            "  server: v{0}",
+            &[version_label(status.version.as_deref())]
+        )
     );
-    eprintln!("stopping the old server will exit its pane processes.");
+    eprintln!(
+        "{}",
+        crate::i18n::trf("  installed: {0}", &[release.label()])
+    );
+    eprintln!(
+        "{}",
+        crate::i18n::trf(
+            "you can keep using the old server, or stop it now so the next `herdr` start uses {0}.",
+            &[release.label()],
+        )
+    );
+    eprintln!(
+        "{}",
+        crate::i18n::tr("stopping the old server will exit its pane processes.")
+    );
 
     if !io::stdin().is_terminal() {
         eprintln!(
-            "not stopping the old server from a non-interactive update; run `{}` when you are ready.",
-            plan.stop_command()
+            "{}",
+            crate::i18n::trf(
+                "not stopping the old server from a non-interactive update; run `{0}` when you are ready.",
+                &[plan.stop_command().as_str()],
+            )
         );
         return Ok(false);
     }
 
     loop {
-        eprint!("stop the old server now? [y/N] ");
+        eprint!("{}", crate::i18n::tr("stop the old server now? [y/N] "));
         io::stderr()
             .flush()
             .map_err(|e| format!("failed to flush prompt: {e}"))?;
@@ -1447,7 +1516,7 @@ fn prompt_to_stop_old_server_after_failed_handoff(
         match input.trim().to_ascii_lowercase().as_str() {
             "y" | "yes" => return Ok(true),
             "" | "n" | "no" => return Ok(false),
-            _ => eprintln!("please answer y or n"),
+            _ => eprintln!("{}", crate::i18n::tr("please answer y or n")),
         }
     }
 }
@@ -1459,17 +1528,21 @@ fn recover_failed_live_handoff_for_update(
     error: &str,
 ) -> Result<RunningServerUpdateOutcome, String> {
     eprintln!(
-        "live handoff failed for {} {}: {error}",
-        plan.target_noun(),
-        plan.label()
+        "{}",
+        crate::i18n::trf(
+            "live handoff failed for {0} {1}: {2}",
+            &[crate::i18n::tr(plan.target_noun()), plan.label(), error],
+        )
     );
 
     match classify_failed_live_handoff_state_at(plan.socket_path(), release) {
         FailedHandoffServerState::UpdatedServerRunning => {
             eprintln!(
-                "the updated server is running for {} {}.",
-                plan.target_noun(),
-                plan.label()
+                "{}",
+                crate::i18n::trf(
+                    "the updated server is running for {0} {1}.",
+                    &[crate::i18n::tr(plan.target_noun()), plan.label()],
+                )
             );
             Ok(RunningServerUpdateOutcome::LiveHandoffComplete)
         }
@@ -1484,24 +1557,30 @@ fn recover_failed_live_handoff_for_update(
         FailedHandoffServerState::NoServerResponding => {
             if let Some(command) = plan.attach_command() {
                 eprintln!(
-                    "no herdr server is responding for session {}. the binary was updated; run `{command}` to start {}.",
-                    plan.label(),
-                    release.label()
+                    "{}",
+                    crate::i18n::trf(
+                        "no herdr server is responding for session {0}. the binary was updated; run `{1}` to start {2}.",
+                        &[plan.label(), command.as_str(), release.label()],
+                    )
                 );
             } else {
                 eprintln!(
-                    "no herdr server is responding at {}. the binary was updated; restart with the same socket override to use {}.",
-                    plan.socket_path().display(),
-                    release.label()
+                    "{}",
+                    crate::i18n::trf(
+                        "no herdr server is responding at {0}. the binary was updated; restart with the same socket override to use {1}.",
+                        &[plan.socket_path().display().to_string(), release.label()],
+                    )
                 );
             }
             Ok(RunningServerUpdateOutcome::FailedHandoffNoServer)
         }
         FailedHandoffServerState::Unknown(status_error) => {
             eprintln!(
-                "herdr could not determine server state for {} {} after the failed handoff: {status_error}",
-                plan.target_noun(),
-                plan.label()
+                "{}",
+                crate::i18n::trf(
+                    "herdr could not determine server state for {0} {1} after the failed handoff: {2}",
+                    &[crate::i18n::tr(plan.target_noun()), plan.label(), status_error.as_str()],
+                )
             );
             eprintln!("{}", reconnect_or_stop_guidance(plan));
             Ok(RunningServerUpdateOutcome::FailedHandoffUnknown)
@@ -1512,14 +1591,14 @@ fn recover_failed_live_handoff_for_update(
 #[cfg(not(windows))]
 fn reconnect_or_stop_guidance(plan: &RunningServerUpdatePlan) -> String {
     if let Some(command) = plan.attach_command() {
-        format!(
-            "if `{command}` does not reconnect cleanly, stop the old server with `{}` and run `{command}` again.",
-            plan.stop_command()
+        crate::i18n::trf(
+            "if `{0}` does not reconnect cleanly, stop the old server with `{1}` and run `{0}` again.",
+            &[command.as_str(), plan.stop_command().as_str()],
         )
     } else {
-        format!(
-            "if reconnecting with the same socket override does not work, stop the old server with `{}`.",
-            plan.stop_command()
+        crate::i18n::trf(
+            "if reconnecting with the same socket override does not work, stop the old server with `{0}`.",
+            &[plan.stop_command().as_str()],
         )
     }
 }
@@ -1689,7 +1768,13 @@ fn wait_for_server_shutdown_at(socket_path: &Path, timeout: Duration) -> Result<
 
 #[cfg(not(windows))]
 fn stop_running_server_for_update(plan: &RunningServerUpdatePlan) -> Result<(), String> {
-    eprintln!("stopping herdr {} {}...", plan.target_noun(), plan.label());
+    eprintln!(
+        "{}",
+        crate::i18n::trf(
+            "stopping herdr {0} {1}...",
+            &[crate::i18n::tr(plan.target_noun()), plan.label()],
+        )
+    );
     stop_server_via_api_at(plan.socket_path(), SERVER_STOP_RESPONSE_TIMEOUT)?;
     wait_for_server_shutdown_at(plan.socket_path(), SERVER_HANDOFF_CONFIRM_TIMEOUT)?;
     Ok(())
@@ -1789,7 +1874,7 @@ fn print_running_session_update_outcomes(
     release: &ReleaseInfo,
 ) {
     if outcomes.is_empty() {
-        eprintln!("run herdr again.");
+        eprintln!("{}", crate::i18n::tr("run herdr again."));
         return;
     }
 
@@ -1813,32 +1898,48 @@ fn print_running_session_update_outcomes(
             RunningServerUpdateOutcome::LiveHandoffComplete => {
                 if let Some(command) = &outcome.attach_command {
                     eprintln!(
-                        "session {} was replaced; reconnect clients with `{command}`.",
-                        outcome.session_label
+                        "{}",
+                        crate::i18n::trf(
+                            "session {0} was replaced; reconnect clients with `{1}`.",
+                            &[&outcome.session_label, command.as_str()],
+                        )
                     );
                 } else {
                     eprintln!(
-                        "server {} was replaced; reconnect using the same socket override.",
-                        outcome.session_label
+                        "{}",
+                        crate::i18n::trf(
+                            "server {0} was replaced; reconnect using the same socket override.",
+                            &[&outcome.session_label],
+                        )
                     );
                 }
             }
             RunningServerUpdateOutcome::RestartDeferred => {
                 eprintln!(
-                    "{} {} kept running.",
-                    outcome.target_noun, outcome.session_label
+                    "{}",
+                    crate::i18n::trf(
+                        "{0} {1} kept running.",
+                        &[crate::i18n::tr(outcome.target_noun), &outcome.session_label],
+                    )
                 );
-                eprintln!("Stopping exits active pane processes.");
+                eprintln!(
+                    "{}",
+                    crate::i18n::tr("Stopping exits active pane processes.")
+                );
                 match &outcome.attach_command {
                     Some(command) => eprintln!(
-                        "Run `{}`, then run `{command}` when ready to use {}.",
-                        outcome.stop_command,
-                        release.label()
+                        "{}",
+                        crate::i18n::trf(
+                            "Run `{0}`, then run `{1}` when ready to use {2}.",
+                            &[outcome.stop_command.as_str(), command.as_str(), release.label()],
+                        )
                     ),
                     None => eprintln!(
-                        "Run `{}`, then restart Herdr with the same socket override when ready to use {}.",
-                        outcome.stop_command,
-                        release.label()
+                        "{}",
+                        crate::i18n::trf(
+                            "Run `{0}`, then restart Herdr with the same socket override when ready to use {1}.",
+                            &[outcome.stop_command.as_str(), release.label()],
+                        )
                     ),
                 }
             }
@@ -1847,22 +1948,33 @@ fn print_running_session_update_outcomes(
             | RunningServerUpdateOutcome::FailedHandoffNoServer => {
                 if let Some(command) = &outcome.attach_command {
                     eprintln!(
-                        "session {} is stopped; run `{command}` again.",
-                        outcome.session_label
+                        "{}",
+                        crate::i18n::trf(
+                            "session {0} is stopped; run `{1}` again.",
+                            &[&outcome.session_label, command.as_str()],
+                        )
                     );
                 } else {
                     eprintln!(
-                        "server {} is stopped; restart it with the same socket override.",
-                        outcome.session_label
+                        "{}",
+                        crate::i18n::trf(
+                            "server {0} is stopped; restart it with the same socket override.",
+                            &[&outcome.session_label],
+                        )
                     );
                 }
             }
             RunningServerUpdateOutcome::FailedHandoffOldServerKept => {
                 eprintln!(
-                    "{} {} is still running server v{}.",
-                    outcome.target_noun,
-                    outcome.session_label,
-                    version_label(outcome.server_version.as_deref())
+                    "{}",
+                    crate::i18n::trf(
+                        "{0} {1} is still running server v{2}.",
+                        &[
+                            crate::i18n::tr(outcome.target_noun),
+                            &outcome.session_label,
+                            version_label(outcome.server_version.as_deref()),
+                        ],
+                    )
                 );
                 eprintln!(
                     "{}",
@@ -1875,13 +1987,23 @@ fn print_running_session_update_outcomes(
             RunningServerUpdateOutcome::FailedHandoffUnknown => {
                 if let Some(command) = &outcome.attach_command {
                     eprintln!(
-                        "session {} state is unclear; run `{command}`, or stop the old server with `{}` if reconnect fails.",
-                        outcome.session_label, outcome.stop_command
+                        "{}",
+                        crate::i18n::trf(
+                            "session {0} state is unclear; run `{1}`, or stop the old server with `{2}` if reconnect fails.",
+                            &[
+                                &outcome.session_label,
+                                command.as_str(),
+                                outcome.stop_command.as_str(),
+                            ],
+                        )
                     );
                 } else {
                     eprintln!(
-                        "server {} state is unclear; reconnect with the same socket override, or stop it with `{}` if reconnect fails.",
-                        outcome.session_label, outcome.stop_command
+                        "{}",
+                        crate::i18n::trf(
+                            "server {0} state is unclear; reconnect with the same socket override, or stop it with `{1}` if reconnect fails.",
+                            &[&outcome.session_label, outcome.stop_command.as_str()],
+                        )
                     );
                 }
             }
@@ -1955,11 +2077,15 @@ fn is_mise_managed_install() -> bool {
 }
 
 pub(crate) fn preview_channel_rejection_for_current_install() -> Option<&'static str> {
-    let Ok(current_exe) = env::current_exe() else {
-        return None;
-    };
-
-    preview_channel_rejection_for_exe_path(&current_exe)
+    if let Ok(current_exe) = env::current_exe() {
+        if let Some(reason) = preview_channel_rejection_for_exe_path(&current_exe) {
+            return Some(reason);
+        }
+    }
+    if PREVIEW_UPDATE_MANIFEST_URL.is_none() {
+        return Some(preview_channel_unavailable_message());
+    }
+    None
 }
 
 /// The sentence that tells how to update Herdr when the current install comes
@@ -2136,48 +2262,59 @@ pub fn self_update(options: SelfUpdateOptions) -> Result<Version, String> {
     if is_homebrew_managed_install() {
         if channel == UpdateChannel::Preview {
             return Err(
-                "self-update is disabled for Homebrew installs; preview is only available for direct Herdr installs".into(),
+                crate::i18n::tr("self-update is disabled for Homebrew installs; preview is only available for direct Herdr installs").into(),
             );
         }
-        return Err(format!(
-            "self-update is disabled for Homebrew installs; run `{HOMEBREW_UPDATE_COMMAND}`"
+        return Err(crate::i18n::trf(
+            "self-update is disabled for Homebrew installs; run `{0}`",
+            &[HOMEBREW_UPDATE_COMMAND],
         ));
     }
 
     if is_mise_managed_install() {
         if channel == UpdateChannel::Preview {
             return Err(
-                "self-update is disabled for mise installs; preview is only available for direct Herdr installs".into(),
+                crate::i18n::tr("self-update is disabled for mise installs; preview is only available for direct Herdr installs").into(),
             );
         }
-        return Err(format!(
-            "self-update is disabled for mise installs; run `{MISE_UPDATE_COMMAND}`"
+        return Err(crate::i18n::trf(
+            "self-update is disabled for mise installs; run `{0}`",
+            &[MISE_UPDATE_COMMAND],
         ));
     }
 
     if is_nix_managed_install() {
         if channel == UpdateChannel::Preview {
             return Err(
-                "self-update is disabled for Nix installs; preview is only available for direct Herdr installs".into(),
+                crate::i18n::tr("self-update is disabled for Nix installs; preview is only available for direct Herdr installs").into(),
             );
         }
         return Err(
-            "self-update is disabled for Nix installs; update with `nix profile upgrade` or update the flake input that provides Herdr".into(),
+            crate::i18n::tr("self-update is disabled for Nix installs; update with `nix profile upgrade` or update the flake input that provides Herdr").into(),
         );
     }
 
     if running_inside_herdr() {
-        return Err("run `herdr update` outside herdr after detaching from the session".into());
+        return Err(crate::i18n::tr(
+            "run `herdr update` outside herdr after detaching from the session",
+        )
+        .into());
     }
 
-    eprintln!("checking {} channel for updates...", channel.as_str());
+    eprintln!(
+        "{}",
+        crate::i18n::trf("checking {0} channel for updates...", &[channel.as_str()])
+    );
 
     let current = Version::current();
 
     let release = match check_latest()? {
         Some(r) => r,
         None => {
-            eprintln!("already up to date ({})", crate::build_info::version());
+            eprintln!(
+                "{}",
+                crate::i18n::trf("already up to date ({0})", &[&crate::build_info::version()])
+            );
             return Ok(current);
         }
     };
@@ -2194,22 +2331,31 @@ pub fn self_update(options: SelfUpdateOptions) -> Result<Version, String> {
         let _ = options;
 
         eprintln!(
-            "installing {} with the Windows installer...",
-            release.label()
+            "{}",
+            crate::i18n::trf(
+                "installing {0} with the Windows installer...",
+                &[release.label()]
+            )
         );
         if let Some(sha256) = &release.sha256 {
             tracing::debug!(sha256 = %sha256, "selected Windows update asset has checksum");
         }
-        eprintln!("downloading {}...", release.label());
+        eprintln!(
+            "{}",
+            crate::i18n::trf("downloading {0}...", &[release.label()])
+        );
         let downloaded_update = download_windows_update(&release)?;
-        eprintln!("downloaded {}", release.label());
+        eprintln!("{}", crate::i18n::trf("downloaded {0}", &[release.label()]));
         install_windows_update_with_installer(&release, &downloaded_update)?;
         let updated_exe = windows_installed_herdr_exe_path()?;
-        eprintln!("installed {}", release.label());
+        eprintln!("{}", crate::i18n::trf("installed {0}", &[release.label()]));
         print_outdated_integration_notice_with_updated_binary(&updated_exe);
         eprintln!(
-            "Open a new terminal, or reconnect SSH, then start Herdr again to use the updated client. Running servers remain active; restart them later only if you need server-side changes from {}.",
-            release.label()
+            "{}",
+            crate::i18n::trf(
+                "Open a new terminal, or reconnect SSH, then start Herdr again to use the updated client. Running servers remain active; restart them later only if you need server-side changes from {0}.",
+                &[release.label()],
+            )
         );
         print_saved_machine_update_notice();
     }
@@ -2220,19 +2366,27 @@ pub fn self_update(options: SelfUpdateOptions) -> Result<Version, String> {
         let server_update_decisions =
             confirm_running_server_update_action(running_server_plans, &release, options)?;
 
-        eprintln!("downloading {}...", release.label());
+        eprintln!(
+            "{}",
+            crate::i18n::trf("downloading {0}...", &[release.label()])
+        );
         let downloaded_update = download_update(&release)?;
         let updated_exe = downloaded_update.current_exe.clone();
-        eprintln!("downloaded {}", release.label());
+        eprintln!("{}", crate::i18n::trf("downloaded {0}", &[release.label()]));
         if !options.live_handoff
             && !prompt_to_complete_plain_update(&server_update_decisions, &release)?
         {
-            eprintln!("Herdr was not updated.");
-            eprintln!("Stop running Herdr sessions when ready, then run `herdr update` again.");
+            eprintln!("{}", crate::i18n::tr("Herdr was not updated."));
+            eprintln!(
+                "{}",
+                crate::i18n::tr(
+                    "Stop running Herdr sessions when ready, then run `herdr update` again."
+                )
+            );
             return Ok(current);
         }
         install_downloaded_update(downloaded_update)?;
-        eprintln!("installed {}", release.label());
+        eprintln!("{}", crate::i18n::trf("installed {0}", &[release.label()]));
         let server_update_decisions = if options.live_handoff {
             server_update_decisions
         } else {
@@ -2281,11 +2435,12 @@ fn saved_machine_update_notice_lines(
     }
     let mut lines = vec![
         String::new(),
-        "your SSH machines run their own herdr and may be older:".to_string(),
+        crate::i18n::tr("your SSH machines run their own herdr and may be older:").to_string(),
     ];
     lines.extend(labels.into_iter().map(|label| format!("  {label}")));
     lines.push(
-        "run `herdr update` on each one. it will tell you what to restart there.".to_string(),
+        crate::i18n::tr("run `herdr update` on each one. it will tell you what to restart there.")
+            .to_string(),
     );
     lines
 }
@@ -2303,7 +2458,7 @@ impl KeptServer<'_> {
     fn reconnect(&self) -> String {
         match self.attach_command {
             Some(attach) => format!("`{attach}`"),
-            None => "herdr with the same socket override".to_string(),
+            None => crate::i18n::tr("herdr with the same socket override").to_string(),
         }
     }
 }
@@ -2314,18 +2469,19 @@ fn kept_server_notice_lines(kept: &[KeptServer<'_>], release_label: &str) -> Vec
         [] => Vec::new(),
         [server] => vec![
             String::new(),
-            format!(
-                "your running server is still v{}. run {} to reconnect; everything keeps working.",
-                server.version,
-                server.reconnect()
+            crate::i18n::trf(
+                "your running server is still v{0}. run {1} to reconnect; everything keeps working.",
+                &[server.version, &server.reconnect()],
             ),
-            format!("server fixes in v{release_label} apply only after it restarts."),
-            format!(
-                "when your agents are idle, run `{}`, then {}.",
-                server.stop_command,
-                server.reconnect()
+            crate::i18n::trf(
+                "server fixes in v{0} apply only after it restarts.",
+                &[release_label],
             ),
-            "this closes running panes and their agents.".to_string(),
+            crate::i18n::trf(
+                "when your agents are idle, run `{0}`, then {1}.",
+                &[server.stop_command, &server.reconnect()],
+            ),
+            crate::i18n::tr("this closes running panes and their agents.").to_string(),
         ],
         servers => {
             let width = servers
@@ -2335,22 +2491,27 @@ fn kept_server_notice_lines(kept: &[KeptServer<'_>], release_label: &str) -> Vec
                 .unwrap_or(0);
             let mut lines = vec![
                 String::new(),
-                "your running servers are still older. reconnect as usual; everything keeps working."
-                    .to_string(),
-                format!("server fixes in v{release_label} apply only after each one restarts:"),
+                crate::i18n::tr(
+                    "your running servers are still older. reconnect as usual; everything keeps working.",
+                )
+                .to_string(),
+                crate::i18n::trf(
+                    "server fixes in v{0} apply only after each one restarts:",
+                    &[release_label],
+                ),
             ];
             lines.extend(servers.iter().map(|server| {
-                format!(
-                    "  {:<width$}  v{}  `{}`, then {}",
-                    server.label,
-                    server.version,
-                    server.stop_command,
-                    server.reconnect()
+                let label = format!("{:<width$}", server.label);
+                crate::i18n::trf(
+                    "  {0}  v{1}  `{2}`, then {3}",
+                    &[&label, server.version, server.stop_command, &server.reconnect()],
                 )
             }));
             lines.push(
-                "restart one when its agents are idle. this closes its panes and their agents."
-                    .to_string(),
+                crate::i18n::tr(
+                    "restart one when its agents are idle. this closes its panes and their agents.",
+                )
+                .to_string(),
             );
             lines
         }

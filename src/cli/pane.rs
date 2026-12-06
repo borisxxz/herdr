@@ -84,11 +84,11 @@ fn pane_list(args: &[String]) -> std::io::Result<i32> {
 
 fn pane_get(args: &[String]) -> std::io::Result<i32> {
     let Some(raw_pane_id) = args.first() else {
-        eprintln!("usage: herdr pane get <pane_id>");
+        eprintln!("{}", crate::i18n::usage("usage: herdr pane get <pane_id>"));
         return Ok(2);
     };
     if args.len() != 1 {
-        eprintln!("usage: herdr pane get <pane_id>");
+        eprintln!("{}", crate::i18n::usage("usage: herdr pane get <pane_id>"));
         return Ok(2);
     }
 
@@ -285,10 +285,9 @@ fn parse_pane_neighbor_args(args: &[String]) -> Result<PaneNeighborParams, Strin
     }
 
     let Some(direction) = direction else {
-        return Err(
-            "usage: herdr pane neighbor --direction left|right|up|down [--pane ID|--current]"
-                .into(),
-        );
+        return Err(crate::i18n::usage(
+            "usage: herdr pane neighbor --direction left|right|up|down [--pane ID|--current]",
+        ));
     };
 
     Ok(PaneNeighborParams { pane_id, direction })
@@ -296,7 +295,9 @@ fn parse_pane_neighbor_args(args: &[String]) -> Result<PaneNeighborParams, Strin
 
 fn parse_pane_focus_args(args: &[String]) -> Result<PaneFocusDirectionParams, String> {
     let params = parse_pane_neighbor_args(args).map_err(|_| {
-        "usage: herdr pane focus --direction left|right|up|down [--pane ID|--current]".to_string()
+        crate::i18n::usage(
+            "usage: herdr pane focus --direction left|right|up|down [--pane ID|--current]",
+        )
     })?;
     Ok(PaneFocusDirectionParams {
         pane_id: params.pane_id,
@@ -348,10 +349,9 @@ fn parse_pane_resize_args(args: &[String]) -> Result<PaneResizeParams, String> {
     }
 
     let Some(direction) = direction else {
-        return Err(
-            "usage: herdr pane resize --direction left|right|up|down [--amount FLOAT] [--pane ID|--current]"
-                .into(),
-        );
+        return Err(crate::i18n::usage(
+            "usage: herdr pane resize --direction left|right|up|down [--amount FLOAT] [--pane ID|--current]",
+        ));
     };
 
     Ok(PaneResizeParams {
@@ -438,11 +438,17 @@ fn parse_pane_zoom_args(args: &[String]) -> Result<PaneZoomParams, String> {
 
 fn pane_rename(args: &[String]) -> std::io::Result<i32> {
     let Some(raw_pane_id) = args.first() else {
-        eprintln!("usage: herdr pane rename <pane_id> <label>|--clear");
+        eprintln!(
+            "{}",
+            crate::i18n::usage("usage: herdr pane rename <pane_id> <label>|--clear")
+        );
         return Ok(2);
     };
     if args.len() < 2 {
-        eprintln!("usage: herdr pane rename <pane_id> <label>|--clear");
+        eprintln!(
+            "{}",
+            crate::i18n::usage("usage: herdr pane rename <pane_id> <label>|--clear")
+        );
         return Ok(2);
     }
     let label = if args.len() == 2 && args[1] == "--clear" {
@@ -532,7 +538,7 @@ fn parse_pane_read_args(args: &[String]) -> Result<PaneReadParams, String> {
     }
 
     let Some(pane_id) = pane_id else {
-        return Err(USAGE.into());
+        return Err(crate::i18n::usage(USAGE));
     };
 
     Ok(PaneReadParams {
@@ -615,8 +621,8 @@ fn parse_pane_input_args(
     }
 
     Ok(PaneInputSetParams {
-        pane_id: pane_id.ok_or(USAGE)?,
-        right_click: right_click.ok_or(USAGE)?,
+        pane_id: pane_id.ok_or_else(|| crate::i18n::usage(USAGE))?,
+        right_click: right_click.ok_or_else(|| crate::i18n::usage(USAGE))?,
     })
 }
 
@@ -741,10 +747,9 @@ fn parse_pane_split_args(
     }
 
     let Some(direction) = direction else {
-        return Err(
-            "usage: herdr pane split [<pane_id>|--pane ID|--current] --direction right|down [--ratio FLOAT] [--cwd PATH] [--env KEY=VALUE] [--right-click herdr|pane] [--focus] [--no-focus]"
-                .into(),
-        );
+        return Err(crate::i18n::usage(
+            "usage: herdr pane split [<pane_id>|--pane ID|--current] --direction right|down [--ratio FLOAT] [--cwd PATH] [--env KEY=VALUE] [--right-click herdr|pane] [--focus] [--no-focus]",
+        ));
     };
 
     Ok(PaneSplitParams {
@@ -931,8 +936,9 @@ fn parse_pane_move_args(args: &[String]) -> Result<PaneMoveParams, String> {
 }
 
 fn pane_move_usage() -> String {
-    "usage: herdr pane move <pane_id> --tab <tab_id> --split right|down [--target-pane ID] [--ratio FLOAT] [--focus|--no-focus]\n       herdr pane move <pane_id> --new-tab [--workspace ID] [--label TEXT] [--focus|--no-focus]\n       herdr pane move <pane_id> --new-workspace [--label TEXT] [--tab-label TEXT] [--focus|--no-focus]"
-        .into()
+    crate::i18n::usage(
+        "usage: herdr pane move <pane_id> --tab <tab_id> --split right|down [--target-pane ID] [--ratio FLOAT] [--focus|--no-focus]\n       herdr pane move <pane_id> --new-tab [--workspace ID] [--label TEXT] [--focus|--no-focus]\n       herdr pane move <pane_id> --new-workspace [--label TEXT] [--tab-label TEXT] [--focus|--no-focus]",
+    )
 }
 
 fn parse_pane_swap_args(args: &[String]) -> Result<PaneSwapParams, String> {
@@ -1001,10 +1007,9 @@ fn parse_pane_swap_args(args: &[String]) -> Result<PaneSwapParams, String> {
                 ..PaneSwapParams::default()
             })
         }
-        _ => Err(
-            "usage: herdr pane swap --direction left|right|up|down [--pane ID|--current]\n       herdr pane swap --source-pane ID --target-pane ID"
-                .into(),
-        ),
+        _ => Err(crate::i18n::usage(
+            "usage: herdr pane swap --direction left|right|up|down [--pane ID|--current]\n       herdr pane swap --source-pane ID --target-pane ID",
+        )),
     }
 }
 
@@ -1034,11 +1039,17 @@ fn parse_pane_direction(value: &str) -> Result<PaneDirection, String> {
 
 fn pane_close(args: &[String]) -> std::io::Result<i32> {
     let Some(raw_pane_id) = args.first() else {
-        eprintln!("usage: herdr pane close <pane_id>");
+        eprintln!(
+            "{}",
+            crate::i18n::usage("usage: herdr pane close <pane_id>")
+        );
         return Ok(2);
     };
     if args.len() != 1 {
-        eprintln!("usage: herdr pane close <pane_id>");
+        eprintln!(
+            "{}",
+            crate::i18n::usage("usage: herdr pane close <pane_id>")
+        );
         return Ok(2);
     }
 
@@ -1047,7 +1058,10 @@ fn pane_close(args: &[String]) -> std::io::Result<i32> {
 
 fn pane_send_text(args: &[String]) -> std::io::Result<i32> {
     if args.len() < 2 {
-        eprintln!("usage: herdr pane send-text <pane_id> <text>");
+        eprintln!(
+            "{}",
+            crate::i18n::usage("usage: herdr pane send-text <pane_id> <text>")
+        );
         return Ok(2);
     }
 
@@ -1058,7 +1072,10 @@ fn pane_send_text(args: &[String]) -> std::io::Result<i32> {
 
 fn pane_send_keys(args: &[String]) -> std::io::Result<i32> {
     if args.len() < 2 {
-        eprintln!("usage: herdr pane send-keys <pane_id> <key> [key ...]");
+        eprintln!(
+            "{}",
+            crate::i18n::usage("usage: herdr pane send-keys <pane_id> <key> [key ...]")
+        );
         return Ok(2);
     }
 
@@ -1069,7 +1086,10 @@ fn pane_send_keys(args: &[String]) -> std::io::Result<i32> {
 
 fn pane_run(args: &[String]) -> std::io::Result<i32> {
     if args.len() < 2 {
-        eprintln!("usage: herdr pane run <pane_id> <command>");
+        eprintln!(
+            "{}",
+            crate::i18n::usage("usage: herdr pane run <pane_id> <command>")
+        );
         return Ok(2);
     }
 
@@ -1173,7 +1193,7 @@ fn parse_pane_wait_output_args(args: &[String]) -> Result<PaneWaitForOutputParam
         }
     }
     let Some(pane_id) = pane_id else {
-        return Err(USAGE.into());
+        return Err(crate::i18n::usage(USAGE));
     };
     let Some(matcher) = matcher else {
         return Err(crate::i18n::tr("missing required --match or --regex").into());
@@ -1309,7 +1329,7 @@ fn pane_report_agent(args: &[String]) -> std::io::Result<i32> {
     }
 
     let Some(pane_id) = pane_id else {
-        eprintln!("{USAGE}");
+        eprintln!("{}", crate::i18n::usage(USAGE));
         return Ok(2);
     };
     let Some(source) = source.and_then(|source| {
@@ -1459,7 +1479,7 @@ fn pane_report_agent_session(args: &[String]) -> std::io::Result<i32> {
     }
 
     let Some(pane_id) = pane_id else {
-        eprintln!("{USAGE}");
+        eprintln!("{}", crate::i18n::usage(USAGE));
         return Ok(2);
     };
     let Some(source) = source.and_then(|source| {
@@ -1493,7 +1513,12 @@ fn pane_report_agent_session(args: &[String]) -> std::io::Result<i32> {
 
 fn pane_release_agent(args: &[String]) -> std::io::Result<i32> {
     let Some(raw_pane_id) = args.first() else {
-        eprintln!("usage: herdr pane release-agent <pane_id> --source ID --agent LABEL [--seq N]");
+        eprintln!(
+            "{}",
+            crate::i18n::usage(
+                "usage: herdr pane release-agent <pane_id> --source ID --agent LABEL [--seq N]"
+            )
+        );
         return Ok(2);
     };
 
@@ -1567,7 +1592,12 @@ fn pane_release_agent(args: &[String]) -> std::io::Result<i32> {
 
 fn pane_report_metadata(args: &[String]) -> std::io::Result<i32> {
     let Some(raw_pane_id) = args.first() else {
-        eprintln!("usage: herdr pane report-metadata <pane_id> --source ID [--agent LABEL] [--applies-to-source ID] [--title TEXT|--clear-title] [--display-agent TEXT|--clear-display-agent] [--state-label STATUS=TEXT] [--clear-state-labels] [--token NAME=VALUE] [--clear-token NAME] [--seq N] [--ttl-ms N]");
+        eprintln!(
+            "{}",
+            crate::i18n::usage(
+                "usage: herdr pane report-metadata <pane_id> --source ID [--agent LABEL] [--applies-to-source ID] [--title TEXT|--clear-title] [--display-agent TEXT|--clear-display-agent] [--state-label STATUS=TEXT] [--clear-state-labels] [--token NAME=VALUE] [--clear-token NAME] [--seq N] [--ttl-ms N]"
+            )
+        );
         return Ok(2);
     };
 
@@ -1799,7 +1829,7 @@ fn pane_report_metadata(args: &[String]) -> std::io::Result<i32> {
 }
 
 fn print_pane_help() {
-    eprintln!("herdr pane commands:");
+    eprintln!("{}", crate::i18n::tr("herdr pane commands:"));
     eprintln!("  herdr pane list [--workspace <workspace_id>]");
     eprintln!("  herdr pane current [--pane ID|--current]");
     eprintln!("  herdr pane get <pane_id>");

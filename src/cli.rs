@@ -45,15 +45,27 @@ const TERMINAL_SESSION_OBSERVE_USAGE: &str =
     "usage: herdr terminal session observe <target> [--cols N] [--rows N]";
 const TERMINAL_SESSION_CONTROL_USAGE: &str =
     "usage: herdr terminal session control <target> [--takeover] [--cols N] [--rows N]";
-pub(crate) const AGENT_HELP_FOOTER: &str = concat!(
-    "Are you an AI? Use these resources ONLY IF your task specifically asks you to:\n",
-    "  Help a human understand or set up Herdr for the first time:\n",
-    "    https://herdr.dev/agent-guide.md\n",
-    "  Debug or investigate a problem with Herdr:\n",
-    "    https://herdr.dev/llms.txt\n",
-    "  Control Herdr panes, agents, or workspaces:\n",
-    "    SKIP if a Herdr skill is already in your context. Otherwise run: herdr --skill",
-);
+/// The footer of the help pages, written for AI assistants that run herdr
+/// for a user. Like the rest of the help, it follows the interface language.
+pub(crate) fn agent_help_footer() -> String {
+    [
+        crate::i18n::tr(
+            "Are you an AI? Use these resources ONLY IF your task specifically asks you to:",
+        )
+        .to_string(),
+        crate::i18n::tr("  Help a human understand or set up Herdr for the first time:")
+            .to_string(),
+        "    https://herdr.dev/agent-guide.md".to_string(),
+        crate::i18n::tr("  Debug or investigate a problem with Herdr:").to_string(),
+        "    https://herdr.dev/llms.txt".to_string(),
+        crate::i18n::tr("  Control Herdr panes, agents, or workspaces:").to_string(),
+        crate::i18n::tr(
+            "    SKIP if a Herdr skill is already in your context. Otherwise run: herdr --skill",
+        )
+        .to_string(),
+    ]
+    .join("\n")
+}
 
 pub(crate) fn parse_token_assignment(raw: &str) -> Result<(String, Option<String>), String> {
     let Some((key, value)) = raw.split_once('=') else {
@@ -197,7 +209,10 @@ fn update_failed_error(err: &str) -> String {
 /// Chinese note.
 fn channel_set(args: &[String]) -> std::io::Result<i32> {
     let Some(channel) = parse_channel_set_arg(args) else {
-        eprintln!("usage: herdr channel set <stable|preview>");
+        eprintln!(
+            "{}",
+            crate::i18n::usage("usage: herdr channel set <stable|preview>")
+        );
         return Ok(2);
     };
 
@@ -238,8 +253,11 @@ fn channel_set(args: &[String]) -> std::io::Result<i32> {
     }
     std::fs::write(&path, updated)?;
     println!(
-        "Herdr update channel set to {channel} in {}.",
-        path.display()
+        "{}",
+        crate::i18n::trf(
+            "Herdr update channel set to {0} in {1}.",
+            &[channel, &path.display().to_string()]
+        )
     );
 
     match channel_set_install_action(
@@ -298,9 +316,15 @@ fn channel_set_install_action(
 }
 
 fn print_channel_help() {
-    eprintln!("herdr channel commands:");
-    eprintln!("  herdr channel show                  print the configured update channel");
-    eprintln!("  herdr channel set <stable|preview>  choose the update channel");
+    eprintln!("{}", crate::i18n::tr("herdr channel commands:"));
+    eprintln!(
+        "  herdr channel show                  {}",
+        crate::i18n::tr("print the configured update channel")
+    );
+    eprintln!(
+        "  herdr channel set <stable|preview>  {}",
+        crate::i18n::tr("choose the update channel")
+    );
 }
 
 fn run_config_command(args: &[String]) -> std::io::Result<i32> {
@@ -327,20 +351,20 @@ fn config_check(args: &[String]) -> std::io::Result<i32> {
     match args {
         [] => {}
         [flag] if matches!(flag.as_str(), "help" | "--help" | "-h") => {
-            eprintln!("usage: herdr config check");
+            eprintln!("{}", crate::i18n::usage("usage: herdr config check"));
             return Ok(0);
         }
         _ => {
-            eprintln!("usage: herdr config check");
+            eprintln!("{}", crate::i18n::usage("usage: herdr config check"));
             return Ok(2);
         }
     }
 
     let diagnostics = crate::config::Config::load().diagnostics;
     if diagnostics.is_empty() {
-        println!("config: ok");
+        println!("{}", crate::i18n::tr("config: ok"));
     } else {
-        println!("config: issues found");
+        println!("{}", crate::i18n::tr("config: issues found"));
         for diagnostic in &diagnostics {
             println!("{diagnostic}");
         }
@@ -381,15 +405,18 @@ fn keybinding_removal_rejected_error(
 
 fn config_reset_keys(args: &[String]) -> std::io::Result<i32> {
     if !args.is_empty() {
-        eprintln!("usage: herdr config reset-keys");
+        eprintln!("{}", crate::i18n::usage("usage: herdr config reset-keys"));
         return Ok(2);
     }
 
     let path = crate::config::config_path();
     if !path.exists() {
         println!(
-            "No config file found at {}. Built-in v2 keybindings already apply.",
-            path.display()
+            "{}",
+            crate::i18n::trf(
+                "No config file found at {0}. Built-in v2 keybindings already apply.",
+                &[&path.display().to_string()]
+            )
         );
         return Ok(0);
     }
@@ -415,8 +442,11 @@ fn config_reset_keys(args: &[String]) -> std::io::Result<i32> {
 
     if !table.contains_key("keys") {
         println!(
-            "No [keys] config found in {}. Built-in v2 keybindings already apply.",
-            path.display()
+            "{}",
+            crate::i18n::trf(
+                "No [keys] config found in {0}. Built-in v2 keybindings already apply.",
+                &[&path.display().to_string()]
+            )
         );
         return Ok(0);
     }
@@ -441,17 +471,38 @@ fn config_reset_keys(args: &[String]) -> std::io::Result<i32> {
     std::fs::copy(&path, &backup_path)?;
     std::fs::write(&path, updated)?;
 
-    println!("Created backup: {}", backup_path.display());
     println!(
-        "Removed [keys], [keys.indexed], and [[keys.command]] from {}.",
-        path.display()
+        "{}",
+        crate::i18n::trf("Created backup: {0}", &[&backup_path.display().to_string()])
     );
-    println!("Built-in v2 keybindings will apply after Herdr restarts or reloads config.");
-    println!("If a Herdr server is running, run `herdr server reload-config` to apply this now.");
     println!(
-        "To restore: cp {} {}",
-        backup_path.display(),
-        path.display()
+        "{}",
+        crate::i18n::trf(
+            "Removed [keys], [keys.indexed], and [[keys.command]] from {0}.",
+            &[&path.display().to_string()]
+        )
+    );
+    println!(
+        "{}",
+        crate::i18n::tr(
+            "Built-in v2 keybindings will apply after Herdr restarts or reloads config."
+        )
+    );
+    println!(
+        "{}",
+        crate::i18n::tr(
+            "If a Herdr server is running, run `herdr server reload-config` to apply this now."
+        )
+    );
+    println!(
+        "{}",
+        crate::i18n::trf(
+            "To restore: cp {0} {1}",
+            &[
+                &backup_path.display().to_string(),
+                &path.display().to_string()
+            ]
+        )
     );
     Ok(0)
 }
@@ -516,10 +567,16 @@ fn session_attach_help(args: &[String]) -> std::io::Result<i32> {
         args.first().map(String::as_str),
         Some("help" | "--help" | "-h")
     ) {
-        eprintln!("usage: herdr session attach <name>");
+        eprintln!(
+            "{}",
+            crate::i18n::usage("usage: herdr session attach <name>")
+        );
         return Ok(0);
     }
-    eprintln!("usage: herdr session attach <name>");
+    eprintln!(
+        "{}",
+        crate::i18n::usage("usage: herdr session attach <name>")
+    );
     Ok(2)
 }
 
@@ -562,7 +619,10 @@ fn session_stop(args: &[String]) -> std::io::Result<i32> {
                     "session": session,
                 }));
             } else {
-                println!("stopped session {}", session.name);
+                println!(
+                    "{}",
+                    crate::i18n::trf("stopped session {0}", &[&session.name])
+                );
             }
             Ok(0)
         }
@@ -588,7 +648,10 @@ fn session_delete(args: &[String]) -> std::io::Result<i32> {
                     "session": session,
                 }));
             } else {
-                println!("deleted session {}", session.name);
+                println!(
+                    "{}",
+                    crate::i18n::trf("deleted session {0}", &[&session.name])
+                );
             }
             Ok(0)
         }
@@ -616,13 +679,13 @@ fn terminal_session(args: &[String]) -> std::io::Result<i32> {
         Some("control") => terminal_session_control(&args[1..]),
         Some("observe") => terminal_session_observe(&args[1..]),
         Some("help" | "--help" | "-h") => {
-            eprintln!("{TERMINAL_SESSION_CONTROL_USAGE}");
-            eprintln!("{TERMINAL_SESSION_OBSERVE_USAGE}");
+            eprintln!("{}", crate::i18n::usage(TERMINAL_SESSION_CONTROL_USAGE));
+            eprintln!("{}", crate::i18n::usage(TERMINAL_SESSION_OBSERVE_USAGE));
             Ok(0)
         }
         _ => {
-            eprintln!("{TERMINAL_SESSION_CONTROL_USAGE}");
-            eprintln!("{TERMINAL_SESSION_OBSERVE_USAGE}");
+            eprintln!("{}", crate::i18n::usage(TERMINAL_SESSION_CONTROL_USAGE));
+            eprintln!("{}", crate::i18n::usage(TERMINAL_SESSION_OBSERVE_USAGE));
             Ok(2)
         }
     }
@@ -680,11 +743,11 @@ fn parse_terminal_session_options(
         args.first().map(|arg| arg.as_str()),
         Some("help" | "--help" | "-h")
     ) {
-        eprintln!("{usage}");
+        eprintln!("{}", crate::i18n::usage(usage));
         return Ok(Err(0));
     }
     let Some(target) = args.first() else {
-        eprintln!("{usage}");
+        eprintln!("{}", crate::i18n::usage(usage));
         return Ok(Err(2));
     };
 
@@ -700,7 +763,7 @@ fn parse_terminal_session_options(
             }
             "--cols" => {
                 let Some(value) = args.get(i + 1) else {
-                    eprintln!("{usage}");
+                    eprintln!("{}", crate::i18n::usage(usage));
                     return Ok(Err(2));
                 };
                 cols = parse_terminal_dimension(value, "--cols")?;
@@ -708,14 +771,14 @@ fn parse_terminal_session_options(
             }
             "--rows" => {
                 let Some(value) = args.get(i + 1) else {
-                    eprintln!("{usage}");
+                    eprintln!("{}", crate::i18n::usage(usage));
                     return Ok(Err(2));
                 };
                 rows = parse_terminal_dimension(value, "--rows")?;
                 i += 2;
             }
             "help" | "--help" | "-h" => {
-                eprintln!("{usage}");
+                eprintln!("{}", crate::i18n::usage(usage));
                 return Ok(Err(0));
             }
             other => {
@@ -726,7 +789,7 @@ fn parse_terminal_session_options(
                         &[command, other]
                     )
                 );
-                eprintln!("{usage}");
+                eprintln!("{}", crate::i18n::usage(usage));
                 return Ok(Err(2));
             }
         }
@@ -763,7 +826,10 @@ fn terminal_title(args: &[String]) -> std::io::Result<i32> {
     match args.first().map(|arg| arg.as_str()) {
         Some("set") => {
             if args.len() != 2 {
-                eprintln!("usage: herdr terminal title set <title>");
+                eprintln!(
+                    "{}",
+                    crate::i18n::usage("usage: herdr terminal title set <title>")
+                );
                 return Ok(2);
             }
             print_response(&send_request(&Request {
@@ -775,7 +841,10 @@ fn terminal_title(args: &[String]) -> std::io::Result<i32> {
         }
         Some("clear") => {
             if args.len() != 1 {
-                eprintln!("usage: herdr terminal title clear");
+                eprintln!(
+                    "{}",
+                    crate::i18n::usage("usage: herdr terminal title clear")
+                );
                 return Ok(2);
             }
             print_response(&send_request(&Request {
@@ -784,12 +853,18 @@ fn terminal_title(args: &[String]) -> std::io::Result<i32> {
             })?)
         }
         Some("help" | "--help" | "-h") => {
-            eprintln!("usage: herdr terminal title set <title>");
+            eprintln!(
+                "{}",
+                crate::i18n::usage("usage: herdr terminal title set <title>")
+            );
             eprintln!("       herdr terminal title clear");
             Ok(0)
         }
         _ => {
-            eprintln!("usage: herdr terminal title set <title>");
+            eprintln!(
+                "{}",
+                crate::i18n::usage("usage: herdr terminal title set <title>")
+            );
             eprintln!("       herdr terminal title clear");
             Ok(2)
         }
@@ -798,7 +873,7 @@ fn terminal_title(args: &[String]) -> std::io::Result<i32> {
 
 pub(super) fn parse_attach_target(args: &[String], usage: &str) -> Result<(String, bool), i32> {
     let Some(target) = args.first() else {
-        eprintln!("{usage}");
+        eprintln!("{}", crate::i18n::usage(usage));
         return Err(2);
     };
     let mut takeover = false;
@@ -806,7 +881,7 @@ pub(super) fn parse_attach_target(args: &[String], usage: &str) -> Result<(Strin
         match arg.as_str() {
             "--takeover" => takeover = true,
             "help" | "--help" | "-h" => {
-                eprintln!("{usage}");
+                eprintln!("{}", crate::i18n::usage(usage));
                 return Err(0);
             }
             other => {
@@ -1051,7 +1126,7 @@ fn parse_session_json_only(args: &[String], usage: &str) -> Result<bool, i32> {
         [] => Ok(false),
         [flag] if flag == "--json" => Ok(true),
         _ => {
-            eprintln!("{usage}");
+            eprintln!("{}", crate::i18n::usage(usage));
             Err(2)
         }
     }
@@ -1069,13 +1144,13 @@ fn parse_session_name_and_json(args: &[String], usage: &str) -> Result<(String, 
         } else if name.is_none() {
             name = Some(arg.clone());
         } else {
-            eprintln!("{usage}");
+            eprintln!("{}", crate::i18n::usage(usage));
             return Err(2);
         }
     }
 
     let Some(name) = name else {
-        eprintln!("{usage}");
+        eprintln!("{}", crate::i18n::usage(usage));
         return Err(2);
     };
     Ok((name, json))
@@ -1117,28 +1192,42 @@ fn print_session_error(code: &str, message: &str) {
 }
 
 fn print_config_help() {
-    eprintln!("herdr config commands:");
-    eprintln!("  herdr config check  validate config.toml and print diagnostics");
-    eprintln!("  herdr config reset-keys  back up config.toml and remove custom keybindings");
+    eprintln!("{}", crate::i18n::tr("herdr config commands:"));
+    eprintln!(
+        "  herdr config check  {}",
+        crate::i18n::tr("validate config.toml and print diagnostics")
+    );
+    eprintln!(
+        "  herdr config reset-keys  {}",
+        crate::i18n::tr("back up config.toml and remove custom keybindings")
+    );
 }
 
 fn print_terminal_help() {
-    eprintln!("herdr terminal commands:");
+    eprintln!("{}", crate::i18n::tr("herdr terminal commands:"));
     eprintln!("  herdr terminal attach <terminal_id> [--takeover]");
     eprintln!("  herdr terminal session control <target> [--takeover] [--cols N] [--rows N]");
     eprintln!("  herdr terminal session observe <target> [--cols N] [--rows N]");
     eprintln!("  herdr terminal title set <title>");
     eprintln!("  herdr terminal title clear");
-    eprintln!("  detach from direct attach with ctrl+b q; send literal ctrl+b with ctrl+b ctrl+b");
+    eprintln!(
+        "{}",
+        crate::i18n::tr(
+            "  detach from direct attach with ctrl+b q; send literal ctrl+b with ctrl+b ctrl+b"
+        )
+    );
 }
 
 fn print_session_help() {
-    eprintln!("herdr session commands:");
+    eprintln!("{}", crate::i18n::tr("herdr session commands:"));
     eprintln!("  herdr session list [--json]");
     eprintln!("  herdr session attach <name>");
     eprintln!("  herdr session stop <name> [--json]");
     eprintln!("  herdr session delete <name> [--json]");
-    eprintln!("  use 'default' as <name> to target the default session for stop");
+    eprintln!(
+        "{}",
+        crate::i18n::tr("  use 'default' as <name> to target the default session for stop")
+    );
 }
 
 fn _print_json<T: Serialize>(value: &T) {

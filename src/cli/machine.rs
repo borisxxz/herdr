@@ -7,22 +7,35 @@ use serde::Serialize;
 
 use crate::client::endpoint::{EndpointCatalog, ProfileId, MAX_LABEL_BYTES};
 
-const HELP: &str = "Usage:
-  herdr machine list [--json]
+/// The help of `herdr machine`. The synopsis lines are command syntax and
+/// stay as they are; the heading and the notes follow the interface language.
+fn help_text() -> String {
+    const SYNOPSIS: &str = "  herdr machine list [--json]
   herdr machine status [<label-or-id>] [--json]
   herdr machine reconnect <label-or-id>
   herdr machine add <ssh-target> [--label <label>] [--remote-session <name>]
   herdr machine rename <profile-id> --label <label>
   herdr machine remove <profile-id>
   herdr machine enable <profile-id>
-  herdr machine disable <profile-id>
-
-Add prepares the remote Herdr installation and starts its server before saving.
-Missing or incompatible installations require approval in an interactive terminal.
-Changes apply automatically to open local Herdr clients.
-Removing or disabling a machine leaves its remote sessions running.
-Saved machines contain only a label, SSH target, explicit Herdr session, and enabled state.
-SSH credentials and key material remain owned by OpenSSH.";
+  herdr machine disable <profile-id>";
+    format!(
+        "{0}\n{1}\n\n{2}\n{3}\n{4}\n{5}\n{6}\n{7}",
+        crate::i18n::tr("Usage:"),
+        SYNOPSIS,
+        crate::i18n::tr(
+            "Add prepares the remote Herdr installation and starts its server before saving."
+        ),
+        crate::i18n::tr(
+            "Missing or incompatible installations require approval in an interactive terminal."
+        ),
+        crate::i18n::tr("Changes apply automatically to open local Herdr clients."),
+        crate::i18n::tr("Removing or disabling a machine leaves its remote sessions running."),
+        crate::i18n::tr(
+            "Saved machines contain only a label, SSH target, explicit Herdr session, and enabled state."
+        ),
+        crate::i18n::tr("SSH credentials and key material remain owned by OpenSSH.")
+    )
+}
 
 #[derive(Serialize)]
 struct MachineListRow<'a> {
@@ -45,11 +58,11 @@ pub(super) fn run_machine_command(args: &[String]) -> std::io::Result<i32> {
         Some("enable") => set_enabled(&args[1..], true),
         Some("disable") => set_enabled(&args[1..], false),
         Some("help" | "--help" | "-h") => {
-            println!("{HELP}");
+            println!("{}", help_text());
             Ok(0)
         }
         _ => {
-            eprintln!("{HELP}");
+            eprintln!("{}", help_text());
             Ok(2)
         }
     }
@@ -60,7 +73,10 @@ fn list(args: &[String]) -> std::io::Result<i32> {
         [] => false,
         [flag] if flag == "--json" => true,
         _ => {
-            eprintln!("usage: herdr machine list [--json]");
+            eprintln!(
+                "{}",
+                crate::i18n::usage("usage: herdr machine list [--json]")
+            );
             return Ok(2);
         }
     };
@@ -85,7 +101,7 @@ fn list(args: &[String]) -> std::io::Result<i32> {
         return Ok(0);
     }
     if rows.is_empty() {
-        println!("No saved SSH machines.");
+        println!("{}", crate::i18n::tr("No saved SSH machines."));
         return Ok(0);
     }
     for row in rows {
@@ -115,7 +131,10 @@ fn status(args: &[String]) -> std::io::Result<i32> {
         } else if !arg.starts_with('-') && selector.is_none() {
             selector = Some(arg.as_str());
         } else {
-            eprintln!("usage: herdr machine status [<label-or-id>] [--json]");
+            eprintln!(
+                "{}",
+                crate::i18n::usage("usage: herdr machine status [<label-or-id>] [--json]")
+            );
             return Ok(2);
         }
     }
@@ -170,7 +189,7 @@ fn status(args: &[String]) -> std::io::Result<i32> {
             }
         }
         if rows.is_empty() {
-            println!("No saved SSH machines.");
+            println!("{}", crate::i18n::tr("No saved SSH machines."));
         }
     }
     Ok(i32::from(rows.iter().any(|row| row.error.is_some())))
@@ -179,7 +198,10 @@ fn status(args: &[String]) -> std::io::Result<i32> {
 fn reconnect(args: &[String]) -> std::io::Result<i32> {
     use std::io::IsTerminal;
     let [selector] = args else {
-        eprintln!("usage: herdr machine reconnect <label-or-id>");
+        eprintln!(
+            "{}",
+            crate::i18n::usage("usage: herdr machine reconnect <label-or-id>")
+        );
         return Ok(2);
     };
     let catalog = load_catalog()?;
@@ -204,8 +226,11 @@ fn reconnect(args: &[String]) -> std::io::Result<i32> {
     }
     crate::remote::check_saved_ssh(&profile.target, &profile.session)?;
     println!(
-        "Machine {} is reachable. Open Herdr clients retry within 30 seconds.",
-        profile.id
+        "{}",
+        crate::i18n::trf(
+            "Machine {0} is reachable. Open Herdr clients retry within 30 seconds.",
+            &[profile.id.as_str()]
+        )
     );
     Ok(0)
 }
@@ -318,7 +343,7 @@ fn add(args: &[String]) -> std::io::Result<i32> {
     } = match parse_add_args(args) {
         Ok(args) => args,
         Err(error) => {
-            eprintln!("{error}");
+            eprintln!("{}", crate::i18n::usage(&error));
             return Ok(2);
         }
     };
@@ -391,8 +416,17 @@ fn add(args: &[String]) -> std::io::Result<i32> {
         crate::client::endpoint::SshMetadataCache::new(id.as_str(), &target, &session)?
             .store(&metadata);
     }
-    println!("Saved SSH machine {id}. Remote server is ready.");
-    println!("Open Herdr clients connect automatically.");
+    println!(
+        "{}",
+        crate::i18n::trf(
+            "Saved SSH machine {0}. Remote server is ready.",
+            &[id.as_str()]
+        )
+    );
+    println!(
+        "{}",
+        crate::i18n::tr("Open Herdr clients connect automatically.")
+    );
     Ok(0)
 }
 
@@ -484,11 +518,17 @@ fn render_remote_session_picker(
 fn rename(args: &[String]) -> std::io::Result<i32> {
     let args = super::expand_equals_args(args, &["--label"]);
     let [raw_id, flag, label] = args.as_slice() else {
-        eprintln!("usage: herdr machine rename <profile-id> --label <label>");
+        eprintln!(
+            "{}",
+            crate::i18n::usage("usage: herdr machine rename <profile-id> --label <label>")
+        );
         return Ok(2);
     };
     if flag != "--label" {
-        eprintln!("usage: herdr machine rename <profile-id> --label <label>");
+        eprintln!(
+            "{}",
+            crate::i18n::usage("usage: herdr machine rename <profile-id> --label <label>")
+        );
         return Ok(2);
     }
     let id = match ProfileId::parse(raw_id.clone()) {
@@ -514,7 +554,10 @@ fn rename(args: &[String]) -> std::io::Result<i32> {
         }
     }
     store_catalog(&catalog)?;
-    println!("Renamed SSH machine {id}.");
+    println!(
+        "{}",
+        crate::i18n::trf("Renamed SSH machine {0}.", &[id.as_str()])
+    );
     Ok(0)
 }
 
@@ -550,7 +593,10 @@ fn remove(args: &[String]) -> std::io::Result<i32> {
     if catalog.selected_profile != previous_selection {
         catalog.store_selection().map_err(std::io::Error::other)?;
     }
-    println!("Removed SSH machine {id}.");
+    println!(
+        "{}",
+        crate::i18n::trf("Removed SSH machine {0}.", &[id.as_str()])
+    );
     Ok(0)
 }
 
@@ -574,15 +620,19 @@ fn set_enabled(args: &[String], enabled: bool) -> std::io::Result<i32> {
         catalog.store_selection().map_err(std::io::Error::other)?;
     }
     println!(
-        "{} SSH machine {id}.",
-        if enabled { "Enabled" } else { "Disabled" }
+        "{}",
+        if enabled {
+            crate::i18n::trf("Enabled SSH machine {0}.", &[id.as_str()])
+        } else {
+            crate::i18n::trf("Disabled SSH machine {0}.", &[id.as_str()])
+        }
     );
     Ok(0)
 }
 
 fn one_profile_id(args: &[String], usage: &str) -> std::io::Result<Option<ProfileId>> {
     let [raw] = args else {
-        eprintln!("{usage}");
+        eprintln!("{}", crate::i18n::usage(usage));
         return Ok(None);
     };
     match ProfileId::parse(raw.clone()) {

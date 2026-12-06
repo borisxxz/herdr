@@ -186,6 +186,19 @@ pub fn tr_str(text: &str) -> String {
     }
 }
 
+/// A usage synopsis such as `usage: herdr tab list`. The synopsis is command
+/// syntax and stays as it is; only the leading word follows the language.
+/// Text that starts with neither `usage: ` nor `Usage: ` is returned unchanged.
+pub fn usage(en: &str) -> String {
+    let synopsis = en
+        .strip_prefix("usage: ")
+        .or_else(|| en.strip_prefix("Usage: "));
+    match (lang(), synopsis) {
+        (Lang::Zh, Some(synopsis)) => format!("用法：{synopsis}"),
+        _ => en.to_string(),
+    }
+}
+
 /// The Chinese wording of a known English text, whatever the active
 /// language. Use it to recognize text that another process may have
 /// written in either language. Unknown text comes back unchanged.
@@ -561,7 +574,7 @@ fn zh_lookup(en: &str) -> Option<&'static str> {
         "idle" => "空闲",
         "unknown" => "未知",
         "saved SSH machines require surface lifecycle support" => {
-            "已保存的 SSH 机器需要表面生命周期支持"
+            "已保存的 SSH 机器需要 surface 生命周期支持"
         }
         "the stable endpoint generation is incompatible" => "稳定的终端后端协议代次不兼容",
         "done" => "已完成",
@@ -980,6 +993,351 @@ fn zh_lookup(en: &str) -> Option<&'static str> {
         // src/cli/plugin.rs
         "Update this plugin? [y/N] " => "更新此插件？[y/N] ",
         "Install this plugin? [y/N] " => "安装此插件？[y/N] ",
+        // --------------------------------------------------------------------
+        // === Command-line help =============================================
+        // Descriptions of commands and options shown by --help, help headings
+        // and short messages that the command line prints for the user.
+        // --------------------------------------------------------------------
+        "Rename a saved SSH machine" => "重命名已保存的 SSH 机器",
+        "Remove a saved SSH machine" => "移除已保存的 SSH 机器",
+        "Enable a saved SSH machine" => "启用已保存的 SSH 机器",
+        "Disable a saved SSH machine" => "停用已保存的 SSH 机器",
+        "terminal workspace manager for AI coding agents" => "面向 AI 编程助手的终端工作区管理器",
+        "Use or create a named persistent session" => "使用或创建一个具名的持久会话",
+        "Run an API command on a saved SSH machine" => "在已保存的 SSH 机器上运行 API 命令",
+        "Attach through SSH to a remote Herdr server" => "通过 SSH 连接到远程 Herdr 服务",
+        "Choose local or server keybindings for remote attach" => "为远程连接选择 local 或 server 快捷键",
+        "Opt into live handoff for update or remote attach" => "为更新或远程连接启用实时交接",
+        "Print default configuration and exit" => "打印默认配置并退出",
+        "Print the agent skill file and exit" => "打印编程助手 skill 文件并退出",
+        "Print version and exit" => "显示版本并退出",
+        "Download and install the latest version" => "下载并安装最新版本",
+        "Try live handoff after installing" => "安装后尝试实时交接",
+        "Show local client and running server status" => "显示本地客户端与运行中服务的状态",
+        "Show running server status" => "显示运行中服务的状态",
+        "Show local client status" => "显示本地客户端状态",
+        "Manage local configuration" => "管理本地配置",
+        "Validate config.toml and print diagnostics" => "校验 config.toml 并打印诊断信息",
+        "Reset custom keybindings" => "重置自定义快捷键",
+        "Manage stable and preview update channels" => "管理稳定与预览更新通道",
+        "Print the configured update channel" => "显示已配置的更新通道",
+        "Choose the update channel" => "选择更新通道",
+        "Run or control the headless server" => "运行或控制无界面服务",
+        "Stop the running server" => "停止正在运行的服务",
+        "Reload config in the running server" => "让正在运行的服务重载配置",
+        "Show active agent detection manifests" => "显示当前生效的编程助手检测清单",
+        "Fetch and reload agent detection manifests" => "获取并重载编程助手检测清单",
+        "Reload local agent detection manifest overrides" => "重载本地的编程助手检测清单覆盖项",
+        "Allow ordinary same-account clients to control this elevated server" => "允许同一账户的普通客户端控制这个以提升权限运行的服务",
+        "Inspect socket API metadata and live runtime state" => "查看套接字 API 的元数据与实时运行时状态",
+        "Print the live session snapshot" => "打印实时会话快照",
+        "Print or write the bundled API schema" => "打印或写入内置的 API schema",
+        "Manage workspaces over the socket API" => "通过套接字 API 管理工作区",
+        "List workspaces" => "列出工作区",
+        "Create a workspace" => "创建工作区",
+        "Show a workspace" => "显示工作区",
+        "Focus a workspace" => "聚焦工作区",
+        "Rename a workspace" => "重命名工作区",
+        "Report display-only workspace metadata" => "报告仅用于显示的工作区元数据",
+        "Close a workspace" => "关闭工作区",
+        "Manage Git worktree-backed workspaces" => "管理基于 Git worktree 的工作区",
+        "List worktree workspaces" => "列出 worktree 工作区",
+        "Create and open a Git worktree" => "创建并打开 Git worktree",
+        "Open an existing Git worktree" => "打开现有的 Git worktree",
+        "Remove a worktree checkout" => "移除 worktree 检出目录",
+        "Manage tabs over the socket API" => "通过套接字 API 管理标签页",
+        "List tabs" => "列出标签页",
+        "Create a tab" => "创建标签页",
+        "Show a tab" => "显示标签页",
+        "Focus a tab" => "聚焦标签页",
+        "Rename a tab" => "重命名标签页",
+        "Close a tab" => "关闭标签页",
+        "Show Herdr notifications" => "显示 Herdr 通知",
+        "Show a notification" => "显示通知",
+        "Control and inspect agent panes" => "控制并查看编程助手窗格",
+        "List agents" => "列出编程助手",
+        "Show an agent" => "显示编程助手",
+        "Read agent terminal output" => "读取编程助手的终端输出",
+        "Send key presses to an agent" => "向编程助手发送按键",
+        "Use esc as the canonical Escape key name; escape is also accepted." => "Escape 键的规范名称请使用 esc；也接受 escape。",
+        "Submit a prompt to an agent" => "向编程助手提交提示词",
+        "Wait for the first matching state observed after submission" => "等待提交后观察到的第一个匹配状态",
+        "State to match after --wait; repeat for more than one state" => "--wait 之后要匹配的状态；重复指定可匹配多个状态",
+        "Fail after this many milliseconds" => "超过此毫秒数后失败",
+        "If the agent is already blocked, submission is rejected with agent_blocked before any input is sent. When an accepted submission starts from another non-working state, --wait requires an observed working or blocked state within 5000ms; otherwise it returns agent_prompt_stalled. A caller timeout that expires first returns timeout. It then matches idle, done, or blocked by default, or any exact --until state. It does not track turns: if the agent is already working, that active turn's completion may match." => "如果编程助手已处于 blocked 状态，提交会在发送任何输入之前被拒绝，并返回 agent_blocked。当被接受的提交从其他非 working 状态开始时，--wait 要求在 5000ms 内观察到 working 或 blocked 状态；否则返回 agent_prompt_stalled。如果调用方的超时先到期，则返回 timeout。随后默认匹配 idle、done 或 blocked，或者匹配任何与 --until 精确一致的状态。它不跟踪轮次：如果编程助手已经在工作，那么当前这一轮的完成也可能被匹配。",
+        "Rename an agent" => "重命名编程助手",
+        "Focus an agent" => "聚焦编程助手",
+        "Wait until an agent reaches one of the requested states" => "等待编程助手进入指定状态之一",
+        "State to match; repeat for more than one state" => "要匹配的状态；重复指定可匹配多个状态",
+        "Without --until, matches idle, done, or blocked. Use --until unknown explicitly when needed. Without --timeout, waits indefinitely." => "不带 --until 时，匹配 idle、done 或 blocked。需要时请显式使用 --until unknown。不带 --timeout 时会无限期等待。",
+        "Attach directly to an agent terminal" => "直接连接到编程助手终端",
+        "Start a supported interactive agent in an existing pane" => "在现有窗格中启动受支持的交互式编程助手",
+        "Supported agent kind and canonical executable" => "受支持的编程助手类型及其规范可执行文件",
+        "Existing pane at an interactive shell prompt" => "处于交互式 shell 提示符下的现有窗格",
+        "Wait for interactive readiness (default: 30000; max: 300000)" => "等待交互式就绪的时长（默认：30000；最大：300000）",
+        "The pane must be at its interactive shell prompt. Success means the expected agent was detected in the same terminal and is ready for input.\n\nnext: herdr agent prompt <TARGET> <TEXT> --wait" => "窗格必须处于交互式 shell 提示符下。成功表示在同一终端中检测到了预期的编程助手，并且它已准备好接受输入。\n\n下一步：herdr agent prompt <TARGET> <TEXT> --wait",
+        "Explain agent detection state" => "解释编程助手检测状态",
+        "Control terminal panes" => "控制终端窗格",
+        "List panes" => "列出窗格",
+        "Show the current pane" => "显示当前窗格",
+        "Show a pane" => "显示窗格",
+        "Show pane layout information" => "显示窗格布局信息",
+        "Show pane process information" => "显示窗格进程信息",
+        "Find a pane neighbor" => "查找相邻窗格",
+        "Show pane edge information" => "显示窗格边缘信息",
+        "Focus a neighboring pane" => "聚焦相邻窗格",
+        "Resize a pane split" => "调整窗格分屏大小",
+        "Toggle or set pane zoom" => "切换或设置窗格的放大状态",
+        "Read pane terminal output" => "读取窗格终端输出",
+        "Rename a pane" => "重命名窗格",
+        "Set pane input routing" => "设置窗格输入路由",
+        "Split a pane" => "对窗格分屏",
+        "Swap panes" => "交换窗格",
+        "Move a pane" => "移动窗格",
+        "Close a pane" => "关闭窗格",
+        "Send literal text to a pane" => "向窗格发送字面文本",
+        "next: herdr pane run <PANE_ID> <COMMAND> sends text and Enter in one call" => "下一步：herdr pane run <PANE_ID> <COMMAND> 可在一次调用中发送文本和回车",
+        "Send key presses to a pane" => "向窗格发送按键",
+        "Wait for matching pane output" => "等待窗格出现匹配的输出",
+        "Match a literal substring" => "匹配字面子串",
+        "Match a Rust regular expression" => "匹配 Rust 正则表达式",
+        "Restrict the searched snapshot to N lines" => "将搜索的快照限制为 N 行",
+        "Keep ANSI escape sequences while matching" => "匹配时保留 ANSI 转义序列",
+        "The selected snapshot is searched immediately, including existing output, then polled. Without --timeout, this waits indefinitely." => "所选快照会立即被搜索一次（包括已有输出），然后进入轮询。不带 --timeout 时，会无限期等待。",
+        "Run a command in a pane" => "在窗格中运行命令",
+        "Report pane agent lifecycle state" => "上报窗格编程助手的生命周期状态",
+        "Report pane agent session identity" => "上报窗格编程助手的会话标识",
+        "Command that resumes this session after a Herdr restart; starts with a plain command name" => "Herdr 重启后用于恢复此会话的命令；以纯命令名开头",
+        "Release pane agent lifecycle authority" => "释放对窗格编程助手生命周期的管理权",
+        "Report display-only pane metadata" => "上报仅用于显示的窗格元数据",
+        "Attach to or observe raw terminal streams" => "连接或观察原始终端流",
+        "Attach directly to a terminal stream" => "直接连接终端流",
+        "Work with terminal sessions" => "操作终端会话",
+        "Control a terminal stream" => "控制终端流",
+        "Observe a terminal stream" => "观察终端流",
+        "Manage the outer terminal title" => "管理外层终端标题",
+        "Set the outer terminal title" => "设置外层终端标题",
+        "Clear the outer terminal title" => "清除外层终端标题",
+        "Manage named persistent sessions" => "管理具名的持久会话",
+        "List sessions" => "列出会话",
+        "Attach to a session" => "连接到会话",
+        "Stop a session" => "停止会话",
+        "Delete a stopped session" => "删除已停止的会话",
+        "Manage built-in agent integrations" => "管理内置编程助手集成",
+        "Install an integration" => "安装集成",
+        "Uninstall an integration" => "卸载集成",
+        "Show integration status" => "显示集成状态",
+        "Install and run workflow plugins" => "安装并运行工作流插件",
+        "Install a plugin from GitHub" => "从 GitHub 安装插件",
+        "Uninstall a plugin" => "卸载插件",
+        "Update GitHub-installed plugins" => "更新从 GitHub 安装的插件",
+        "Link a local plugin" => "链接本地插件",
+        "Unlink a local plugin" => "取消链接本地插件",
+        "Enable a plugin" => "启用插件",
+        "Disable a plugin" => "停用插件",
+        "List installed plugins" => "列出已安装的插件",
+        "Print a plugin config directory" => "打印插件的配置目录",
+        "List or invoke plugin actions" => "列出或调用插件操作",
+        "List plugin actions" => "列出插件操作",
+        "Invoke a plugin action" => "调用插件操作",
+        "Inspect plugin command logs" => "查看插件命令日志",
+        "List plugin command logs" => "列出插件命令日志",
+        "Manage plugin-owned panes" => "管理插件拥有的窗格",
+        "Open a plugin pane" => "打开插件窗格",
+        "Focus a plugin pane" => "聚焦插件窗格",
+        "Close a plugin pane" => "关闭插件窗格",
+        "Terminal snapshot source (default: recent)" => "终端快照来源（默认：recent）",
+        "Show help" => "显示帮助",
+        "Set an environment variable for the launched process" => "为启动的进程设置环境变量",
+        "Manage saved SSH machines" => "管理已保存的 SSH 机器",
+        "List saved SSH machines" => "列出已保存的 SSH 机器",
+        "Check saved machines without prompting for authentication" => "检查已保存的机器，不提示进行身份验证",
+        "Authenticate a saved machine in this terminal and verify connectivity" => "在此终端中对已保存的机器进行身份验证，并确认连通性",
+        "Prepare the remote Herdr server and save an SSH machine" => "准备远程 Herdr 服务并保存 SSH 机器",
+        "Set the machine label shown in the sidebar (defaults to the SSH host, or host/session)" => "设置侧边栏中显示的机器标签（默认为 SSH 主机，或主机/会话）",
+        "Select a session explicitly (default without an interactive terminal)" => "显式选择会话（没有交互式终端时使用默认会话）",
+        "Set the machine label shown in the sidebar" => "设置侧边栏中显示的机器标签",
+        "Generate shell completion scripts" => "生成 shell 补全脚本",
+        "Shell to generate completions for" => "要为其生成补全脚本的 shell",
+        "Are you an AI? Use these resources ONLY IF your task specifically asks you to:" => "你是 AI 吗？仅当你的任务明确要求时，才使用以下资源：",
+        "  Help a human understand or set up Herdr for the first time:" => "  帮助人类用户首次了解或设置 Herdr：",
+        "  Debug or investigate a problem with Herdr:" => "  调试或排查 Herdr 的问题：",
+        "  Control Herdr panes, agents, or workspaces:" => "  控制 Herdr 的窗格、编程助手或工作区：",
+        "    SKIP if a Herdr skill is already in your context. Otherwise run: herdr --skill" => "    如果你的上下文中已有 Herdr skill，请跳过。否则运行：herdr --skill",
+        "Common commands:" => "常用命令：",
+        "Launch or attach to the persistent session" => "启动或连接到持久会话",
+        "Generate shell completions for zsh" => "生成 zsh 的补全脚本",
+        "Stop the running server via the API socket" => "通过 API 套接字停止运行中的服务",
+        "Choose the stable or preview update channel" => "选择稳定或预览更新通道",
+        "Reload config.toml in the running server" => "在运行中的服务中重载 config.toml",
+        "Back up config.toml and remove custom keybindings" => "备份 config.toml 并移除自定义快捷键",
+        "Manage the stable or preview update channel" => "管理稳定或预览更新通道",
+        "Workspace helpers over the socket API" => "基于套接字 API 的工作区辅助命令",
+        "Git worktree helpers over the socket API" => "基于套接字 API 的 Git worktree 辅助命令",
+        "Tab helpers over the socket API" => "基于套接字 API 的标签页辅助命令",
+        "Notification helpers over the socket API" => "基于套接字 API 的通知辅助命令",
+        "Agent/terminal helpers over the socket API" => "基于套接字 API 的编程助手/终端辅助命令",
+        "Pane control helpers over the socket API" => "基于套接字 API 的窗格控制辅助命令",
+        "Advanced commands:" => "高级命令：",
+        "Run as headless server" => "作为无界面服务运行",
+        "Options:" => "选项：",
+        "Keybindings for --remote app attach (default: local)" => "应用通过 --remote 连接时所用的快捷键（默认：local）",
+        "Show this help" => "显示此帮助",
+        "Config: {0}" => "配置：    {0}",
+        "Logs:   {0}" => "日志：    {0}",
+        "{0} (plus herdr-client.log, herdr-server.log)" => {
+            "{0}（另含 herdr-client.log、herdr-server.log）"
+        }
+        "Env:    HERDR_CONFIG_PATH overrides config file path" => "环境变量：HERDR_CONFIG_PATH 覆盖配置文件路径",
+        "        HERDR_LANGUAGE sets the language when the config has none (en, zh)" => "          HERDR_LANGUAGE 在配置未指定语言时设置语言（en, zh）",
+        "Herdr update channel set to {0} in {1}." => "Herdr 更新通道已在 {1} 中设置为 {0}。",
+        "herdr channel commands:" => "herdr channel 命令：",
+        "print the configured update channel" => "显示已配置的更新通道",
+        "choose the update channel" => "选择更新通道",
+        "config: ok" => "配置：正常",
+        "config: issues found" => "配置：发现问题",
+        "No config file found at {0}. Built-in v2 keybindings already apply." => "在 {0} 未找到配置文件。内置 v2 快捷键已经生效。",
+        "No [keys] config found in {0}. Built-in v2 keybindings already apply." => "在 {0} 中未找到 [keys] 配置。内置 v2 快捷键已经生效。",
+        "Created backup: {0}" => "已创建备份：{0}",
+        "Removed [keys], [keys.indexed], and [[keys.command]] from {0}." => "已从 {0} 中移除 [keys]、[keys.indexed] 和 [[keys.command]]。",
+        "Built-in v2 keybindings will apply after Herdr restarts or reloads config." => "Herdr 重启或重载配置后，内置 v2 快捷键将会生效。",
+        "If a Herdr server is running, run `herdr server reload-config` to apply this now." => "如果 Herdr 服务正在运行，请运行 `herdr server reload-config` 使更改立即生效。",
+        "To restore: cp {0} {1}" => "恢复方法：cp {0} {1}",
+        "stopped session {0}" => "已停止会话 {0}",
+        "deleted session {0}" => "已删除会话 {0}",
+        "herdr config commands:" => "herdr config 命令：",
+        "validate config.toml and print diagnostics" => "校验 config.toml 并打印诊断信息",
+        "back up config.toml and remove custom keybindings" => "备份 config.toml 并移除自定义快捷键",
+        "herdr terminal commands:" => "herdr terminal 命令：",
+        "  detach from direct attach with ctrl+b q; send literal ctrl+b with ctrl+b ctrl+b" => "  直接连接时用 ctrl+b q 分离；用 ctrl+b ctrl+b 发送字面的 ctrl+b",
+        "herdr session commands:" => "herdr session 命令：",
+        "  use 'default' as <name> to target the default session for stop" => "  stop 时可将 'default' 用作 <name>，以默认会话为目标",
+        "herdr pane commands:" => "herdr pane 命令：",
+        "herdr agent commands:" => "herdr agent 命令：",
+        "  targets accept unique agent names and pane ids that currently host agents" => "  目标可写唯一的编程助手名称，或当前运行着编程助手的窗格 id",
+        "  kinds: {0}" => "  种类：{0}",
+        "herdr plugin commands:" => "herdr plugin 命令：",
+        "herdr plugin action commands:" => "herdr plugin action 命令：",
+        "herdr plugin pane commands:" => "herdr plugin pane 命令：",
+        "No GitHub-managed plugins installed." => "没有安装由 GitHub 管理的插件。",
+        "{0} is already up to date." => "{0} 已是最新版本。",
+        "Updated {0} from {1}." => "已从 {1} 更新 {0}。",
+        "Installed {0} from {1}." => "已从 {1} 安装 {0}。",
+        "Uninstalled {0}." => "已卸载 {0}。",
+        "No plugins installed." => "没有安装任何插件。",
+        "Usage:" => "用法：",
+        "Add prepares the remote Herdr installation and starts its server before saving." => "add 会先准备远程 Herdr 安装并启动其服务，再保存。",
+        "Missing or incompatible installations require approval in an interactive terminal." => "缺失或不兼容的安装需要在交互式终端中批准。",
+        "Changes apply automatically to open local Herdr clients." => "更改会自动应用到已打开的本地 Herdr 客户端。",
+        "Removing or disabling a machine leaves its remote sessions running." => "移除或停用机器后，其远程会话仍在运行。",
+        "Saved machines contain only a label, SSH target, explicit Herdr session, and enabled state." => "保存的机器只包含标签、SSH 目标、显式 Herdr 会话和启用状态。",
+        "SSH credentials and key material remain owned by OpenSSH." => "SSH 凭据和密钥材料仍由 OpenSSH 管理。",
+        "No saved SSH machines." => "没有已保存的 SSH 机器。",
+        "Machine {0} is reachable. Open Herdr clients retry within 30 seconds." => "机器 {0} 可访问。已打开的 Herdr 客户端会在 30 秒内重试。",
+        "Saved SSH machine {0}. Remote server is ready." => "已保存 SSH 机器 {0}。远程服务已就绪。",
+        "Open Herdr clients connect automatically." => "已打开的 Herdr 客户端会自动连接。",
+        "Renamed SSH machine {0}." => "已重命名 SSH 机器 {0}。",
+        "Removed SSH machine {0}." => "已移除 SSH 机器 {0}。",
+        "Enabled SSH machine {0}." => "已启用 SSH 机器 {0}。",
+        "Disabled SSH machine {0}." => "已停用 SSH 机器 {0}。",
+        "wrote API schema to {0}" => "已将 API schema 写入 {0}",
+        "Use `herdr api schema --json` to print the full schema." => "使用 `herdr api schema --json` 打印完整 schema。",
+        "Use `herdr api schema --output PATH` to write it to a file." => "使用 `herdr api schema --output PATH` 将其写入文件。",
+        "herdr api commands:" => "herdr api 命令：",
+        "herdr integration commands:" => "herdr integration 命令：",
+        "herdr notification commands:" => "herdr notification 命令：",
+        "  local override shadows cached remote rules" => "  本地覆盖会遮蔽缓存的远程规则",
+        "live handoff complete; server log: {0}" => "实时交接完成；服务日志：{0}",
+        "herdr server commands:" => "herdr server 命令：",
+        "run as headless server" => "作为无界面服务运行",
+        "allow ordinary same-account clients to control an elevated server" => "允许同一账户的普通客户端控制这个以提升权限运行的服务",
+        "stop the running server via the API socket" => "通过 API 套接字停止运行中的服务",
+        "hand off live panes to a new local server" => "把活动窗格实时交接给新的本地服务",
+        "reload config.toml in the running server" => "在运行中的服务中重载 config.toml",
+        "show agent detection manifest status" => "显示编程助手检测清单的状态",
+        "fetch and reload agent detection manifests" => "获取并重载编程助手检测清单",
+        "reload agent detection manifests in the running server" => "在运行中的服务中重载编程助手检测清单",
+        "herdr status commands:" => "herdr status 命令：",
+        "show local client and running server status" => "显示本地客户端与运行中服务的状态",
+        "show running server status" => "显示运行中服务的状态",
+        "show local client binary status" => "显示本地客户端二进制文件的状态",
+        "herdr tab commands:" => "herdr tab 命令：",
+        "herdr workspace commands:" => "herdr workspace 命令：",
+        "herdr worktree commands:" => "herdr worktree 命令：",
+        "checking {0} channel for updates..." => "正在检查 {0} 通道是否有更新…",
+        "already up to date ({0})" => "已是最新版本（{0}）",
+        "installing {0} with the Windows installer..." => "正在使用 Windows 安装程序安装 {0}…",
+        "downloading {0}..." => "正在下载 {0}…",
+        "downloaded {0}" => "已下载 {0}",
+        "installed {0}" => "已安装 {0}",
+        "Open a new terminal, or reconnect SSH, then start Herdr again to use the updated client. Running servers remain active; restart them later only if you need server-side changes from {0}." => "请打开新的终端，或重新连接 SSH，然后再次启动 Herdr 以使用更新后的客户端。正在运行的服务会保持运行；只有需要 {0} 中的服务端更改时才需重启它们。",
+        "Herdr was not updated." => "Herdr 未更新。",
+        "Stop running Herdr sessions when ready, then run `herdr update` again." => "准备好后请停止正在运行的 Herdr 会话，然后再次运行 `herdr update`。",
+        "your SSH machines run their own herdr and may be older:" => "你的 SSH 机器各自运行着自己的 herdr，版本可能较旧：",
+        "run `herdr update` on each one. it will tell you what to restart there." => "请在每台机器上运行 `herdr update`，它会告诉你需要在那里重启什么。",
+        "running herdr targets:" => "正在运行的 herdr 目标：",
+        "handoff supported" => "支持实时交接",
+        "too old for handoff" => "版本过旧，无法实时交接",
+        "  {0}: server v{1} ({2})" => "  {0}：服务 v{1}（{2}）",
+        "  {0}: server v{1}" => "  {0}：服务 v{1}",
+        "  update: {0}" => "  更新：{0}",
+        "Running sessions that must stop to use {0}:" => "以下正在运行的会话必须停止才能使用 {0}：",
+        "If you choose no, these sessions keep using the old server until you stop them." => "如果选择否，这些会话会继续使用旧的服务，直到你停止它们。",
+        "Stop the old server after installing? Stopping exits pane processes." => "安装后停止旧的服务吗？停止会结束窗格进程。",
+        "stop after installing? [y/N] " => "安装后停止吗？[y/N] ",
+        "please answer y or n" => "请回答 y 或 n",
+        "To complete the update, Herdr must stop {0} running {1}." => "要完成更新，Herdr 必须停止 {0} 个正在运行的{1}。",
+        "This stops active pane processes, including shells, dev servers, and tests." => "这会结束活动窗格的进程，包括 shell、开发服务器和测试。",
+        "  {0} {1}: server v{2}" => "  {0} {1}：服务 v{2}",
+        "Stop running {0} and install {1} now? [y/N] " => "现在停止正在运行的{0}并安装 {1} 吗？[y/N] ",
+        "asking {0} {1} to hand off live panes to the updated server..." => "正在请求{0} {1} 将活动窗格实时交接给更新后的服务…",
+        "live handoff complete for {0} {1}; pane processes should still be running." => "{0} {1} 的实时交接已完成；窗格进程应仍在运行。",
+        "live handoff failed, but {0} {1} is still running with your panes." => "实时交接失败，但{0} {1} 仍在运行，你的窗格仍在其中。",
+        "  installed: {0}" => "  已安装：{0}",
+        "you can keep using the old server, or stop it now so the next `herdr` start uses {0}." => "你可以继续使用旧的服务，也可以现在停止它，这样下次启动 `herdr` 时就会使用 {0}。",
+        "stopping the old server will exit its pane processes." => "停止旧的服务会结束其中的窗格进程。",
+        "not stopping the old server from a non-interactive update; run `{0}` when you are ready." => "非交互式更新不会停止旧的服务；准备好后请运行 `{0}`。",
+        "stop the old server now? [y/N] " => "现在停止旧的服务吗？[y/N] ",
+        "live handoff failed for {0} {1}: {2}" => "{0} {1} 的实时交接失败：{2}",
+        "the updated server is running for {0} {1}." => "更新后的服务正在为{0} {1} 运行。",
+        "no herdr server is responding for session {0}. the binary was updated; run `{1}` to start {2}." => "没有 herdr 服务在为会话 {0} 响应。二进制文件已更新；请运行 `{1}` 以启动 {2}。",
+        "no herdr server is responding at {0}. the binary was updated; restart with the same socket override to use {1}." => "{0} 处没有响应的 herdr 服务。二进制文件已更新；请用相同的套接字覆盖设置重新启动，以使用 {1}。",
+        "herdr could not determine server state for {0} {1} after the failed handoff: {2}" => "实时交接失败后，herdr 无法确定{0} {1} 的服务状态：{2}",
+        "if `{0}` does not reconnect cleanly, stop the old server with `{1}` and run `{0}` again." => "如果 `{0}` 无法顺利重新连接，请使用 `{1}` 停止旧的服务，然后再次运行 `{0}`。",
+        "if reconnecting with the same socket override does not work, stop the old server with `{0}`." => "如果用相同的套接字覆盖设置无法重新连接，请使用 `{0}` 停止旧的服务。",
+        "stopping herdr {0} {1}..." => "正在停止 herdr {0} {1}…",
+        "run herdr again." => "请再次运行 herdr。",
+        "session {0} was replaced; reconnect clients with `{1}`." => "会话 {0} 已替换；请使用 `{1}` 重新连接客户端。",
+        "server {0} was replaced; reconnect using the same socket override." => "服务 {0} 已替换；请使用相同的套接字覆盖设置重新连接。",
+        "{0} {1} kept running." => "{0} {1} 继续运行。",
+        "Stopping exits active pane processes." => "停止会结束活动窗格的进程。",
+        "Run `{0}`, then run `{1}` when ready to use {2}." => "请运行 `{0}`，准备好后再运行 `{1}` 以使用 {2}。",
+        "Run `{0}`, then restart Herdr with the same socket override when ready to use {1}." => "请运行 `{0}`，准备好后用相同的套接字覆盖设置重新启动 Herdr 以使用 {1}。",
+        "session {0} is stopped; run `{1}` again." => "会话 {0} 已停止；请再次运行 `{1}`。",
+        "server {0} is stopped; restart it with the same socket override." => "服务 {0} 已停止；请用相同的套接字覆盖设置重新启动它。",
+        "{0} {1} is still running server v{2}." => "{0} {1} 仍在运行服务 v{2}。",
+        "session {0} state is unclear; run `{1}`, or stop the old server with `{2}` if reconnect fails." => "会话 {0} 的状态不明确；请运行 `{1}`，如果重新连接失败，请使用 `{2}` 停止旧的服务。",
+        "server {0} state is unclear; reconnect with the same socket override, or stop it with `{1}` if reconnect fails." => "服务 {0} 的状态不明确；请用相同的套接字覆盖设置重新连接，如果重新连接失败，请使用 `{1}` 停止它。",
+        "your running server is still v{0}. run {1} to reconnect; everything keeps working." => "你正在运行的服务仍是 v{0}。运行 {1} 即可重新连接；一切照常工作。",
+        "server fixes in v{0} apply only after it restarts." => "v{0} 中的服务端修复要在它重启后才生效。",
+        "when your agents are idle, run `{0}`, then {1}." => "等编程助手空闲时，请运行 `{0}`，然后 {1}。",
+        "this closes running panes and their agents." => "这会关闭正在运行的窗格及其编程助手。",
+        "your running servers are still older. reconnect as usual; everything keeps working." => "你正在运行的服务仍是旧版本。照常重新连接即可；一切照常工作。",
+        "server fixes in v{0} apply only after each one restarts:" => "v{0} 中的服务端修复要在每个服务重启后才生效：",
+        "  {0}  v{1}  `{2}`, then {3}" => "  {0}  v{1}  `{2}`，然后 {3}",
+        "restart one when its agents are idle. this closes its panes and their agents." => "等某个服务的编程助手空闲时再重启它。这会关闭它的窗格及其编程助手。",
+        "herdr with the same socket override" => "使用相同套接字覆盖设置的 herdr",
+        "session" => "会话",
+        "sessions" => "会话",
+        "server" => "服务",
+        "servers" => "服务",
+        "target" => "目标",
+        "targets" => "目标",
+        "Exit server?" => "退出服务？",
+        "Stopping the server exits all active pane processes." => {
+            "停止服务会结束当前会话中全部活动窗格进程。"
+        }
+
 
         // --------------------------------------------------------------------
         // === Diagnostic entries =============================================
@@ -1148,22 +1506,22 @@ fn zh_lookup(en: &str) -> Option<&'static str> {
             "endpoint activation completed in an invalid phase（终端后端激活在无效阶段完成）"
         }
         "endpoint activation completed without a surface" => {
-            "endpoint activation completed without a surface（终端后端激活已完成，但没有表面）"
+            "endpoint activation completed without a surface（终端后端激活已完成，但没有 surface）"
         }
         "endpoint activation completed without a surface acknowledgement" => {
-            "endpoint activation completed without a surface acknowledgement（终端后端激活已完成，但没有收到表面确认）"
+            "endpoint activation completed without a surface acknowledgement（终端后端激活已完成，但没有收到 surface 确认）"
         }
         "endpoint activation could not be sent" => {
             "endpoint activation could not be sent（无法发送终端后端激活请求）"
         }
         "endpoint activation did not include a surface resize" => {
-            "endpoint activation did not include a surface resize（终端后端激活未包含表面尺寸调整）"
+            "endpoint activation did not include a surface resize（终端后端激活未包含 surface 尺寸调整）"
         }
         "endpoint activation lost its acknowledged surface evidence" => {
-            "endpoint activation lost its acknowledged surface evidence（终端后端激活丢失了已确认的表面证据）"
+            "endpoint activation lost its acknowledged surface evidence（终端后端激活丢失了已确认的 surface 证据）"
         }
         "endpoint activation lost its coherent snapshot/surface pair" => {
-            "endpoint activation lost its coherent snapshot/surface pair（终端后端激活丢失了连贯的快照/表面配对）"
+            "endpoint activation lost its coherent snapshot/surface pair（终端后端激活丢失了连贯的快照/surface 配对）"
         }
         "endpoint batch lock poisoned" => "endpoint batch lock poisoned（终端后端批次锁已中毒）",
         "endpoint became unavailable during activation" => {
@@ -1185,7 +1543,7 @@ fn zh_lookup(en: &str) -> Option<&'static str> {
             "endpoint connection was lost while activating {0}（激活 {0} 时终端后端连接断开）"
         }
         "endpoint did not acknowledge surface revocation" => {
-            "endpoint did not acknowledge surface revocation（终端后端未确认表面撤销）"
+            "endpoint did not acknowledge surface revocation（终端后端未确认 surface 撤销）"
         }
         "endpoint did not negotiate the semantic client shell" => {
             "endpoint did not negotiate the semantic client shell（终端后端未协商语义化客户端 shell）"
@@ -1217,7 +1575,7 @@ fn zh_lookup(en: &str) -> Option<&'static str> {
             "endpoint metadata is not ready for this connection（此连接的终端后端元数据尚未就绪）"
         }
         "endpoint must be updated before it can join the selected surface" => {
-            "endpoint must be updated before it can join the selected surface（终端后端必须先更新，才能加入所选表面）"
+            "endpoint must be updated before it can join the selected surface（终端后端必须先更新，才能加入所选 surface）"
         }
         "Local needs a server update before it can participate in multi-machine viewing" => {
             "Local needs a server update before it can participate in multi-machine viewing（本机需要先更新服务，才能参与多机查看）"
@@ -1303,7 +1661,7 @@ fn zh_lookup(en: &str) -> Option<&'static str> {
             "stored endpoint catalog is invalid: {0}（已存储的终端后端目录无效：{0}）"
         }
         "surface activation returned an invalid acknowledgement" => {
-            "surface activation returned an invalid acknowledgement（表面激活返回了无效的确认）"
+            "surface activation returned an invalid acknowledgement（surface 激活返回了无效的确认）"
         }
         "target endpoint release could not be sent" => {
             "target endpoint release could not be sent（无法发送目标终端后端的释放请求）"
@@ -1318,7 +1676,7 @@ fn zh_lookup(en: &str) -> Option<&'static str> {
             "unsupported mandatory endpoint snapshot codec {0}（不支持的强制终端后端快照编解码器 {0}）"
         }
         "{0} did not produce a coherent surface in time" => {
-            "{0} did not produce a coherent surface in time（{0} 未及时生成连贯的表面）"
+            "{0} did not produce a coherent surface in time（{0} 未及时生成连贯的 surface）"
         }
         "{0}; source endpoint could not be restored" => {
             "{0}; source endpoint could not be restored（{0}；无法恢复源终端后端）"
@@ -1820,7 +2178,7 @@ fn zh_lookup(en: &str) -> Option<&'static str> {
             "this endpoint is still processing another command（此终端后端仍在处理另一条命令）"
         }
         "this method requires an active client shell surface" => {
-            "this method requires an active client shell surface（此方法需要处于活动状态的客户端 shell 表面）"
+            "this method requires an active client shell surface（此方法需要处于活动状态的客户端 shell surface）"
         }
         "failed to start endpoint response bridge: {0}" => {
             "failed to start endpoint response bridge: {0}（启动终端后端响应桥接失败：{0}）"
@@ -1836,7 +2194,7 @@ fn zh_lookup(en: &str) -> Option<&'static str> {
         }
         // src/server/{client_transport.rs,client_shell.rs}
         "client shell pane surface exceeds the safe geometry limit" => {
-            "client shell pane surface exceeds the safe geometry limit（客户端 shell 窗格表面超出安全几何限制）"
+            "client shell pane surface exceeds the safe geometry limit（客户端 shell 窗格 surface 超出安全几何限制）"
         }
         "client shell cell pixel size exceeds the safe geometry limit" => {
             "client shell cell pixel size exceeds the safe geometry limit（客户端 shell 单元格像素尺寸超出安全几何限制）"
@@ -2356,7 +2714,7 @@ fn zh_lookup(en: &str) -> Option<&'static str> {
             "changing the update channel would make {0} invalid TOML（更改更新通道会让 {0} 变成无效的 TOML）: "
         }
         "; leaving config unchanged" => "; leaving config unchanged（配置保持不变）",
-        // main.rs keeps the output of the herdr update command in English, so its own update-failed line there does not use this entry.
+        // main.rs prints the update-failed line of the herdr update command through this entry as well.
         "update failed: " => "update failed（更新失败）: ",
         "Run `herdr update` to retry." => {
             "Run `herdr update` to retry.（请运行 `herdr update` 重试。）"
@@ -2804,6 +3162,37 @@ fn zh_lookup(en: &str) -> Option<&'static str> {
         "remote client exited with {0}" => {
             "remote client exited with {0}（远程客户端已退出，退出状态：{0}）"
         }
+        // Errors and hints of the update command
+        "run 'herdr --help' for usage" => {
+            "run 'herdr --help' for usage（运行 'herdr --help' 查看用法）"
+        }
+        "unknown update option: {0}" => {
+            "unknown update option: {0}（未知的更新选项：{0}）"
+        }
+        "run `herdr update` outside herdr after detaching from the session" => {
+            "run `herdr update` outside herdr after detaching from the session（请先脱离会话，再在 herdr 之外运行 `herdr update`）"
+        }
+        "self-update is disabled for Homebrew installs; preview is only available for direct Herdr installs" => {
+            "self-update is disabled for Homebrew installs; preview is only available for direct Herdr installs（通过 Homebrew 安装的版本不支持软件内更新；预览通道只适用于直接安装的 Herdr）"
+        }
+        "self-update is disabled for Homebrew installs; run `{0}`" => {
+            "self-update is disabled for Homebrew installs; run `{0}`（通过 Homebrew 安装的版本不支持软件内更新；请运行 `{0}`）"
+        }
+        "self-update is disabled for mise installs; preview is only available for direct Herdr installs" => {
+            "self-update is disabled for mise installs; preview is only available for direct Herdr installs（通过 mise 安装的版本不支持软件内更新；预览通道只适用于直接安装的 Herdr）"
+        }
+        "self-update is disabled for mise installs; run `{0}`" => {
+            "self-update is disabled for mise installs; run `{0}`（通过 mise 安装的版本不支持软件内更新；请运行 `{0}`）"
+        }
+        "self-update is disabled for Nix installs; preview is only available for direct Herdr installs" => {
+            "self-update is disabled for Nix installs; preview is only available for direct Herdr installs（通过 Nix 安装的版本不支持软件内更新；预览通道只适用于直接安装的 Herdr）"
+        }
+        "self-update is disabled for Nix installs; update with `nix profile upgrade` or update the flake input that provides Herdr" => {
+            "self-update is disabled for Nix installs; update with `nix profile upgrade` or update the flake input that provides Herdr（通过 Nix 安装的版本不支持软件内更新；请用 `nix profile upgrade` 更新，或更新提供 Herdr 的 flake 输入）"
+        }
+        "preview channel is not published by this fork; use the stable channel instead." => {
+            "preview channel is not published by this fork; use the stable channel instead.（本仓库未发布预览通道版本，请改用 stable 稳定通道。）"
+        }
 _ => return None,
     })
 }
@@ -3035,6 +3424,16 @@ mod tests {
         assert_eq!(lang(), Lang::Zh);
         assert_eq!(Lang::from_system(), Lang::Zh);
         assert_eq!(tr(" settings"), " 设置");
+    }
+
+    #[test]
+    fn usage_follows_the_language_only_in_the_leading_word() {
+        assert_eq!(usage("usage: herdr tab list"), "usage: herdr tab list");
+
+        let _chinese = RestoreLang::new(Lang::Zh);
+        assert_eq!(usage("usage: herdr tab list"), "用法：herdr tab list");
+        assert_eq!(usage("Usage: herdr [options]"), "用法：herdr [options]");
+        assert_eq!(usage("herdr tab list"), "herdr tab list");
     }
 
     /// The template is scanned once: an argument that itself contains
@@ -3643,7 +4042,10 @@ mod tests {
         // to share one function, and down to 1610 when the machine error call sites
         // in src/cli/machine.rs and src/cli/target.rs began to share one function.
         // It went up to 1614 after later batches added keys.
-        assert!(keys.len() >= 1614, "literal keys scanned: {}", keys.len());
+        // It went up to 1981 when the hints and errors of the update command were connected.
+        // It went up to 1982 when help_log_paths_summary joined the table.
+        // It went up to 1985 for the stop-server confirmation dialog and preview-channel guard.
+        assert!(keys.len() >= 1985, "literal keys scanned: {}", keys.len());
         let mut missing = keys
             .into_iter()
             .filter(|(_, key)| zh_lookup(key).is_none())
@@ -3761,7 +4163,7 @@ mod tests {
         // Chinese: a note follows each phrase; the requirement and the guidance
         // are interface text, so they are Chinese only.
         let _restore = RestoreLang::new(Lang::Zh);
-        assert_eq!(render(), "This session needs one final server update before Herdr can attach （此会话需要先完成最后一次服务更新，Herdr 才能连接）(已保存的 SSH 机器需要表面生命周期支持).\n\nserver（服务）: v0.9.6 endpoint generation（终端后端协议代次） 3\nclient（客户端）: v0.9.7 endpoint generation（终端后端协议代次） 4\n\n停止旧的服务后才能使用新版本。\n停止服务会结束其中的窗格进程。\n运行 `herdr server stop`，然后用相同的套接字覆盖设置重新启动 Herdr。");
+        assert_eq!(render(), "This session needs one final server update before Herdr can attach （此会话需要先完成最后一次服务更新，Herdr 才能连接）(已保存的 SSH 机器需要 surface 生命周期支持).\n\nserver（服务）: v0.9.6 endpoint generation（终端后端协议代次） 3\nclient（客户端）: v0.9.7 endpoint generation（终端后端协议代次） 4\n\n停止旧的服务后才能使用新版本。\n停止服务会结束其中的窗格进程。\n运行 `herdr server stop`，然后用相同的套接字覆盖设置重新启动 Herdr。");
     }
 
     /// Source text without its test code, which may look up keys on purpose:

@@ -118,7 +118,16 @@ fn completion_unknown_shell_reports_in_the_requested_language() {
             .map(str::to_string)
             .collect::<Vec<_>>()
     };
-    assert_eq!(rest(&chinese), rest(&english));
+    // The synopsis stays as it is; only the leading word of a usage line
+    // follows the language.
+    assert_eq!(
+        rest(&english),
+        ["usage: herdr completion <bash|elvish|fish|powershell|zsh>"]
+    );
+    assert_eq!(
+        rest(&chinese),
+        ["用法：herdr completion <bash|elvish|fish|powershell|zsh>"]
+    );
 }
 
 #[test]
@@ -161,4 +170,66 @@ fn agent_explain_missing_file_reports_in_the_requested_language() {
         )),
         "{message}"
     );
+}
+
+#[test]
+fn machine_add_usage_and_main_help_log_summary_follow_language() {
+    let config = CliLanguageConfig::new();
+
+    let add_en = config.run("en", &["machine", "add"]);
+    assert_eq!(add_en.status.code(), Some(2), "{}", stderr(&add_en));
+    assert_eq!(
+        stderr(&add_en).trim(),
+        "usage: herdr machine add <ssh-target> [--label <label>] [--remote-session <name>]"
+    );
+
+    let add_zh = config.run("zh", &["machine", "add"]);
+    assert_eq!(add_zh.status.code(), Some(2), "{}", stderr(&add_zh));
+    assert_eq!(
+        stderr(&add_zh).trim(),
+        "用法：herdr machine add <ssh-target> [--label <label>] [--remote-session <name>]"
+    );
+
+    let help_en = config.run("en", &["--help"]);
+    assert_eq!(help_en.status.code(), Some(0), "{}", stderr(&help_en));
+    assert!(
+        stdout(&help_en).contains("(plus herdr-client.log, herdr-server.log)"),
+        "{}",
+        stdout(&help_en)
+    );
+
+    let help_zh = config.run("zh", &["--help"]);
+    assert_eq!(help_zh.status.code(), Some(0), "{}", stderr(&help_zh));
+    assert!(
+        stdout(&help_zh).contains("（另含 herdr-client.log、herdr-server.log）"),
+        "{}",
+        stdout(&help_zh)
+    );
+    assert!(
+        !stdout(&help_zh).contains("plus herdr-client.log"),
+        "{}",
+        stdout(&help_zh)
+    );
+}
+
+#[test]
+fn channel_set_preview_is_rejected_cleanly_without_writing_config() {
+    let config = CliLanguageConfig::new();
+
+    let en = config.run("en", &["channel", "set", "preview"]);
+    assert_eq!(en.status.code(), Some(1), "{}", stderr(&en));
+    assert_eq!(
+        stderr(&en).trim(),
+        "preview channel is not published by this fork; use the stable channel instead."
+    );
+
+    let zh = config.run("zh", &["channel", "set", "preview"]);
+    assert_eq!(zh.status.code(), Some(1), "{}", stderr(&zh));
+    assert_eq!(
+        stderr(&zh).trim(),
+        "preview channel is not published by this fork; use the stable channel instead.（本仓库未发布预览通道版本，请改用 stable 稳定通道。）"
+    );
+
+    assert!(!config.root.join("herdr-dev").join("config.toml").exists());
+    assert!(!config.root.join("herdr").join("config.toml").exists());
 }

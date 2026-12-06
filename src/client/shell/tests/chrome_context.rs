@@ -453,6 +453,34 @@ fn global_menu_opens_from_sidebar_and_routes_client_actions() {
     let detach = state.handle_input_bytes(b"\r");
     assert!(detach.detach);
     assert!(state.overlay.is_none());
+
+    // Selecting "exit server" opens a confirmation dialog instead of stopping immediately.
+    state.overlay = Some(ClientShellOverlay::GlobalMenu(ClientGlobalMenuOverlay {
+        highlighted: detach_index + 1,
+    }));
+    let prompt = state.handle_input_bytes(b"\r");
+    assert!(!prompt.detach);
+    assert!(matches!(
+        state.overlay,
+        Some(ClientShellOverlay::ConfirmStopServer)
+    ));
+    let confirm_frame = state.compose(106, 20).expect("confirm stop server overlay");
+    let confirm_text = confirm_frame
+        .cells
+        .chunks(confirm_frame.width as usize)
+        .map(|row| {
+            row.iter()
+                .map(|cell| cell.symbol.as_str())
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(confirm_text.contains("Exit server?"));
+    assert!(confirm_text.contains("Stopping the server exits all active pane processes."));
+
+    let cancel = state.handle_input_bytes(b"\x1b");
+    assert!(!cancel.detach);
+    assert!(state.overlay.is_none());
 }
 
 #[test]

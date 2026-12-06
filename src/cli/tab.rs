@@ -134,11 +134,11 @@ fn tab_create(args: &[String]) -> std::io::Result<i32> {
 
 fn tab_get(args: &[String]) -> std::io::Result<i32> {
     let Some(raw_tab_id) = args.first() else {
-        eprintln!("usage: herdr tab get <tab_id>");
+        eprintln!("{}", crate::i18n::usage("usage: herdr tab get <tab_id>"));
         return Ok(2);
     };
     if args.len() != 1 {
-        eprintln!("usage: herdr tab get <tab_id>");
+        eprintln!("{}", crate::i18n::usage("usage: herdr tab get <tab_id>"));
         return Ok(2);
     }
 
@@ -147,11 +147,11 @@ fn tab_get(args: &[String]) -> std::io::Result<i32> {
 
 fn tab_focus(args: &[String]) -> std::io::Result<i32> {
     let Some(raw_tab_id) = args.first() else {
-        eprintln!("usage: herdr tab focus <tab_id>");
+        eprintln!("{}", crate::i18n::usage("usage: herdr tab focus <tab_id>"));
         return Ok(2);
     };
     if args.len() != 1 {
-        eprintln!("usage: herdr tab focus <tab_id>");
+        eprintln!("{}", crate::i18n::usage("usage: herdr tab focus <tab_id>"));
         return Ok(2);
     }
 
@@ -160,7 +160,10 @@ fn tab_focus(args: &[String]) -> std::io::Result<i32> {
 
 fn tab_rename(args: &[String]) -> std::io::Result<i32> {
     if args.len() < 2 {
-        eprintln!("usage: herdr tab rename <tab_id> <label>");
+        eprintln!(
+            "{}",
+            crate::i18n::usage("usage: herdr tab rename <tab_id> <label>")
+        );
         return Ok(2);
     }
 
@@ -172,11 +175,11 @@ fn tab_rename(args: &[String]) -> std::io::Result<i32> {
 
 fn tab_close(args: &[String]) -> std::io::Result<i32> {
     let Some(raw_tab_id) = args.first() else {
-        eprintln!("usage: herdr tab close <tab_id>");
+        eprintln!("{}", crate::i18n::usage("usage: herdr tab close <tab_id>"));
         return Ok(2);
     };
     if args.len() != 1 {
-        eprintln!("usage: herdr tab close <tab_id>");
+        eprintln!("{}", crate::i18n::usage("usage: herdr tab close <tab_id>"));
         return Ok(2);
     }
 
@@ -184,7 +187,7 @@ fn tab_close(args: &[String]) -> std::io::Result<i32> {
 }
 
 fn print_tab_help() {
-    eprintln!("herdr tab commands:");
+    eprintln!("{}", crate::i18n::tr("herdr tab commands:"));
     eprintln!("  herdr tab list [--workspace <workspace_id>]");
     eprintln!(
         "  herdr tab create [--workspace <workspace_id>] [--cwd PATH] [--label TEXT] [--env KEY=VALUE] [--focus] [--no-focus]"

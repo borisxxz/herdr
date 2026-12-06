@@ -116,15 +116,24 @@ impl ClientShellState {
             ClientGlobalMenuAction::WhatsNew => self.open_release_notes(),
             ClientGlobalMenuAction::OpenNavigator => self.open_navigator_overlay(),
             ClientGlobalMenuAction::StopServer => {
-                // The server saves the session and shuts down. This client must
-                // exit too: a live client would immediately respawn the server
-                // through its keep-alive, undoing the stop.
-                match crate::session::stop_active_server() {
-                    Ok(()) => outcome.detach = true,
-                    Err(error) => {
-                        self.receive_endpoint_unavailable(error);
-                    }
-                }
+                self.overlay = Some(ClientShellOverlay::ConfirmStopServer);
+            }
+        }
+        outcome.repaint = true;
+    }
+
+    pub(super) fn accept_stop_server_confirmation(&mut self, outcome: &mut ClientShellInput) {
+        if !matches!(self.overlay, Some(ClientShellOverlay::ConfirmStopServer)) {
+            return;
+        }
+        self.overlay = None;
+        // The server saves the session and shuts down. This client must
+        // exit too: a live client would immediately respawn the server
+        // through its keep-alive, undoing the stop.
+        match crate::session::stop_active_server() {
+            Ok(()) => outcome.detach = true,
+            Err(error) => {
+                self.receive_endpoint_unavailable(error);
             }
         }
         outcome.repaint = true;

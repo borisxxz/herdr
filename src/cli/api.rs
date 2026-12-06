@@ -32,7 +32,7 @@ fn api_schema(args: &[String]) -> std::io::Result<i32> {
         }
         [flag, path] if flag == "--output" => {
             write_schema_file(std::path::Path::new(path))?;
-            println!("wrote API schema to {path}");
+            println!("{}", crate::i18n::trf("wrote API schema to {0}", &[path]));
         }
         [flag] if flag == "--output" => {
             eprintln!(
@@ -58,7 +58,7 @@ fn api_schema(args: &[String]) -> std::io::Result<i32> {
 
 fn api_snapshot(args: &[String]) -> std::io::Result<i32> {
     if !args.is_empty() {
-        eprintln!("usage: herdr api snapshot");
+        eprintln!("{}", crate::i18n::usage("usage: herdr api snapshot"));
         return Ok(2);
     }
 
@@ -92,21 +92,26 @@ fn schema_summary_text() -> std::io::Result<String> {
     schemas.sort();
 
     Ok(format!(
-        "Herdr API schema\nprotocol: {}\nschema_version: {}\nschemas: {}\n\nUse `herdr api schema --json` to print the full schema.\nUse `herdr api schema --output PATH` to write it to a file.\n",
+        "Herdr API schema\nprotocol: {}\nschema_version: {}\nschemas: {}\n\n{}\n{}\n",
         protocol,
         schema_version,
-        schemas.join(", ")
+        schemas.join(", "),
+        crate::i18n::tr("Use `herdr api schema --json` to print the full schema."),
+        crate::i18n::tr("Use `herdr api schema --output PATH` to write it to a file.")
     ))
 }
 
 fn print_api_help() {
-    eprintln!("herdr api commands:");
+    eprintln!("{}", crate::i18n::tr("herdr api commands:"));
     eprintln!("  herdr api snapshot");
     eprintln!("  herdr api schema [--json | --output PATH]");
 }
 
 fn print_api_schema_help() {
-    eprintln!("usage: herdr api schema [--json | --output PATH]");
+    eprintln!(
+        "{}",
+        crate::i18n::usage("usage: herdr api schema [--json | --output PATH]")
+    );
 }
 
 #[cfg(test)]

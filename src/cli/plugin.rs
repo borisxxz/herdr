@@ -50,7 +50,10 @@ pub(super) fn run_plugin_command(args: &[String]) -> std::io::Result<i32> {
 
 fn plugin_link(args: &[String]) -> std::io::Result<i32> {
     let Some(path) = args.first() else {
-        eprintln!("usage: herdr plugin link <path> [--disabled]");
+        eprintln!(
+            "{}",
+            crate::i18n::usage("usage: herdr plugin link <path> [--disabled]")
+        );
         return Ok(2);
     };
     let path = normalize_plugin_path_arg(path)?;
@@ -90,11 +93,17 @@ fn plugin_link(args: &[String]) -> std::io::Result<i32> {
 
 fn plugin_config_dir_command(args: &[String]) -> std::io::Result<i32> {
     let Some(plugin_id) = args.first() else {
-        eprintln!("usage: herdr plugin config-dir <plugin_id>");
+        eprintln!(
+            "{}",
+            crate::i18n::usage("usage: herdr plugin config-dir <plugin_id>")
+        );
         return Ok(2);
     };
     if args.len() != 1 {
-        eprintln!("usage: herdr plugin config-dir <plugin_id>");
+        eprintln!(
+            "{}",
+            crate::i18n::usage("usage: herdr plugin config-dir <plugin_id>")
+        );
         return Ok(2);
     }
     let path = crate::plugin_paths::plugin_config_dir(plugin_id);
@@ -142,11 +151,17 @@ fn plugin_list(args: &[String]) -> std::io::Result<i32> {
 
 fn plugin_unlink(args: &[String]) -> std::io::Result<i32> {
     let Some(plugin_id) = args.first() else {
-        eprintln!("usage: herdr plugin unlink <plugin_id>");
+        eprintln!(
+            "{}",
+            crate::i18n::usage("usage: herdr plugin unlink <plugin_id>")
+        );
         return Ok(2);
     };
     if args.len() != 1 {
-        eprintln!("usage: herdr plugin unlink <plugin_id>");
+        eprintln!(
+            "{}",
+            crate::i18n::usage("usage: herdr plugin unlink <plugin_id>")
+        );
         return Ok(2);
     }
     print_plugin_response(Method::PluginUnlink(PluginUnlinkParams {
@@ -204,7 +219,7 @@ fn plugin_install(args: &[String]) -> std::io::Result<i32> {
     } = match parse_plugin_install_args(args) {
         Ok(args) => args,
         Err(err) => {
-            eprintln!("{err}");
+            eprintln!("{}", crate::i18n::usage(&err));
             return Ok(2);
         }
     };
@@ -257,7 +272,7 @@ fn plugin_update(args: &[String]) -> std::io::Result<i32> {
                 let source = match GithubPluginSource::parse(target) {
                     Ok(source) => source,
                     Err(err) => {
-                        eprintln!("{err}");
+                        eprintln!("{}", crate::i18n::usage(&err));
                         return Ok(2);
                     }
                 };
@@ -295,7 +310,10 @@ fn plugin_update(args: &[String]) -> std::io::Result<i32> {
     };
 
     if plugins.is_empty() {
-        println!("No GitHub-managed plugins installed.");
+        println!(
+            "{}",
+            crate::i18n::tr("No GitHub-managed plugins installed.")
+        );
         return Ok(0);
     }
     if !yes && !io::stdin().is_terminal() {
@@ -369,7 +387,10 @@ fn install_github_plugin(
                 .and_then(|plugin| plugin.source.resolved_commit.as_deref())
                 == Some(resolved_commit.as_str())
         {
-            println!("{} is already up to date.", preview_plugin.plugin_id);
+            println!(
+                "{}",
+                crate::i18n::trf("{0} is already up to date.", &[&preview_plugin.plugin_id])
+            );
             return Ok(true);
         }
 
@@ -451,15 +472,19 @@ fn install_github_plugin(
                 return Err(err);
             }
         };
+        let origin = source.display();
         println!(
-            "{} {} from {}.",
-            if updating { "Updated" } else { "Installed" },
-            plugin.plugin_id,
-            source.display()
+            "{}",
+            if updating {
+                crate::i18n::trf("Updated {0} from {1}.", &[&plugin.plugin_id, &origin])
+            } else {
+                crate::i18n::trf("Installed {0} from {1}.", &[&plugin.plugin_id, &origin])
+            }
         );
+        let config_dir = crate::plugin_paths::plugin_config_dir(&plugin.plugin_id);
         println!(
-            "Config: {}",
-            crate::plugin_paths::plugin_config_dir(&plugin.plugin_id).display()
+            "{}",
+            crate::i18n::trf("Config: {0}", &[&config_dir.display().to_string()])
         );
         Ok(true)
     })();
@@ -508,11 +533,17 @@ fn plugin_cleanup_deferred_line(err: &std::io::Error) -> String {
 
 fn plugin_uninstall(args: &[String]) -> std::io::Result<i32> {
     let Some(target) = args.first() else {
-        eprintln!("usage: herdr plugin uninstall <plugin_id|owner/repo[/subdir...]>");
+        eprintln!(
+            "{}",
+            crate::i18n::usage("usage: herdr plugin uninstall <plugin_id|owner/repo[/subdir...]>")
+        );
         return Ok(2);
     };
     if args.len() != 1 {
-        eprintln!("usage: herdr plugin uninstall <plugin_id|owner/repo[/subdir...]>");
+        eprintln!(
+            "{}",
+            crate::i18n::usage("usage: herdr plugin uninstall <plugin_id|owner/repo[/subdir...]>")
+        );
         return Ok(2);
     }
 
@@ -581,22 +612,28 @@ fn plugin_uninstall(args: &[String]) -> std::io::Result<i32> {
         Err(err) => return Err(err),
     }
 
-    println!("Uninstalled {plugin_id}.");
+    println!("{}", crate::i18n::trf("Uninstalled {0}.", &[&plugin_id]));
     Ok(0)
 }
 
 fn plugin_set_enabled(args: &[String], enabled: bool) -> std::io::Result<i32> {
     let Some(plugin_id) = args.first() else {
         eprintln!(
-            "usage: herdr plugin {} <plugin_id>",
-            if enabled { "enable" } else { "disable" }
+            "{}",
+            crate::i18n::usage(&format!(
+                "usage: herdr plugin {} <plugin_id>",
+                if enabled { "enable" } else { "disable" }
+            ))
         );
         return Ok(2);
     };
     if args.len() != 1 {
         eprintln!(
-            "usage: herdr plugin {} <plugin_id>",
-            if enabled { "enable" } else { "disable" }
+            "{}",
+            crate::i18n::usage(&format!(
+                "usage: herdr plugin {} <plugin_id>",
+                if enabled { "enable" } else { "disable" }
+            ))
         );
         return Ok(2);
     }
@@ -693,7 +730,10 @@ fn plugin_action_list(args: &[String]) -> std::io::Result<i32> {
 
 fn plugin_action_invoke(args: &[String]) -> std::io::Result<i32> {
     let Some(action_id) = args.first() else {
-        eprintln!("usage: herdr plugin action invoke <action_id> [--plugin ID]");
+        eprintln!(
+            "{}",
+            crate::i18n::usage("usage: herdr plugin action invoke <action_id> [--plugin ID]")
+        );
         return Ok(2);
     };
     let mut plugin_id = None;
@@ -909,11 +949,17 @@ fn parse_popup_dimension(value: &str, flag: &str) -> Option<PopupSize> {
 
 fn plugin_pane_focus(args: &[String]) -> std::io::Result<i32> {
     let Some(pane_id) = args.first() else {
-        eprintln!("usage: herdr plugin pane focus <pane_id>");
+        eprintln!(
+            "{}",
+            crate::i18n::usage("usage: herdr plugin pane focus <pane_id>")
+        );
         return Ok(2);
     };
     if args.len() != 1 {
-        eprintln!("usage: herdr plugin pane focus <pane_id>");
+        eprintln!(
+            "{}",
+            crate::i18n::usage("usage: herdr plugin pane focus <pane_id>")
+        );
         return Ok(2);
     }
     print_plugin_response(Method::PluginPaneFocus(PluginPaneFocusParams {
@@ -923,11 +969,17 @@ fn plugin_pane_focus(args: &[String]) -> std::io::Result<i32> {
 
 fn plugin_pane_close(args: &[String]) -> std::io::Result<i32> {
     let Some(pane_id) = args.first() else {
-        eprintln!("usage: herdr plugin pane close <pane_id>");
+        eprintln!(
+            "{}",
+            crate::i18n::usage("usage: herdr plugin pane close <pane_id>")
+        );
         return Ok(2);
     };
     if args.len() != 1 {
-        eprintln!("usage: herdr plugin pane close <pane_id>");
+        eprintln!(
+            "{}",
+            crate::i18n::usage("usage: herdr plugin pane close <pane_id>")
+        );
         return Ok(2);
     }
     print_plugin_response(Method::PluginPaneClose(PluginPaneCloseParams {
@@ -1432,7 +1484,7 @@ fn print_plugin_list_human(response: &serde_json::Value) -> std::io::Result<i32>
         return super::print_response(response);
     };
     if plugins.is_empty() {
-        println!("No plugins installed.");
+        println!("{}", crate::i18n::tr("No plugins installed."));
         return Ok(0);
     }
     println!(
@@ -2027,7 +2079,7 @@ fn print_plugin_response(method: Method) -> std::io::Result<i32> {
 }
 
 fn print_plugin_help() {
-    eprintln!("herdr plugin commands:");
+    eprintln!("{}", crate::i18n::tr("herdr plugin commands:"));
     eprintln!("  herdr plugin install <owner>/<repo>[/subdir...] [--ref REF] [--yes]");
     eprintln!("  herdr plugin update [<plugin_id|owner/repo[/subdir...]>...] [--yes]");
     eprintln!("  herdr plugin uninstall <plugin_id|owner/repo[/subdir...]>");
@@ -2043,13 +2095,13 @@ fn print_plugin_help() {
 }
 
 fn print_plugin_action_help() {
-    eprintln!("herdr plugin action commands:");
+    eprintln!("{}", crate::i18n::tr("herdr plugin action commands:"));
     eprintln!("  herdr plugin action list [--plugin ID]");
     eprintln!("  herdr plugin action invoke <action_id> [--plugin ID]");
 }
 
 fn print_plugin_pane_help() {
-    eprintln!("herdr plugin pane commands:");
+    eprintln!("{}", crate::i18n::tr("herdr plugin pane commands:"));
     eprintln!("  herdr plugin pane open --plugin ID --entrypoint ID [--placement overlay|popup|split|tab|zoomed] [--width SIZE] [--height SIZE] [--workspace ID] [--target-pane PANE] [--direction right|down] [--cwd PATH] [--env KEY=VALUE] [--focus|--no-focus]");
     eprintln!("  herdr plugin pane focus <pane_id>");
     eprintln!("  herdr plugin pane close <pane_id>");
