@@ -1,6 +1,6 @@
 //! Self-update mechanism.
 //!
-//! Checks the hosted herdr.dev update manifest for newer versions.
+//! Checks the fork's update manifest for newer versions.
 //! Manual `herdr update` downloads and installs the binary.
 //! Background checks only surface availability and release notes.
 //! Uses `curl` as a subprocess for HTTP — no additional Rust HTTP dependencies.
@@ -24,11 +24,16 @@ use serde::{Deserialize, Deserializer};
 
 // Updates track this fork's releases, not upstream: the manifest is a
 // latest.json committed to the fork repository (version, notes, and
-// per-platform asset URLs pointing at fork artifacts). CNB mirrors the
-// repo and is the primary source (stable access from mainland networks);
-// GitHub raw stays as a fallback mirror.
-const STABLE_UPDATE_MANIFEST_URL: &str =
+// per-platform asset URLs pointing at fork artifacts) and is read from
+// the CNB mirror of the repository, which is reachable from mainland
+// networks. Only this one address is requested; there is no fallback.
+pub(crate) const STABLE_UPDATE_MANIFEST_URL: &str =
     "https://cnb.cool/boris007/herdr/-/git/raw/hmux/latest.json";
+
+/// The platforms this fork publishes packages for, as the asset keys appear
+/// in the manifest. Remote installs consult the fork's manifest only for
+/// these platforms.
+pub(crate) const FORK_PUBLISHED_ASSET_KEYS: [&str; 1] = ["windows-x86_64"];
 const PREVIEW_UPDATE_MANIFEST_URL: &str =
     "https://cnb.cool/boris007/herdr/-/git/raw/hmux/preview.json";
 const HOMEBREW_FORMULA_API_URL: &str = "https://formulae.brew.sh/api/formula/herdr.json";

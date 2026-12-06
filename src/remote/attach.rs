@@ -30,6 +30,11 @@ const NONINTERACTIVE_SSH_STDERR_LIMIT: usize = 16 * 1024;
 const BRIDGE_FAILURE_REPORT_TIMEOUT: Duration = Duration::from_secs(1);
 const REMOTE_SERVER_SHUTDOWN_POLL_INTERVAL: Duration = Duration::from_millis(100);
 const CURRENT_PROTOCOL: u32 = crate::protocol::PROTOCOL_VERSION;
+// Remote installs read the fork's manifest for the platforms this fork
+// publishes (the same latest.json that `herdr update` reads), so that Windows
+// remote hosts receive the fork's package. Every other platform keeps reading
+// the upstream manifest, as before.
+const FORK_STABLE_UPDATE_MANIFEST_URL: &str = crate::update::STABLE_UPDATE_MANIFEST_URL;
 const STABLE_UPDATE_MANIFEST_URL: &str = "https://herdr.dev/latest.json";
 const PREVIEW_UPDATE_MANIFEST_URL: &str = "https://herdr.dev/preview.json";
 const REMOTE_BINARY_ENV_VAR: &str = "HERDR_REMOTE_BINARY";
@@ -2778,19 +2783,35 @@ fn remote_release_asset(asset_key: &str) -> io::Result<RemoteReleaseAsset> {
         });
     }
 
+    let manifest_url = stable_remote_manifest_url(asset_key);
+    let manifest_bytes = fetch_remote_manifest(manifest_url)?;
     let current_version = current_version();
-    let manifest_bytes = fetch_remote_manifest(STABLE_UPDATE_MANIFEST_URL)?;
-    let manifest: RemoteUpdateManifest =
-        serde_json::from_slice(&manifest_bytes).map_err(|err| {
-            io::Error::other(crate::i18n::trf(
-                "failed to parse update manifest JSON: {0}",
-                &[&err.to_string()],
-            ))
-        })?;
-    let release = manifest.release_for_version(&current_version).ok_or_else(|| {
+    remote_release_asset_from_manifest(&manifest_bytes, &current_version, asset_key)
+}
+
+fn stable_remote_manifest_url(asset_key: &str) -> &'static str {
+    if crate::update::FORK_PUBLISHED_ASSET_KEYS.contains(&asset_key) {
+        FORK_STABLE_UPDATE_MANIFEST_URL
+    } else {
+        STABLE_UPDATE_MANIFEST_URL
+    }
+}
+
+fn remote_release_asset_from_manifest(
+    manifest_bytes: &[u8],
+    current_version: &str,
+    asset_key: &str,
+) -> io::Result<RemoteReleaseAsset> {
+    let manifest: RemoteUpdateManifest = serde_json::from_slice(manifest_bytes).map_err(|err| {
+        io::Error::other(crate::i18n::trf(
+            "failed to parse update manifest JSON: {0}",
+            &[&err.to_string()],
+        ))
+    })?;
+    let release = manifest.release_for_version(current_version).ok_or_else(|| {
         io::Error::other(crate::i18n::trf(
             "release manifest does not include herdr {0}; build herdr for {1} or install it there manually",
-            &[&current_version, asset_key],
+            &[current_version, asset_key],
         ))
     })?;
     if let Some(protocol) = release.protocol {
@@ -2798,7 +2819,7 @@ fn remote_release_asset(asset_key: &str) -> io::Result<RemoteReleaseAsset> {
             return Err(io::Error::other(crate::i18n::trf(
                 "release manifest has herdr {0} protocol {1}, but this client needs protocol {2}; set {3}=target/release/herdr or install a matching herdr on the remote host manually",
                 &[
-                    &current_version,
+                    current_version,
                     &protocol.to_string(),
                     &CURRENT_PROTOCOL.to_string(),
                     REMOTE_BINARY_ENV_VAR,
@@ -2809,7 +2830,7 @@ fn remote_release_asset(asset_key: &str) -> io::Result<RemoteReleaseAsset> {
     let asset = release.assets.get(asset_key).ok_or_else(|| {
         io::Error::other(crate::i18n::trf(
             "no {0} binary in the release manifest for herdr {1}",
-            &[asset_key, &current_version],
+            &[asset_key, current_version],
         ))
     })?;
     let mut asset = remote_asset_info(asset);
@@ -5707,6 +5728,131 @@ function Get-Process {
             )
             .unwrap(),
             RemoteServerStatus::NotRunning
+        );
+    }
+
+    fn fork_manifest_json(version: &str, asset_key: &str, url: &str, sha256: &str) -> String {
+        format!(
+            r#"{{"version":"{version}","notes":"n","assets":{{"{asset_key}":{{"url":"{url}"}}}},"sha256":{{"{asset_key}":"{sha256}"}}}}"#
+        )
+    }
+
+    #[test]
+    fn stable_remote_manifest_url_reads_the_fork_manifest_only_for_platforms_the_fork_publishes() {
+        assert_eq!(
+            stable_remote_manifest_url("windows-x86_64"),
+            FORK_STABLE_UPDATE_MANIFEST_URL
+        );
+        for asset_key in [
+            "linux-x86_64",
+            "linux-aarch64",
+            "macos-aarch64",
+            "windows-aarch64",
+        ] {
+            assert_eq!(
+                stable_remote_manifest_url(asset_key),
+                STABLE_UPDATE_MANIFEST_URL
+            );
+        }
+    }
+
+    #[test]
+    fn remote_release_asset_reads_the_checked_in_fork_manifest() {
+        let manifest: RemoteUpdateManifest =
+            serde_json::from_str(include_str!("../../latest.json"))
+                .expect("the fork's latest.json should parse as a remote update manifest");
+
+        // The manifest and the package version change together in a release commit.
+        let release = manifest
+            .release_for_version(env!("CARGO_PKG_VERSION"))
+            .expect("the fork's latest.json should describe the version being built");
+        let mut asset_keys: Vec<&str> = release.assets.keys().map(String::as_str).collect();
+        asset_keys.sort_unstable();
+        assert_eq!(asset_keys, crate::update::FORK_PUBLISHED_ASSET_KEYS);
+        assert!(!release.sha256.is_empty());
+        assert!(release
+            .sha256
+            .keys()
+            .all(|key| release.assets.contains_key(key)));
+    }
+
+    #[test]
+    fn remote_release_asset_from_manifest_reads_the_fork_manifest_layout() {
+        let manifest = fork_manifest_json(
+            "9.9.9",
+            "windows-x86_64",
+            "https://example.com/fork.zip",
+            &"a".repeat(64),
+        );
+
+        let asset =
+            remote_release_asset_from_manifest(manifest.as_bytes(), "9.9.9", "windows-x86_64")
+                .unwrap();
+
+        assert_eq!(asset.url, "https://example.com/fork.zip");
+        assert_eq!(asset.sha256.as_deref(), Some("a".repeat(64).as_str()));
+    }
+
+    #[test]
+    fn remote_release_asset_from_manifest_reports_a_missing_version() {
+        let manifest = fork_manifest_json(
+            "0.0.1",
+            "windows-x86_64",
+            "https://example.com/fork.zip",
+            &"a".repeat(64),
+        );
+
+        let err =
+            remote_release_asset_from_manifest(manifest.as_bytes(), "9.9.9", "windows-x86_64")
+                .err()
+                .expect("a manifest without the version must be rejected");
+
+        assert_eq!(
+            err.to_string(),
+            crate::i18n::trf(
+                "release manifest does not include herdr {0}; build herdr for {1} or install it there manually",
+                &["9.9.9", "windows-x86_64"],
+            )
+        );
+    }
+
+    #[test]
+    fn remote_release_asset_from_manifest_reports_a_missing_platform() {
+        let manifest = fork_manifest_json(
+            "9.9.9",
+            "windows-x86_64",
+            "https://example.com/fork.zip",
+            &"a".repeat(64),
+        );
+
+        let err = remote_release_asset_from_manifest(manifest.as_bytes(), "9.9.9", "linux-x86_64")
+            .err()
+            .expect("a manifest without the platform must be rejected");
+
+        assert_eq!(
+            err.to_string(),
+            crate::i18n::trf(
+                "no {0} binary in the release manifest for herdr {1}",
+                &["linux-x86_64", "9.9.9"],
+            )
+        );
+    }
+
+    #[test]
+    fn remote_release_asset_from_manifest_reports_a_missing_checksum() {
+        let manifest = r#"{"version":"9.9.9","assets":{"windows-x86_64":{"url":"https://example.com/fork.zip"}}}"#;
+
+        let err =
+            remote_release_asset_from_manifest(manifest.as_bytes(), "9.9.9", "windows-x86_64")
+                .err()
+                .expect("an asset without a checksum must be rejected");
+
+        assert_eq!(
+            err.to_string(),
+            crate::i18n::trf(
+                "release manifest asset {0} is missing a SHA-256 checksum",
+                &["windows-x86_64"],
+            )
         );
     }
 
