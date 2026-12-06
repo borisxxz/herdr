@@ -233,3 +233,88 @@ fn channel_set_preview_is_rejected_cleanly_without_writing_config() {
     assert!(!config.root.join("herdr-dev").join("config.toml").exists());
     assert!(!config.root.join("herdr").join("config.toml").exists());
 }
+
+#[test]
+fn gui_flag_fails_cleanly_in_non_graphical_environment_and_rejects_conflict() {
+    let config = CliLanguageConfig::new();
+    let run_with_env = |language: &str, disable_gui: bool, args: &[&str]| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_herdr"));
+        command
+            .args(args)
+            .current_dir(&config.root)
+            .env("XDG_CONFIG_HOME", &config.root)
+            .env("XDG_STATE_HOME", &config.root)
+            .env("HERDR_LANGUAGE", language);
+        if disable_gui {
+            command.env("HERDR_DISABLE_GUI", "1");
+        } else {
+            command.env_remove("HERDR_DISABLE_GUI");
+        }
+        for name in [
+            "HERDR_SOCKET_PATH",
+            "HERDR_CLIENT_SOCKET_PATH",
+            "HERDR_CONFIG_PATH",
+            "HERDR_SESSION",
+            "HERDR_WORKSPACE",
+            "HERDR_TAB",
+            "HERDR_PANE",
+            "HERDR_TERMINAL",
+            "HERDR_STARTUP_CWD",
+        ] {
+            command.env_remove(name);
+        }
+        command.output().expect("run the herdr binary")
+    };
+
+    let gui_en = run_with_env("en", true, &["--gui"]);
+    assert_eq!(gui_en.status.code(), Some(1), "{}", stderr(&gui_en));
+    assert_eq!(
+        stderr(&gui_en).trim(),
+        "herdr: gui mode is disabled by HERDR_DISABLE_GUI"
+    );
+
+    let gui_zh = run_with_env("zh", true, &["--gui"]);
+    assert_eq!(gui_zh.status.code(), Some(1), "{}", stderr(&gui_zh));
+    assert_eq!(
+        stderr(&gui_zh).trim(),
+        "herdr: gui mode is disabled by HERDR_DISABLE_GUI（图形界面模式已被环境变量 HERDR_DISABLE_GUI 禁用）"
+    );
+    // Preflight must reject before creating server directories or sockets.
+    assert!(!config.root.join("herdr-dev").exists());
+
+    let conflict_en = run_with_env("en", false, &["--gui", "--tui"]);
+    assert_eq!(
+        conflict_en.status.code(),
+        Some(2),
+        "{}",
+        stderr(&conflict_en)
+    );
+    assert!(
+        stderr(&conflict_en).contains("cannot combine --gui and --tui"),
+        "{}",
+        stderr(&conflict_en)
+    );
+
+    let conflict_zh = run_with_env("zh", false, &["--gui", "--tui"]);
+    assert_eq!(
+        conflict_zh.status.code(),
+        Some(2),
+        "{}",
+        stderr(&conflict_zh)
+    );
+    assert!(
+        stderr(&conflict_zh).contains("不能同时使用 --gui 和 --tui"),
+        "{}",
+        stderr(&conflict_zh)
+    );
+
+    let help_zh = config.run("zh", &["--help"]);
+    assert_eq!(help_zh.status.code(), Some(0), "{}", stderr(&help_zh));
+    assert!(stdout(&help_zh).contains("--gui"), "{}", stdout(&help_zh));
+    assert!(stdout(&help_zh).contains("--tui"), "{}", stdout(&help_zh));
+    assert!(
+        stdout(&help_zh).contains("启动原生图形界面窗口"),
+        "{}",
+        stdout(&help_zh)
+    );
+}

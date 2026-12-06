@@ -528,6 +528,7 @@ fn zh_lookup(en: &str) -> Option<&'static str> {
         }
         "Paste rejected" => "粘贴被拒绝",
         "Endpoint unavailable" => "终端后端不可用",
+        "Display mode unavailable" => "无法切换界面模式",
         "This server action was interrupted. Check its state before retrying." => {
             "此服务操作被中断。重试前请先检查其状态。"
         }
@@ -1337,6 +1338,12 @@ fn zh_lookup(en: &str) -> Option<&'static str> {
         "Stopping the server exits all active pane processes." => {
             "停止服务会结束当前会话中全部活动窗格进程。"
         }
+        "switch to GUI" => "切换到图形界面",
+        "switch to terminal" => "切换到终端界面",
+        "Launch the native GUI window (fails if no display is available)" => {
+            "启动原生图形界面窗口（无图形环境时失败）"
+        }
+        "Launch in terminal (TUI) mode (default)" => "以终端（TUI）模式启动（默认）",
 
 
         // --------------------------------------------------------------------
@@ -3193,6 +3200,48 @@ fn zh_lookup(en: &str) -> Option<&'static str> {
         "preview channel is not published by this fork; use the stable channel instead." => {
             "preview channel is not published by this fork; use the stable channel instead.（本仓库未发布预览通道版本，请改用 stable 稳定通道。）"
         }
+        "cannot combine --gui and --tui" => {
+            "cannot combine --gui and --tui（不能同时使用 --gui 和 --tui）"
+        }
+        "--gui cannot be combined with --remote yet" => {
+            "--gui cannot be combined with --remote yet（暂不支持将 --gui 与 --remote 同时使用）"
+        }
+        "gui mode is not included in this build" => {
+            "gui mode is not included in this build（当前构建未包含图形界面模式）"
+        }
+        "gui mode is disabled by HERDR_DISABLE_GUI" => {
+            "gui mode is disabled by HERDR_DISABLE_GUI（图形界面模式已被环境变量 HERDR_DISABLE_GUI 禁用）"
+        }
+        "gui mode is unavailable over an SSH session without a local desktop" => {
+            "gui mode is unavailable over an SSH session without a local desktop（当前处于无本地桌面的 SSH 会话，无法使用图形界面模式）"
+        }
+        "gui mode requires an interactive desktop session" => {
+            "gui mode requires an interactive desktop session（图形界面模式需要交互式桌面会话）"
+        }
+        "gui mode requires a graphical display (DISPLAY or WAYLAND_DISPLAY is not set)" => {
+            "gui mode requires a graphical display (DISPLAY or WAYLAND_DISPLAY is not set)（图形界面模式需要图形显示环境，未设置 DISPLAY 或 WAYLAND_DISPLAY）"
+        }
+        "gui mode is not supported on this platform" => {
+            "gui mode is not supported on this platform（当前平台不支持图形界面模式）"
+        }
+        "cannot switch to terminal mode without an attached interactive terminal" => {
+            "cannot switch to terminal mode without an attached interactive terminal（当前未连接到交互式终端，无法切换到终端界面）"
+        }
+        "failed to initialize graphical event loop" => {
+            "failed to initialize graphical event loop（初始化图形事件循环失败）"
+        }
+        "graphical event loop failed" => {
+            "graphical event loop failed（图形事件循环运行失败）"
+        }
+        "failed to create GUI window" => {
+            "failed to create GUI window（创建图形界面窗口失败）"
+        }
+        "failed to initialize GUI graphics context" => {
+            "failed to initialize GUI graphics context（初始化图形渲染上下文失败）"
+        }
+        "failed to create GUI drawing surface" => {
+            "failed to create GUI drawing surface（创建图形绘制 surface 失败）"
+        }
 _ => return None,
     })
 }
@@ -4045,7 +4094,8 @@ mod tests {
         // It went up to 1981 when the hints and errors of the update command were connected.
         // It went up to 1982 when help_log_paths_summary joined the table.
         // It went up to 1985 for the stop-server confirmation dialog and preview-channel guard.
-        assert!(keys.len() >= 1985, "literal keys scanned: {}", keys.len());
+        // It went up to 2007 when the native GUI mode, flags, environment probes, and notice title were added.
+        assert!(keys.len() >= 2007, "literal keys scanned: {}", keys.len());
         let mut missing = keys
             .into_iter()
             .filter(|(_, key)| zh_lookup(key).is_none())

@@ -1,8 +1,11 @@
+use std::io::IsTerminal as _;
+
 use super::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum ClientGlobalMenuAction {
     Binding(crate::input::KeybindAction),
+    SwitchDisplayMode,
     WhatsNew,
     StopServer,
     OpenNavigator,
@@ -24,6 +27,17 @@ pub(super) fn global_menu_item_has_badge(
 pub(super) fn global_menu_items(
     snapshot: &ClientShellSnapshot,
 ) -> Vec<(&'static str, ClientGlobalMenuAction)> {
+    global_menu_items_for_mode(snapshot, crate::client::DisplayMode::Tui)
+}
+
+pub(super) fn global_menu_items_for_mode(
+    snapshot: &ClientShellSnapshot,
+    display_mode: crate::client::DisplayMode,
+) -> Vec<(&'static str, ClientGlobalMenuAction)> {
+    let switch_label = match display_mode {
+        crate::client::DisplayMode::Tui => crate::i18n::tr("switch to GUI"),
+        crate::client::DisplayMode::Gui => crate::i18n::tr("switch to terminal"),
+    };
     let mut items = vec![
         (
             crate::i18n::tr("search"),
@@ -41,6 +55,7 @@ pub(super) fn global_menu_items(
             crate::i18n::tr("reload config"),
             ClientGlobalMenuAction::Binding(crate::input::KeybindAction::ReloadConfig),
         ),
+        (switch_label, ClientGlobalMenuAction::SwitchDisplayMode),
     ];
     if snapshot.update_available.is_some() || snapshot.latest_release_notes_available {
         items.push((
@@ -75,10 +90,11 @@ impl ClientShellState {
     }
 
     pub(super) fn move_global_menu_selection(&mut self, delta: isize) {
+        let mode = self.config.display_mode;
         let item_count = self
             .snapshot
             .as_deref()
-            .map(global_menu_items)
+            .map(|snapshot| global_menu_items_for_mode(snapshot, mode))
             .map_or(0, |items| items.len());
         let Some(ClientShellOverlay::GlobalMenu(menu)) = self.overlay.as_mut() else {
             return;
@@ -87,13 +103,48 @@ impl ClientShellState {
             .clamp(0, item_count.saturating_sub(1) as isize) as usize;
     }
 
+    pub(crate) fn is_gui_mode(&self) -> bool {
+        self.config.display_mode == crate::client::DisplayMode::Gui
+    }
+
+    /// Derives matching `Color::Reset` foreground/background colors from the active Herdr theme
+    /// so GUI chrome and terminal panes stay visually cohesive regardless of OS light/dark mode.
+    /// Returns `None` for the `terminal` theme, letting the GUI follow the OS theme.
+    pub(crate) fn gui_surface_colors(&self) -> Option<crate::client::gui::GuiSurfaceColors> {
+        let ratatui::style::Color::Rgb(pr, pg, pb) = self.config.palette.panel_bg else {
+            return None;
+        };
+        let lum = u32::from(pr) * 299 + u32::from(pg) * 587 + u32::from(pb) * 114;
+        let dark = lum < 128_000;
+        let bg = if dark {
+            (
+                (u16::from(pr) * 4 / 5) as u8,
+                (u16::from(pg) * 4 / 5) as u8,
+                (u16::from(pb) * 4 / 5) as u8,
+            )
+        } else {
+            (
+                (u16::from(pr) + (255 - u16::from(pr)) / 2) as u8,
+                (u16::from(pg) + (255 - u16::from(pg)) / 2) as u8,
+                (u16::from(pb) + (255 - u16::from(pb)) / 2) as u8,
+            )
+        };
+        let fg = match self.config.palette.text {
+            ratatui::style::Color::Rgb(tr, tg, tb) => (tr, tg, tb),
+            _ if dark => (0xCD, 0xD6, 0xF4),
+            _ => (0x4C, 0x4F, 0x69),
+        };
+        Some(crate::client::gui::GuiSurfaceColors { fg, bg, dark })
+    }
+
     pub(super) fn activate_global_menu_item(
         &mut self,
         index: usize,
         outcome: &mut ClientShellInput,
     ) {
+        let mode = self.config.display_mode;
         let Some(action) = self.snapshot.as_deref().and_then(|snapshot| {
-            global_menu_items(snapshot)
+            global_menu_items_for_mode(snapshot, mode)
                 .get(index)
                 .map(|(_, action)| *action)
         }) else {
@@ -113,6 +164,30 @@ impl ClientShellState {
             ClientGlobalMenuAction::Binding(binding) => {
                 self.record_binding(crate::input::KeybindMatch::Action(binding), outcome)
             }
+            ClientGlobalMenuAction::SwitchDisplayMode => match mode {
+                crate::client::DisplayMode::Tui => {
+                    match crate::platform::probe_graphical_environment() {
+                        Ok(()) => {
+                            outcome.switch_display_mode = Some(crate::client::DisplayMode::Gui);
+                        }
+                        Err(err) => {
+                            self.receive_display_mode_unavailable(err.message().to_string());
+                        }
+                    }
+                }
+                crate::client::DisplayMode::Gui => {
+                    if std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
+                        outcome.switch_display_mode = Some(crate::client::DisplayMode::Tui);
+                    } else {
+                        self.receive_display_mode_unavailable(
+                            crate::i18n::tr(
+                                "cannot switch to terminal mode without an attached interactive terminal",
+                            )
+                            .to_string(),
+                        );
+                    }
+                }
+            },
             ClientGlobalMenuAction::WhatsNew => self.open_release_notes(),
             ClientGlobalMenuAction::OpenNavigator => self.open_navigator_overlay(),
             ClientGlobalMenuAction::StopServer => {

@@ -34,7 +34,16 @@ pub(super) fn dispatch_client_shell_actions(
                 }
             }
             shell::ClientShellAction::ClipboardWrite(bytes) => {
-                crate::selection::write_osc52_bytes(&bytes);
+                if shell
+                    .as_deref()
+                    .is_some_and(shell::ClientShellState::is_gui_mode)
+                {
+                    if crate::platform::clipboard_text_matches(&bytes) != Some(true) {
+                        let _ = crate::platform::write_clipboard(&bytes);
+                    }
+                } else {
+                    crate::selection::write_osc52_bytes(&bytes);
+                }
             }
             shell::ClientShellAction::ActivateEndpoint {
                 endpoint_id,
@@ -105,8 +114,10 @@ pub(super) fn sync_client_shell_keyboard_report_all(
     if desired == state.keyboard_report_all_active {
         return Ok(());
     }
-    crate::terminal_modes::set_host_kitty_keyboard_report_all(&mut io::stdout(), desired)
-        .map_err(ClientError::ConnectionFailed)?;
+    if !state.is_gui() {
+        crate::terminal_modes::set_host_kitty_keyboard_report_all(&mut io::stdout(), desired)
+            .map_err(ClientError::ConnectionFailed)?;
+    }
     state.keyboard_report_all_active = desired;
     if let Some(shell) = state.shell.as_mut() {
         shell.set_host_reports_all_keys(desired);
@@ -128,8 +139,9 @@ pub(super) fn clear_endpoint_host_effects(
     };
     let sgr_pixels =
         super::effective_sgr_pixel_mouse(enabled, false, state.pixel_mouse_available());
-    if enabled != state.mouse_capture_active
-        || sgr_pixels != host_sgr_pixels_active.load(std::sync::atomic::Ordering::Acquire)
+    if !state.is_gui()
+        && (enabled != state.mouse_capture_active
+            || sgr_pixels != host_sgr_pixels_active.load(std::sync::atomic::Ordering::Acquire))
     {
         let _ = super::set_mouse_capture(enabled, sgr_pixels);
     }
@@ -139,7 +151,7 @@ pub(super) fn clear_endpoint_host_effects(
 
     state.pane_keyboard_report_all = false;
     let _ = sync_client_shell_keyboard_report_all(state);
-    let _ = crate::terminal_effects::write_window_title(&mut std::io::stdout(), None);
+    state.set_window_title(None);
 }
 
 pub(super) fn apply_client_shell_input_source_changes(
@@ -708,6 +720,16 @@ pub(super) fn finish_client_shell_input(
     scheduled_activation: &mut Option<ClientLoopEvent>,
 ) -> Result<bool, ClientError> {
     apply_client_shell_input_source_changes(state, prefix_input_source);
+    if let Some(next_mode) = outcome.switch_display_mode {
+        state.pending_switch_mode = Some(next_mode);
+        let _ = write_to_server(endpoints, &ClientMessage::Detach);
+        if let Some(sink) = state.gui_sink.as_ref() {
+            if next_mode == DisplayMode::Tui {
+                sink.request_switch_to_tui();
+            }
+        }
+        return Ok(true);
+    }
     if outcome.detach {
         let _ = write_to_server(endpoints, &ClientMessage::Detach);
         return Ok(true);
@@ -731,10 +753,10 @@ pub(super) fn finish_client_shell_input(
         }
     }
     #[cfg(not(windows))]
-    if outcome.query_host_appearance {
+    if outcome.query_host_appearance && !state.is_gui() {
         query_host_terminal_appearance();
     }
-    if outcome.query_host_theme {
+    if outcome.query_host_theme && !state.is_gui() {
         query_host_terminal_theme();
     }
     sync_client_shell_keyboard_report_all(state)?;

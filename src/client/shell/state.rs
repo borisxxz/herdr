@@ -53,6 +53,7 @@ pub(crate) struct ClientShellConfig {
     pub(super) startup_onboarding: bool,
     pub(super) onboarding_language_pick: bool,
     pub(super) system_prefers_chinese: bool,
+    pub(super) display_mode: crate::client::DisplayMode,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -262,6 +263,7 @@ pub(crate) enum ClientShellAction {
 #[derive(Default)]
 pub(crate) struct ClientShellInput {
     pub detach: bool,
+    pub switch_display_mode: Option<crate::client::DisplayMode>,
     pub repaint: bool,
     pub resize: bool,
     pub query_host_appearance: bool,

@@ -168,6 +168,7 @@ impl ClientShellConfig {
             startup_onboarding: false,
             onboarding_language_pick: false,
             system_prefers_chinese: false,
+            display_mode: crate::client::DisplayMode::Tui,
         }
     }
 
@@ -192,6 +193,11 @@ impl ClientShellConfig {
     pub(crate) fn with_keybinding_source(mut self, source: ClientShellKeybindingSource) -> Self {
         self.keybinding_source = source;
         self.keybinds.keybinds.custom_commands.clear();
+        self
+    }
+
+    pub(crate) fn with_display_mode(mut self, mode: crate::client::DisplayMode) -> Self {
+        self.display_mode = mode;
         self
     }
 

@@ -1008,6 +1008,64 @@ pub struct UiConfig {
     pub toast: ToastConfig,
     /// Play sounds when agents change state in background workspaces.
     pub sound: SoundConfig,
+    /// Native GUI window and font settings (used when running in `--gui` mode).
+    pub gui: GuiConfig,
+}
+
+/// Native GUI window and font configuration (`[ui.gui]`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct GuiConfig {
+    /// Preferred monospace font family name. Empty selects a built-in fallback list.
+    pub font_family: String,
+    /// Logical font size in points. Default: 14.0.
+    pub font_size: f32,
+    /// Line-height multiplier relative to `font_size`. Default: 1.25.
+    pub line_height: f32,
+    /// Initial logical window width in pixels. Default: 1280.
+    pub window_width: u32,
+    /// Initial logical window height in pixels. Default: 800.
+    pub window_height: u32,
+}
+
+impl Default for GuiConfig {
+    fn default() -> Self {
+        Self {
+            font_family: String::new(),
+            font_size: 14.0,
+            line_height: 1.25,
+            window_width: 1280,
+            window_height: 800,
+        }
+    }
+}
+
+impl GuiConfig {
+    #[cfg(feature = "gui")]
+    pub(crate) fn effective_font_size(&self) -> f32 {
+        if self.font_size.is_finite() {
+            self.font_size.clamp(8.0, 48.0)
+        } else {
+            14.0
+        }
+    }
+
+    #[cfg(feature = "gui")]
+    pub(crate) fn effective_line_height(&self) -> f32 {
+        if self.line_height.is_finite() {
+            self.line_height.clamp(1.0, 2.0)
+        } else {
+            1.25
+        }
+    }
+
+    #[cfg(feature = "gui")]
+    pub(crate) fn effective_window_size(&self) -> (u32, u32) {
+        (
+            self.window_width.clamp(320, 7680),
+            self.window_height.clamp(200, 4320),
+        )
+    }
 }
 
 /// Cursor shape (DECSCUSR) used for the forced IME anchor.
@@ -1231,6 +1289,7 @@ impl Default for UiConfig {
             accent: "cyan".into(),
             toast: ToastConfig::default(),
             sound: SoundConfig::default(),
+            gui: GuiConfig::default(),
         }
     }
 }

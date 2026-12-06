@@ -26,6 +26,7 @@ mod events;
 mod frame_output;
 #[cfg(test)]
 mod frame_output_tests;
+mod gui;
 mod handshake;
 mod image_files;
 mod input;
@@ -57,8 +58,40 @@ use transport::*;
 
 #[cfg(test)]
 pub(crate) use shell::{ClientShellConfig, ClientShellState};
-pub use startup::{run_client, run_terminal_attach};
+pub use startup::{run_client_in_mode, run_terminal_attach, DisplayMode};
 pub use terminal_sessions::{run_terminal_session_control, run_terminal_session_observe};
+
+/// Reason a single frontend client session exited normally.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ClientSessionExit {
+    Detached,
+    SwitchDisplayMode(DisplayMode),
+}
+
+fn install_termination_flag(should_quit: &Arc<AtomicBool>) {
+    static ACTIVE_QUIT: std::sync::OnceLock<std::sync::Mutex<std::sync::Weak<AtomicBool>>> =
+        std::sync::OnceLock::new();
+    let slot = ACTIVE_QUIT.get_or_init(|| {
+        let slot = std::sync::Mutex::new(std::sync::Weak::new());
+        if let Err(err) = ctrlc::set_handler(move || {
+            if let Some(cell) = ACTIVE_QUIT.get() {
+                if let Some(flag) = cell
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .upgrade()
+                {
+                    flag.store(true, Ordering::Release);
+                }
+            }
+        }) {
+            warn!(%err, "failed to install termination handler; terminal restore relies on TerminalGuard::Drop and the panic hook");
+        }
+        slot
+    });
+    *slot
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Arc::downgrade(should_quit);
+}
 
 #[cfg(not(windows))]
 use terminal_geometry::query_host_terminal_appearance;
@@ -176,7 +209,8 @@ fn run_client_with_mode(
     attach_request: Option<(String, bool)>,
     attach_escape: Option<AttachEscapeState>,
     log_message: &'static str,
-) -> io::Result<()> {
+    startup_notice: Option<String>,
+) -> io::Result<ClientSessionExit> {
     init_logging();
 
     let loaded_config = crate::config::Config::load();
@@ -205,6 +239,7 @@ fn run_client_with_mode(
                 loaded_config.config.language() == crate::i18n::Lang::Zh,
             )
             .with_keybinding_source(keybinding_source)
+            .with_display_mode(DisplayMode::Tui)
             .with_process_endpoint_preferences(&socket_path)
     });
     let mouse_capture = loaded_config.config.ui.mouse_capture;
@@ -233,6 +268,7 @@ fn run_client_with_mode(
         endpoint_keybindings,
         remote_image_paste_key,
         shell_config,
+        startup_notice,
     };
 
     crate::logging::startup("client");
@@ -357,15 +393,7 @@ fn run_client_with_mode(
         .map_err(io::Error::other)?;
 
     let should_quit = Arc::new(AtomicBool::new(false));
-
-    // ctrlc's "termination" feature also catches SIGTERM/SIGHUP so direct
-    // termination signals still run the quit path and TerminalGuard::Drop.
-    let quit_flag = should_quit.clone();
-    if let Err(err) = ctrlc::set_handler(move || {
-        quit_flag.store(true, Ordering::Release);
-    }) {
-        warn!(%err, "failed to install termination handler; terminal restore relies on TerminalGuard::Drop and the panic hook");
-    }
+    install_termination_flag(&should_quit);
 
     let result = rt.block_on(async {
         run_client_loop(
@@ -379,7 +407,8 @@ fn run_client_with_mode(
             should_quit,
             loop_config,
             attach_escape,
-            &terminal_guard,
+            Some(&terminal_guard),
+            None,
         )
         .await
     });
@@ -387,29 +416,232 @@ fn run_client_with_mode(
     // Restore the terminal before printing any final status message.
     let terminal_restore_failed = terminal_guard.restore().is_err();
 
-    if let Err(err) = result {
-        let _ = writeln!(io::stderr(), "herdr: {err}");
-        rt.shutdown_timeout(Duration::from_millis(100));
-        crate::logging::shutdown("client");
+    match result {
+        Err(err) => {
+            let _ = writeln!(io::stderr(), "herdr: {err}");
+            rt.shutdown_timeout(Duration::from_millis(100));
+            crate::logging::shutdown("client");
 
-        let detached = matches!(
-            &err,
-            ClientError::ServerShutdown {
-                reason: Some(reason)
-            } if reason == "detached"
-        );
-        let connection_lost_during_terminal_hangup =
-            terminal_restore_failed && matches!(&err, ClientError::ConnectionLost(_));
-        if detached || connection_lost_during_terminal_hangup {
-            return Ok(());
+            let detached = matches!(
+                &err,
+                ClientError::ServerShutdown {
+                    reason: Some(reason)
+                } if reason == "detached"
+            );
+            let connection_lost_during_terminal_hangup =
+                terminal_restore_failed && matches!(&err, ClientError::ConnectionLost(_));
+            if detached || connection_lost_during_terminal_hangup {
+                return Ok(ClientSessionExit::Detached);
+            }
+
+            std::process::exit(1);
         }
-
-        std::process::exit(1);
+        Ok(exit_reason) => {
+            rt.shutdown_timeout(Duration::from_millis(100));
+            crate::logging::shutdown("client");
+            Ok(exit_reason)
+        }
     }
+}
+
+#[cfg(not(feature = "gui"))]
+fn run_gui_client(host: &mut gui::GuiSessionHost, _startup_notice: Option<String>) -> gui::GuiExit {
+    host.run(
+        &crate::config::GuiConfig::default(),
+        "herdr".to_string(),
+        (),
+    )
+}
+
+#[cfg(feature = "gui")]
+fn run_gui_client(host: &mut gui::GuiSessionHost, startup_notice: Option<String>) -> gui::GuiExit {
+    init_logging();
+    let loaded_config = crate::config::Config::load();
+    crate::i18n::set_lang(loaded_config.config.language());
+    let gui_config = loaded_config.config.ui.gui.clone();
+    let default_title = match crate::session::active_name() {
+        Some(name) if !name.is_empty() => format!("herdr — {name}"),
+        _ => "herdr".to_string(),
+    };
+
+    host.run(&gui_config, default_title, move |bootstrap| {
+        std::thread::spawn(move || {
+            let sink = bootstrap.sink.clone();
+            let outcome = run_gui_worker(loaded_config, startup_notice, bootstrap);
+            match outcome {
+                Ok(ClientSessionExit::SwitchDisplayMode(DisplayMode::Tui)) => {
+                    sink.request_switch_to_tui();
+                }
+                Ok(_) => sink.notify_worker_exited(None),
+                Err(err) => sink.notify_worker_exited(Some(err.to_string())),
+            }
+        })
+    })
+}
+
+#[cfg(feature = "gui")]
+fn run_gui_worker(
+    loaded_config: crate::config::LoadedConfig,
+    startup_notice: Option<String>,
+    bootstrap: gui::GuiWorkerBootstrap,
+) -> io::Result<ClientSessionExit> {
+    let socket_path = client_socket_path();
+    let keybinding_source = client_shell_keybinding_source();
+    let startup_config_diagnostic =
+        if keybinding_source == shell::ClientShellKeybindingSource::Endpoint {
+            crate::config::config_diagnostic_summary_without_keybindings(&loaded_config.diagnostics)
+        } else {
+            crate::config::config_diagnostic_summary(&loaded_config.diagnostics)
+        };
+    let shell_config = Some(
+        shell::ClientShellConfig::from_config(&loaded_config.config)
+            .with_startup_config_diagnostic(startup_config_diagnostic)
+            .with_startup_onboarding(loaded_config.config.should_show_onboarding())
+            .with_language_pick(
+                loaded_config.config.should_show_onboarding()
+                    && !loaded_config.config.language_is_explicit(),
+                loaded_config.config.language() == crate::i18n::Lang::Zh,
+            )
+            .with_keybinding_source(keybinding_source)
+            .with_display_mode(DisplayMode::Gui)
+            .with_process_endpoint_preferences(&socket_path),
+    );
+    let endpoint_keybindings = shell_config
+        .as_ref()
+        .is_some_and(shell::ClientShellConfig::uses_endpoint_keybindings);
+    let mouse_scroll_lines = loaded_config.config.ui.mouse_scroll_lines();
+    let remote_image_paste_key = client_remote_image_paste_key(&loaded_config.config);
+    let loop_config = ClientLoopConfig {
+        sound_config: loaded_config.config.ui.sound,
+        mouse_scroll_lines,
+        redraw_on_focus_gained: loaded_config.config.ui.redraw_on_focus_gained,
+        host_cursor: loaded_config.config.ui.host_cursor,
+        kitty_graphics_enabled: false,
+        pixel_geometry_enabled: false,
+        pixel_geometry_fallback: false,
+        mouse_capture_active: loaded_config.config.ui.mouse_capture,
+        host_escape_disambiguation_active: true,
+        host_sgr_pixel_mouse: Some(false),
+        initial_host_input: Vec::new(),
+        endpoint_keybindings,
+        remote_image_paste_key,
+        shell_config,
+        startup_notice,
+    };
+
+    crate::logging::startup("client");
+    info!(path = %socket_path.display(), "connecting to server (gui)");
+
+    let endpoint_catalog = if !is_remote_client_process() {
+        endpoint::EndpointCatalog::load().unwrap_or_else(|error| {
+            warn!(%error, "saved SSH endpoint catalog is unavailable");
+            endpoint::EndpointCatalog::default()
+        })
+    } else {
+        endpoint::EndpointCatalog::default()
+    };
+    let federated = endpoint_catalog.has_enabled_ssh();
+
+    let initial_stream = match crate::ipc::connect_local_stream(&socket_path) {
+        Ok(stream) => Some(stream),
+        Err(error) if federated => {
+            warn!(%error, "Local is unavailable; keeping saved machines available");
+            None
+        }
+        Err(error) => {
+            return Err(io::Error::other(
+                ClientError::ConnectionFailed(error).to_string(),
+            ));
+        }
+    };
+
+    let cols = bootstrap.cols;
+    let rows = bootstrap.rows;
+    let cell_width_px = bootstrap.cell_width_px;
+    let cell_height_px = bootstrap.cell_height_px;
+    let shell_surface_size = loop_config
+        .shell_config
+        .as_ref()
+        .map(|shell| shell.initial_surface_size(cols, rows));
+    let initial = initial_stream
+        .map(|mut stream| {
+            let handshake = do_handshake(
+                &mut stream,
+                cols,
+                rows,
+                cell_width_px,
+                cell_height_px,
+                HandshakePixelCapabilities {
+                    exact_geometry: true,
+                    sgr_mouse: false,
+                },
+                shell_surface_size,
+                endpoint_keybindings,
+                loop_config.mouse_capture_active,
+                true,
+                !is_remote_client_process(),
+            )
+            .map_err(|error| io::Error::other(error.to_string()))?;
+            if federated
+                && !endpoint::EndpointNegotiation::new(
+                    handshake.endpoint_methods.clone().unwrap_or_default(),
+                    handshake.endpoint_capabilities.clone().unwrap_or_default(),
+                )
+                .supports_surface_interest()
+            {
+                return Err(io::Error::new(
+                    io::ErrorKind::Unsupported,
+                    crate::i18n::tr(
+                        "Local needs a server update before it can participate in multi-machine viewing",
+                    ),
+                ));
+            }
+            Ok((stream, handshake))
+        })
+        .transpose();
+    let initial = match initial {
+        Ok(initial) => initial,
+        Err(error) if federated => {
+            warn!(%error, "Local handshake failed; keeping saved machines available");
+            None
+        }
+        Err(error) => return Err(error),
+    };
+
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(io::Error::other)?;
+    install_termination_flag(&bootstrap.should_quit);
+
+    let result = rt.block_on(async {
+        run_client_loop(
+            initial,
+            endpoint_catalog,
+            cols,
+            rows,
+            cell_width_px,
+            cell_height_px,
+            true,
+            bootstrap.should_quit,
+            loop_config,
+            None,
+            None,
+            Some((bootstrap.sink, bootstrap.input_rx)),
+        )
+        .await
+    });
 
     rt.shutdown_timeout(Duration::from_millis(100));
     crate::logging::shutdown("client");
-    Ok(())
+
+    match result {
+        Ok(exit_reason) => Ok(exit_reason),
+        Err(ClientError::ServerShutdown {
+            reason: Some(reason),
+        }) if reason == "detached" => Ok(ClientSessionExit::Detached),
+        Err(err) => Err(io::Error::other(err.to_string())),
+    }
 }
 
 // This guards server-supplied paths only. Client-owned temporary files generated
@@ -444,6 +676,7 @@ fn graphics_owner_is_active(
 /// - resize poller thread → sends resize events to main loop
 /// - server reader thread → reads ServerMessages and sends to main loop
 /// - main loop: coordinates input, output, and server communication
+#[allow(clippy::too_many_arguments)] // Preserves existing run_client_loop parameter list while adding optional GUI host.
 async fn run_client_loop(
     initial: Option<(LocalStream, handshake::HandshakeResult)>,
     mut endpoint_catalog: endpoint::EndpointCatalog,
@@ -455,11 +688,21 @@ async fn run_client_loop(
     should_quit: Arc<AtomicBool>,
     mut config: ClientLoopConfig,
     attach_escape: Option<AttachEscapeState>,
-    _terminal_guard: &TerminalGuard,
-) -> Result<(), ClientError> {
+    terminal_guard: Option<&TerminalGuard>,
+    gui_host: Option<(
+        gui::GuiSink,
+        tokio::sync::mpsc::UnboundedReceiver<ClientLoopEvent>,
+    )>,
+) -> Result<ClientSessionExit, ClientError> {
     #[cfg(windows)]
     let _ = config.mouse_scroll_lines;
-    let draw_host_cursor = attach_escape.is_none() && should_draw_host_cursor(config.host_cursor);
+    let (gui_sink, mut gui_rx) = match gui_host {
+        Some((sink, rx)) => (Some(sink), Some(rx)),
+        None => (None, None),
+    };
+    let in_gui = gui_sink.is_some();
+    let draw_host_cursor =
+        !in_gui && attach_escape.is_none() && should_draw_host_cursor(config.host_cursor);
     let is_remote_client = is_remote_client_process();
     let local_unavailable = initial.is_none();
 
@@ -502,6 +745,8 @@ async fn run_client_loop(
         draw_host_cursor,
         detached_process_children: Vec::new(),
         shell: config.shell_config.map(shell::ClientShellState::new),
+        gui_sink,
+        pending_switch_mode: None,
     };
     let mut federated = endpoint_catalog.has_enabled_ssh();
     if let Some(shell) = state.shell.as_mut() {
@@ -532,6 +777,9 @@ async fn run_client_loop(
                 endpoint::ClientEndpointStatus::Connecting,
             );
         }
+        if let Some(notice) = config.startup_notice.take() {
+            shell.receive_display_mode_unavailable(notice);
+        }
     }
     let host_mouse_capture_active = Arc::new(AtomicBool::new(state.mouse_capture_active));
     // Cell size reported by the host terminal, packed as width<<32 | height.
@@ -551,43 +799,48 @@ async fn run_client_loop(
 
     let mut endpoint_commands = endpoint_commands::EndpointCommands::default();
 
-    // Spawn the stdin reader thread.
-    let will_query_host_terminal_theme = state.attach_escape.is_none();
+    // Spawn the stdin reader thread only in terminal (TUI) mode.
+    let will_query_host_terminal_theme = !in_gui && state.attach_escape.is_none();
     let host_theme_query_pending = Arc::new(AtomicU32::new(0));
     let stdin_host_theme_query_pending = host_theme_query_pending.clone();
     // Terminals behind ConPTY report no pixel size through the ioctl, so ask the
     // host terminal directly instead of falling back to an assumed cell size.
-    let will_query_host_cell_size = state.attach_escape.is_none()
+    let will_query_host_cell_size = !in_gui
+        && state.attach_escape.is_none()
         && host_cell_size_query_required(state.kitty_graphics_enabled);
-    let stdin_quit = should_quit.clone();
-    let stdin_mouse_capture_active = host_mouse_capture_active.clone();
-    let stdin_sgr_pixels_active = host_sgr_pixels_active.clone();
-    let stdin_escape_disambiguation_active = config.host_escape_disambiguation_active;
-    let stdin_initial_host_input = std::mem::take(&mut config.initial_host_input);
-    #[cfg(unix)]
-    let stdin_direct_response = state.direct_graphics_response.clone();
-    #[cfg(unix)]
-    let stdin_direct_response_active = stdin_direct_response
-        .lock()
-        .map(|matcher| matcher.active_handle())
-        .unwrap_or_default();
-    std::thread::spawn(move || {
-        input::stdin_reader_loop(
-            stdin_tx,
-            &stdin_quit,
-            will_query_host_terminal_theme,
-            stdin_host_theme_query_pending,
-            will_query_host_cell_size,
-            stdin_mouse_capture_active,
-            stdin_sgr_pixels_active,
-            stdin_escape_disambiguation_active,
-            stdin_initial_host_input,
-            #[cfg(unix)]
-            stdin_direct_response,
-            #[cfg(unix)]
-            stdin_direct_response_active,
-        );
-    });
+    if !in_gui {
+        let stdin_quit = should_quit.clone();
+        let stdin_mouse_capture_active = host_mouse_capture_active.clone();
+        let stdin_sgr_pixels_active = host_sgr_pixels_active.clone();
+        let stdin_escape_disambiguation_active = config.host_escape_disambiguation_active;
+        let stdin_initial_host_input = std::mem::take(&mut config.initial_host_input);
+        #[cfg(unix)]
+        let stdin_direct_response = state.direct_graphics_response.clone();
+        #[cfg(unix)]
+        let stdin_direct_response_active = stdin_direct_response
+            .lock()
+            .map(|matcher| matcher.active_handle())
+            .unwrap_or_default();
+        std::thread::spawn(move || {
+            input::stdin_reader_loop(
+                stdin_tx,
+                &stdin_quit,
+                will_query_host_terminal_theme,
+                stdin_host_theme_query_pending,
+                will_query_host_cell_size,
+                stdin_mouse_capture_active,
+                stdin_sgr_pixels_active,
+                stdin_escape_disambiguation_active,
+                stdin_initial_host_input,
+                #[cfg(unix)]
+                stdin_direct_response,
+                #[cfg(unix)]
+                stdin_direct_response_active,
+            );
+        });
+    } else {
+        drop(stdin_tx);
+    }
 
     #[cfg(unix)]
     if will_query_host_terminal_theme {
@@ -601,26 +854,28 @@ async fn run_client_loop(
         query_host_cell_size();
     }
 
-    // Spawn the resize poller thread.
-    let resize_quit = should_quit.clone();
-    let resize_tx = event_tx.clone();
-    let resize_cell_size = reported_cell_size.clone();
-    let pixel_geometry_enabled = state.pixel_geometry_enabled;
-    let pixel_geometry_fallback = config.pixel_geometry_fallback;
-    std::thread::spawn(move || {
-        resize_poll_loop(
-            resize_tx,
-            cols,
-            rows,
-            initial_cell_width_px,
-            initial_cell_height_px,
-            initial_pixel_geometry_exact,
-            pixel_geometry_enabled,
-            pixel_geometry_fallback,
-            &resize_cell_size,
-            &resize_quit,
-        );
-    });
+    // Spawn the resize poller thread only in terminal (TUI) mode.
+    if !in_gui {
+        let resize_quit = should_quit.clone();
+        let resize_tx = event_tx.clone();
+        let resize_cell_size = reported_cell_size.clone();
+        let pixel_geometry_enabled = state.pixel_geometry_enabled;
+        let pixel_geometry_fallback = config.pixel_geometry_fallback;
+        std::thread::spawn(move || {
+            resize_poll_loop(
+                resize_tx,
+                cols,
+                rows,
+                initial_cell_width_px,
+                initial_cell_height_px,
+                initial_pixel_geometry_exact,
+                pixel_geometry_enabled,
+                pixel_geometry_fallback,
+                &resize_cell_size,
+                &resize_quit,
+            );
+        });
+    }
 
     let mut write_stream = if let Some((stream, handshake)) = initial {
         let max_frame_size = if state.kitty_graphics_enabled {
@@ -802,13 +1057,26 @@ async fn run_client_loop(
             });
         let timer_deadline = client_timer.deadline(std::time::Instant::now(), timer_delay);
         let immediate_event = scheduled_activation.take();
+        let gui_open = gui_rx.is_some();
         #[cfg(windows)]
         let event = if let Some(event) = immediate_event {
             event
         } else {
             tokio::select! {
                 _ = tokio::time::sleep_until(timer_deadline.into()) => ClientLoopEvent::Timer,
-                ev = stdin_rx.recv(), if stdin_open => match ev {
+                ev = async {
+                    match gui_rx.as_mut() {
+                        Some(rx) => rx.recv().await,
+                        None => std::future::pending().await,
+                    }
+                }, if gui_open => match ev {
+                    Some(event) => event,
+                    None => {
+                        gui_rx = None;
+                        ClientLoopEvent::Timer
+                    }
+                },
+                ev = stdin_rx.recv(), if stdin_open && !in_gui => match ev {
                     Some(event) => event,
                     None => {
                         stdin_open = false;
@@ -826,6 +1094,18 @@ async fn run_client_loop(
             tokio::select! {
                 biased;
                 _ = tokio::time::sleep_until(timer_deadline.into()) => ClientLoopEvent::Timer,
+                ev = async {
+                    match gui_rx.as_mut() {
+                        Some(rx) => rx.recv().await,
+                        None => std::future::pending().await,
+                    }
+                }, if gui_open => match ev {
+                    Some(event) => event,
+                    None => {
+                        gui_rx = None;
+                        ClientLoopEvent::Timer
+                    }
+                },
                 ev = supervisor_rx.recv() => ev.map(ClientLoopEvent::EndpointSupervisor).unwrap_or(ClientLoopEvent::Timer),
                 ev = event_rx.recv() => ev.unwrap_or(ClientLoopEvent::Timer),
             }
@@ -918,7 +1198,7 @@ async fn run_client_loop(
                         &mut prefix_input_source,
                         &mut scheduled_activation,
                     )? {
-                        return Ok(());
+                        return Ok(state.exit_reason());
                     }
                     continue;
                 }
@@ -962,7 +1242,7 @@ async fn run_client_loop(
                         }
                         AttachInputAction::Detach => {
                             let _ = write_to_server(&mut write_stream, &ClientMessage::Detach);
-                            return Ok(());
+                            return Ok(ClientSessionExit::Detached);
                         }
                         AttachInputAction::None => continue,
                     }
@@ -1110,7 +1390,7 @@ async fn run_client_loop(
                         &mut prefix_input_source,
                         &mut scheduled_activation,
                     )? {
-                        return Ok(());
+                        return Ok(state.exit_reason());
                     }
                     continue;
                 }
@@ -1152,18 +1432,20 @@ async fn run_client_loop(
                     write_stream.active_surface_available(),
                 );
                 if state.shell.is_some() {
-                    if events.iter().any(|event| {
-                        matches!(event, crate::protocol::ClientInputEvent::FocusGained)
-                    }) {
-                        refresh_host_mouse_capture(
-                            state.mouse_capture_active,
-                            host_sgr_pixels_active.load(Ordering::Acquire),
-                        );
-                        refresh_host_keyboard_protocol(
-                            _terminal_guard,
-                            state.keyboard_report_all_active,
-                            false,
-                        );
+                    if let Some(guard) = terminal_guard {
+                        if events.iter().any(|event| {
+                            matches!(event, crate::protocol::ClientInputEvent::FocusGained)
+                        }) {
+                            refresh_host_mouse_capture(
+                                state.mouse_capture_active,
+                                host_sgr_pixels_active.load(Ordering::Acquire),
+                            );
+                            refresh_host_keyboard_protocol(
+                                guard,
+                                state.keyboard_report_all_active,
+                                false,
+                            );
+                        }
                     }
                     let image_target = state
                         .shell
@@ -1219,11 +1501,38 @@ async fn run_client_loop(
                         &mut prefix_input_source,
                         &mut scheduled_activation,
                     )? {
-                        return Ok(());
+                        return Ok(state.exit_reason());
                     }
                     continue;
                 }
                 // Direct terminal attach is Unix-only; every Windows client uses ClientShell.
+            }
+            #[cfg(feature = "gui")]
+            ClientLoopEvent::GuiEvents(events) => {
+                if let Some(shell) = state.shell.as_mut() {
+                    let outcome = shell.handle_raw_events(events);
+                    let frame = outcome
+                        .repaint
+                        .then(|| shell.compose(state.reported_size.0, state.reported_size.1))
+                        .flatten();
+                    if finish_client_shell_input(
+                        &mut state,
+                        outcome,
+                        frame,
+                        &mut write_stream,
+                        &mut pending_activation,
+                        &mut endpoint_commands,
+                        &mut prefix_input_source,
+                        &mut scheduled_activation,
+                    )? {
+                        return Ok(state.exit_reason());
+                    }
+                }
+            }
+            #[cfg(feature = "gui")]
+            ClientLoopEvent::GuiClosed => {
+                let _ = write_to_server(&mut write_stream, &ClientMessage::Detach);
+                return Ok(state.exit_reason());
             }
             #[cfg(windows)]
             ClientLoopEvent::NotificationActivated(target) => {
@@ -1246,14 +1555,14 @@ async fn run_client_loop(
                         &mut prefix_input_source,
                         &mut scheduled_activation,
                     )? {
-                        return Ok(());
+                        return Ok(state.exit_reason());
                     }
                 }
             }
             ClientLoopEvent::TerminalUnavailable(err) => {
                 info!(err = %err, "client terminal unavailable; detaching");
                 let _ = write_to_server(&mut write_stream, &ClientMessage::Detach);
-                return Ok(());
+                return Ok(ClientSessionExit::Detached);
             }
             ClientLoopEvent::Resize(
                 new_cols,
@@ -1271,24 +1580,22 @@ async fn run_client_loop(
                 }
                 let pixel_mouse_available =
                     pixel_geometry_exact && state.host_sgr_pixel_mouse == Some(true);
-                if !pixel_mouse_available && host_sgr_pixels_active.load(Ordering::Acquire) {
-                    set_mouse_capture(state.mouse_capture_active, false)
-                        .map_err(ClientError::ConnectionFailed)?;
-                    host_sgr_pixels_active.store(false, Ordering::Release);
-                } else {
-                    refresh_host_mouse_capture(
-                        state.mouse_capture_active,
-                        host_sgr_pixels_active.load(Ordering::Acquire),
-                    );
+                if let Some(guard) = terminal_guard {
+                    if !pixel_mouse_available && host_sgr_pixels_active.load(Ordering::Acquire) {
+                        set_mouse_capture(state.mouse_capture_active, false)
+                            .map_err(ClientError::ConnectionFailed)?;
+                        host_sgr_pixels_active.store(false, Ordering::Release);
+                    } else {
+                        refresh_host_mouse_capture(
+                            state.mouse_capture_active,
+                            host_sgr_pixels_active.load(Ordering::Acquire),
+                        );
+                    }
+                    // A host that reset its modes (a reconnect or window reload)
+                    // stops sending focus reports, so a resize is the one
+                    // dependable trigger to restore them.
+                    refresh_host_keyboard_protocol(guard, state.keyboard_report_all_active, true);
                 }
-                // A host that reset its modes (a reconnect or window reload)
-                // stops sending focus reports, so a resize is the one
-                // dependable trigger to restore them.
-                refresh_host_keyboard_protocol(
-                    _terminal_guard,
-                    state.keyboard_report_all_active,
-                    true,
-                );
                 state.reported_size = (new_cols, new_rows);
                 state.reported_cell_size = (cell_width_px, cell_height_px);
                 state.pixel_geometry_exact = pixel_geometry_exact;
@@ -1613,17 +1920,19 @@ async fn run_client_loop(
                         crate::render_prof::flush_if_due();
                     }
                     ServerMessage::Terminal(frame) => {
-                        if state.kitty_graphics_enabled
-                            && contains_kitty_graphics_bytes(&frame.bytes)
-                        {
-                            record_received_kitty_graphics(&frame.bytes);
+                        if !state.is_gui() {
+                            if state.kitty_graphics_enabled
+                                && contains_kitty_graphics_bytes(&frame.bytes)
+                            {
+                                record_received_kitty_graphics(&frame.bytes);
+                            }
+                            let mut stdout = io::stdout();
+                            let _ = stdout.write_all(&frame.bytes);
+                            let _ = stdout.flush();
                         }
-                        let mut stdout = io::stdout();
-                        let _ = stdout.write_all(&frame.bytes);
-                        let _ = stdout.flush();
                     }
                     ServerMessage::Graphics { bytes } => {
-                        if state.kitty_graphics_enabled {
+                        if !state.is_gui() && state.kitty_graphics_enabled {
                             record_received_kitty_graphics(&bytes);
                             let mut stdout = io::stdout();
                             let _ = stdout.write_all(&bytes);
@@ -1631,10 +1940,13 @@ async fn run_client_loop(
                         }
                     }
                     ServerMessage::TerminalBell { count } => {
-                        if let Err(err) =
-                            crate::terminal_effects::write_terminal_bells(&mut io::stdout(), count)
-                        {
-                            warn!(err = %err, "failed to emit terminal bell");
+                        if !state.is_gui() {
+                            if let Err(err) = crate::terminal_effects::write_terminal_bells(
+                                &mut io::stdout(),
+                                count,
+                            ) {
+                                warn!(err = %err, "failed to emit terminal bell");
+                            }
                         }
                     }
                     ServerMessage::GraphicsFile {
@@ -1995,12 +2307,12 @@ async fn run_client_loop(
                                 &mut prefix_input_source,
                                 &mut scheduled_activation,
                             )? {
-                                return Ok(());
+                                return Ok(state.exit_reason());
                             }
                         }
                     }
                     ServerMessage::Clipboard { data } => {
-                        if forward_clipboard(&data) {
+                        if forward_clipboard(&data, state.is_gui()) {
                             let (width, height) = state.reported_size;
                             let frame = state.shell.as_mut().and_then(|shell| {
                                 shell
@@ -2012,13 +2324,12 @@ async fn run_client_loop(
                                 state.present_frame(frame);
                             }
                         }
-                        let _ = io::stdout().flush();
+                        if !state.is_gui() {
+                            let _ = io::stdout().flush();
+                        }
                     }
                     ServerMessage::WindowTitle { title } => {
-                        let _ = crate::terminal_effects::write_window_title(
-                            &mut io::stdout(),
-                            title.as_deref(),
-                        );
+                        state.set_window_title(title.as_deref());
                     }
                     ServerMessage::ReloadSoundConfig => apply_reload(
                         &mut state,
@@ -2043,21 +2354,23 @@ async fn run_client_loop(
                         );
                         let mouse_mode_changed = enabled != state.mouse_capture_active
                             || next_sgr_pixels != host_sgr_pixels_active.load(Ordering::Acquire);
-                        #[cfg(windows)]
-                        if enabled && is_ssh_session() {
-                            _terminal_guard
-                                .recover_windows_virtual_terminal_input()
-                                .map_err(ClientError::ConnectionFailed)?;
-                        }
-                        if mouse_mode_changed {
-                            set_mouse_capture(enabled, next_sgr_pixels)
-                                .map_err(ClientError::ConnectionFailed)?;
-                        }
-                        #[cfg(windows)]
-                        if enabled && !is_ssh_session() {
-                            _terminal_guard
-                                .recover_windows_virtual_terminal_input()
-                                .map_err(ClientError::ConnectionFailed)?;
+                        if let Some(guard) = terminal_guard {
+                            #[cfg(windows)]
+                            if enabled && is_ssh_session() {
+                                guard
+                                    .recover_windows_virtual_terminal_input()
+                                    .map_err(ClientError::ConnectionFailed)?;
+                            }
+                            if mouse_mode_changed {
+                                set_mouse_capture(enabled, next_sgr_pixels)
+                                    .map_err(ClientError::ConnectionFailed)?;
+                            }
+                            #[cfg(windows)]
+                            if enabled && !is_ssh_session() {
+                                guard
+                                    .recover_windows_virtual_terminal_input()
+                                    .map_err(ClientError::ConnectionFailed)?;
+                            }
                         }
                         state.mouse_capture_active = enabled;
                         host_mouse_capture_active.store(enabled, Ordering::Release);
@@ -2370,7 +2683,7 @@ async fn run_client_loop(
                         &mut prefix_input_source,
                         &mut scheduled_activation,
                     )? {
-                        return Ok(());
+                        return Ok(state.exit_reason());
                     }
                 }
             }
@@ -2380,9 +2693,11 @@ async fn run_client_loop(
     // Clean exit (Ctrl+C). Send Detach before closing.
     let detach = ClientMessage::Detach;
     let _ = write_to_server(&mut write_stream, &detach);
-    let _ = io::stdout().flush();
+    if !state.is_gui() {
+        let _ = io::stdout().flush();
+    }
 
-    Ok(())
+    Ok(state.exit_reason())
 }
 
 #[cfg(test)]

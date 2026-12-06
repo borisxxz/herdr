@@ -573,6 +573,10 @@ fn main() -> io::Result<()> {
 
     if remote_launch.is_some()
         && args.get(1).is_some()
+        && !args
+            .iter()
+            .skip(1)
+            .all(|a| matches!(a.as_str(), "--gui" | "--tui"))
         && !args.iter().any(|a| {
             matches!(
                 a.as_str(),
@@ -602,9 +606,22 @@ fn main() -> io::Result<()> {
 
     // Hidden client mode: connect to an existing server's client socket.
     if args.get(1).map(|s| s.as_str()) == Some("client") {
+        let display_mode = match parse_display_mode_flags(&args[2..]) {
+            Ok(mode) => mode,
+            Err(err) => {
+                eprintln!("{}", startup_error(&err));
+                std::process::exit(2);
+            }
+        };
+        if display_mode == client::DisplayMode::Gui {
+            if let Err(err) = platform::probe_graphical_environment() {
+                eprintln!("herdr: {}", err.message());
+                std::process::exit(1);
+            }
+        }
         let loaded_config = config::Config::load();
         exit_if_nested_disabled(&loaded_config.config);
-        return client::run_client();
+        return client::run_client_in_mode(display_mode);
     }
 
     if args.get(1).map(|s| s.as_str()) == Some("update") {
@@ -776,6 +793,14 @@ fn main() -> io::Result<()> {
             crate::i18n::tr("Opt into live handoff for update or remote attach")
         );
         println!(
+            "  --gui               {}",
+            crate::i18n::tr("Launch the native GUI window (fails if no display is available)")
+        );
+        println!(
+            "  --tui               {}",
+            crate::i18n::tr("Launch in terminal (TUI) mode (default)")
+        );
+        println!(
             "  --default-config    {}",
             crate::i18n::tr("Print default configuration and exit")
         );
@@ -843,6 +868,8 @@ fn main() -> io::Result<()> {
         "--machine",
         "--remote",
         "--remote-keybindings",
+        "--gui",
+        "--tui",
         "--version",
         "-V",
         "--default-config",
@@ -881,7 +908,23 @@ fn main() -> io::Result<()> {
         }
     }
 
+    let display_mode = match parse_display_mode_flags(&args[1..]) {
+        Ok(mode) => mode,
+        Err(err) => {
+            eprintln!("{}", startup_error(&err));
+            eprintln!("{}", i18n::tr("run 'herdr --help' for usage"));
+            std::process::exit(2);
+        }
+    };
+
     if let Some(remote_launch) = remote_launch {
+        if display_mode == client::DisplayMode::Gui {
+            eprintln!(
+                "{}",
+                startup_error(i18n::tr("--gui cannot be combined with --remote yet"))
+            );
+            std::process::exit(2);
+        }
         let remote_target = remote_launch.target.clone();
         if let Err(err) = remote::run_remote(remote_launch) {
             eprintln!("{}", startup_error(&err));
@@ -891,16 +934,38 @@ fn main() -> io::Result<()> {
         return Ok(());
     }
 
+    if display_mode == client::DisplayMode::Gui {
+        if let Err(err) = platform::probe_graphical_environment() {
+            eprintln!("herdr: {}", err.message());
+            std::process::exit(1);
+        }
+    }
+
     let loaded_config = config::Config::load();
     exit_if_nested_disabled(&loaded_config.config);
 
     let saved_federation =
         client::endpoint::EndpointCatalog::load().is_ok_and(|catalog| catalog.has_enabled_ssh());
-    if let Err(err) = server::autodetect::auto_detect_launch(saved_federation) {
+    if let Err(err) =
+        server::autodetect::auto_detect_launch_with_mode(saved_federation, display_mode)
+    {
         eprintln!("herdr: {err}");
         std::process::exit(1);
     }
     Ok(())
+}
+
+fn parse_display_mode_flags(args: &[String]) -> Result<client::DisplayMode, String> {
+    let want_gui = args.iter().any(|arg| arg == "--gui");
+    let want_tui = args.iter().any(|arg| arg == "--tui");
+    if want_gui && want_tui {
+        return Err(i18n::tr("cannot combine --gui and --tui").to_string());
+    }
+    if want_gui {
+        Ok(client::DisplayMode::Gui)
+    } else {
+        Ok(client::DisplayMode::Tui)
+    }
 }
 
 #[cfg(test)]

@@ -19,6 +19,15 @@ fn restore_mode_bar(
     }
 }
 
+fn hide_cursor_if_covered(cursor: &mut Option<crate::protocol::CursorState>, rect: Rect) {
+    if cursor
+        .as_ref()
+        .is_some_and(|cursor| contains(rect, (cursor.x, cursor.y)))
+    {
+        *cursor = None;
+    }
+}
+
 impl ClientShellState {
     fn compose_unavailable(&mut self, cols: u16, rows: u16) -> FrameData {
         let layout = self.layout(cols, rows);
@@ -464,7 +473,7 @@ impl ClientShellState {
             || self.visible_endpoint_notice.is_some()
             || self.visible_notification.is_some()
         {
-            let cursor = frame.cursor.clone();
+            let mut cursor = frame.cursor.clone();
             let mut composed = frame.to_ratatui_buffer()?;
             if let Some(diagnostic) = self.config_diagnostic.as_deref() {
                 let diagnostic_area = if layout.mobile_header.is_empty() {
@@ -477,18 +486,23 @@ impl ClientShellState {
                     diagnostic_area,
                     diagnostic,
                     &self.config.palette,
-                    |rect| occlusion.cover(rect),
+                    |rect| {
+                        occlusion.cover(rect);
+                        hide_cursor_if_covered(&mut cursor, rect);
+                    },
                 );
             }
             let lifecycle_offset = active_lifecycle.as_ref().map_or(0, |(label, status)| {
-                occlusion.cover(endpoint_notices::render_lifecycle_banner(
+                let rect = endpoint_notices::render_lifecycle_banner(
                     &mut composed,
                     Rect::new(0, 0, cols, rows),
                     label,
                     *status,
                     u16::from(has_config_diagnostic) + layout.mobile_header.height,
                     &self.config.palette,
-                ));
+                );
+                occlusion.cover(rect);
+                hide_cursor_if_covered(&mut cursor, rect);
                 1
             });
             if let Some(notice) = self.visible_endpoint_notice.as_ref() {
@@ -530,10 +544,11 @@ impl ClientShellState {
                 };
             }
             occlusion.cover(self.hits.notification_toast);
+            hide_cursor_if_covered(&mut cursor, self.hits.notification_toast);
             frame.replace_from_ratatui_buffer_preserving_effects(&composed, cursor);
         }
         if let Some(feedback) = self.copy_feedback.as_ref() {
-            let cursor = frame.cursor.clone();
+            let mut cursor = frame.cursor.clone();
             let mut composed = frame.to_ratatui_buffer()?;
             let base_offset = u16::from(has_config_diagnostic);
             let feedback_area = if layout.mobile_header.is_empty() {
@@ -548,14 +563,16 @@ impl ClientShellState {
                 self.config.clipboard_toast_position,
                 self.hits.notification_toast,
             );
-            occlusion.cover(crate::ui::render_copy_feedback_buffer(
+            let feedback_rect = crate::ui::render_copy_feedback_buffer(
                 &mut composed,
                 feedback_area,
                 feedback,
                 offset,
                 self.config.clipboard_toast_position,
                 &self.config.palette,
-            ));
+            );
+            occlusion.cover(feedback_rect);
+            hide_cursor_if_covered(&mut cursor, feedback_rect);
             frame.replace_from_ratatui_buffer_preserving_effects(&composed, cursor);
         }
         self.hits.popup = None;
@@ -651,12 +668,13 @@ impl ClientShellState {
                 self.hits.context_menu_rows = rendered.menu_rows;
                 None
             } else if let ClientShellOverlay::GlobalMenu(menu) = overlay {
-                let rendered = render::render_global_menu(
+                let rendered = render::render_global_menu_for_mode(
                     &mut composed,
                     self.hits.global_launcher,
                     menu,
                     snapshot,
                     &self.config.palette,
+                    self.config.display_mode,
                 )?;
                 occlusion.cover(rendered.area);
                 self.hits.global_menu_rows = rendered.menu_rows;

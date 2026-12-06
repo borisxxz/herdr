@@ -6,10 +6,16 @@ pub(super) fn decode_clipboard_payload(data: &str) -> Option<Vec<u8>> {
     base64::engine::general_purpose::STANDARD.decode(data).ok()
 }
 
-pub(super) fn forward_clipboard(data: &str) -> bool {
+pub(super) fn forward_clipboard(data: &str, native_only: bool) -> bool {
     let Some(bytes) = decode_clipboard_payload(data) else {
         warn!("received invalid clipboard payload from server");
         return false;
     };
+    if native_only {
+        if crate::platform::clipboard_text_matches(&bytes) == Some(true) {
+            return false;
+        }
+        return crate::platform::write_clipboard(&bytes);
+    }
     crate::selection::write_osc52_bytes(&bytes)
 }

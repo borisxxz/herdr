@@ -92,6 +92,7 @@ pub(crate) fn render_client_overlay(
     }
 }
 
+#[cfg(test)]
 pub(crate) fn render_global_menu(
     buffer: &mut Buffer,
     launcher: Rect,
@@ -99,7 +100,25 @@ pub(crate) fn render_global_menu(
     snapshot: &ClientShellSnapshot,
     palette: &Palette,
 ) -> Option<OverlayRender> {
-    let items = super::super::global_menu::global_menu_items(snapshot);
+    render_global_menu_for_mode(
+        buffer,
+        launcher,
+        menu,
+        snapshot,
+        palette,
+        crate::client::DisplayMode::Tui,
+    )
+}
+
+pub(crate) fn render_global_menu_for_mode(
+    buffer: &mut Buffer,
+    launcher: Rect,
+    menu: &ClientGlobalMenuOverlay,
+    snapshot: &ClientShellSnapshot,
+    palette: &Palette,
+    display_mode: crate::client::DisplayMode,
+) -> Option<OverlayRender> {
+    let items = super::super::global_menu::global_menu_items_for_mode(snapshot, display_mode);
     let screen = buffer.area;
     let width = items
         .iter()

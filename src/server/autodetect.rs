@@ -326,13 +326,24 @@ fn unusable_terminal_line(err: &io::Error) -> String {
 /// 1. Check if a server is listening on the client socket
 /// 2. If no server → spawn server daemon → wait for socket readiness
 /// 3. Run the thin client (which connects to the server)
-pub fn auto_detect_launch(saved_federation: bool) -> io::Result<()> {
-    // The client requires terminal geometry before it can attach. Reject an
-    // unusable terminal before socket lookup creates directories or starts a daemon.
-    crate::platform::terminal_grid_size()
-        .map_err(|err| io::Error::new(err.kind(), unusable_terminal_line(&err)))?;
+pub fn auto_detect_launch_with_mode(
+    saved_federation: bool,
+    display_mode: crate::client::DisplayMode,
+) -> io::Result<()> {
+    // Verify the requested frontend environment before socket lookup creates
+    // directories or starts a background daemon.
+    match display_mode {
+        crate::client::DisplayMode::Tui => {
+            crate::platform::terminal_grid_size()
+                .map_err(|err| io::Error::new(err.kind(), unusable_terminal_line(&err)))?;
+        }
+        crate::client::DisplayMode::Gui => {
+            crate::platform::probe_graphical_environment()
+                .map_err(|err| io::Error::new(io::ErrorKind::Unsupported, err.message()))?;
+        }
+    }
     let socket_path = client_socket_path();
-    info!(path = %socket_path.display(), "auto-detect launch starting");
+    info!(path = %socket_path.display(), ?display_mode, "auto-detect launch starting");
 
     let startup = is_server_listening().and_then(|listening| {
         if listening {
@@ -356,7 +367,7 @@ pub fn auto_detect_launch(saved_federation: bool) -> io::Result<()> {
     }
 
     // Now attach as a thin client.
-    crate::client::run_client()
+    crate::client::run_client_in_mode(display_mode)
 }
 
 // ---------------------------------------------------------------------------

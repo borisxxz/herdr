@@ -34,6 +34,10 @@ pub(super) fn command() -> Command {
         .arg(flag("handoff").help(crate::i18n::tr(
             "Opt into live handoff for update or remote attach",
         )))
+        .arg(flag("gui").help(crate::i18n::tr(
+            "Launch the native GUI window (fails if no display is available)",
+        )))
+        .arg(flag("tui").help(crate::i18n::tr("Launch in terminal (TUI) mode (default)")))
         .arg(flag("default-config").help(crate::i18n::tr("Print default configuration and exit")))
         .arg(flag("skill").help(crate::i18n::tr("Print the agent skill file and exit")))
         .arg(

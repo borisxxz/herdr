@@ -12,6 +12,10 @@ pub(super) enum ClientLoopEvent {
     StdinEvents(Vec<crate::protocol::ClientInputEvent>),
     #[cfg(windows)]
     NotificationActivated(shell::ClientSystemNotificationTarget),
+    #[cfg(feature = "gui")]
+    GuiEvents(Vec<crate::raw_input::RawInputEvent>),
+    #[cfg(feature = "gui")]
+    GuiClosed,
     Resize(u16, u16, u32, u32, bool),
     TerminalUnavailable(io::Error),
     ServerMessage {

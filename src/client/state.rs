@@ -80,6 +80,8 @@ pub(super) struct ClientState {
     pub(super) draw_host_cursor: bool,
     pub(super) detached_process_children: Vec<std::process::Child>,
     pub(super) shell: Option<shell::ClientShellState>,
+    pub(super) gui_sink: Option<gui::GuiSink>,
+    pub(super) pending_switch_mode: Option<DisplayMode>,
 }
 
 impl Drop for ClientState {
@@ -143,6 +145,27 @@ impl ClientState {
             shell: Some(shell::ClientShellState::new(
                 shell::ClientShellConfig::from_config(&crate::config::Config::default()),
             )),
+            gui_sink: None,
+            pending_switch_mode: None,
+        }
+    }
+
+    pub(super) fn is_gui(&self) -> bool {
+        self.gui_sink.is_some()
+    }
+
+    pub(super) fn set_window_title(&self, title: Option<&str>) {
+        if let Some(sink) = self.gui_sink.as_ref() {
+            sink.set_title(title);
+        } else {
+            let _ = crate::terminal_effects::write_window_title(&mut io::stdout(), title);
+        }
+    }
+
+    pub(super) fn exit_reason(&self) -> ClientSessionExit {
+        match self.pending_switch_mode {
+            Some(mode) => ClientSessionExit::SwitchDisplayMode(mode),
+            None => ClientSessionExit::Detached,
         }
     }
 
@@ -314,7 +337,11 @@ impl ClientState {
     }
 
     pub(super) fn present_graphics(&mut self, graphics: &[u8]) {
-        if self.presentation_frozen || graphics.is_empty() || !self.kitty_graphics_enabled {
+        if self.is_gui()
+            || self.presentation_frozen
+            || graphics.is_empty()
+            || !self.kitty_graphics_enabled
+        {
             return;
         }
         let mut stdout = io::stdout();
@@ -326,7 +353,8 @@ impl ClientState {
         &mut self,
         patch: shell::ClientComposedSurfacePatch,
     ) -> io::Result<bool> {
-        if self.presentation_frozen
+        if self.is_gui()
+            || self.presentation_frozen
             || self.repaint_pending
             || (self.kitty_graphics_enabled && !self.pending_native_cleanup.is_empty())
         {
@@ -550,6 +578,25 @@ impl ClientState {
         &mut self,
         frame_data: impl Into<frame_output::ComposedFrame>,
     ) -> bool {
+        if let Some(sink) = self.gui_sink.as_ref() {
+            if self.presentation_frozen {
+                return false;
+            }
+            let frame_output::ComposedFrame {
+                frame: mut frame_data,
+                ..
+            } = frame_data.into();
+            if self.shell_mouse_capture_preference {
+                frame_data.hyperlinks.clear();
+            }
+            let surface_colors = self
+                .shell
+                .as_ref()
+                .and_then(shell::ClientShellState::gui_surface_colors);
+            let presented = sink.present(frame_data, surface_colors);
+            self.repaint_pending = !presented;
+            return presented;
+        }
         self.try_present_frame_to(&mut io::stdout(), frame_data)
     }
 

@@ -484,6 +484,113 @@ fn global_menu_opens_from_sidebar_and_routes_client_actions() {
 }
 
 #[test]
+fn global_menu_switch_to_gui_fails_in_place_without_graphical_env() {
+    struct EnvGuard(Option<std::ffi::OsString>);
+    impl Drop for EnvGuard {
+        fn drop(&mut self) {
+            match self.0.take() {
+                Some(val) => std::env::set_var(crate::platform::DISABLE_GUI_ENV_VAR, val),
+                None => std::env::remove_var(crate::platform::DISABLE_GUI_ENV_VAR),
+            }
+        }
+    }
+
+    let (outcome, notice_title, tui_has_label, gui_has_label) = {
+        let _lock = crate::config::test_config_env_lock()
+            .lock()
+            .unwrap_or_else(|err| err.into_inner());
+        let _guard = EnvGuard(std::env::var_os(crate::platform::DISABLE_GUI_ENV_VAR));
+        std::env::set_var(crate::platform::DISABLE_GUI_ENV_VAR, "1");
+
+        let mut state = ClientShellState::new(ClientShellConfig::from_config(&Config::default()));
+        state.set_snapshot(Box::new(snapshot()));
+        state.set_pane_surface(surface());
+
+        use super::super::global_menu::{global_menu_items_for_mode, ClientGlobalMenuAction};
+        let snap = state.snapshot.as_deref().expect("snapshot");
+        let tui_items = global_menu_items_for_mode(snap, crate::client::DisplayMode::Tui);
+        let gui_items = global_menu_items_for_mode(snap, crate::client::DisplayMode::Gui);
+        let switch_idx = tui_items
+            .iter()
+            .position(|(_, action)| *action == ClientGlobalMenuAction::SwitchDisplayMode)
+            .expect("switch display mode row");
+        let tui_has_label = tui_items[switch_idx].0 == "switch to GUI";
+        let gui_has_label = gui_items.iter().any(|(label, action)| {
+            *action == ClientGlobalMenuAction::SwitchDisplayMode && *label == "switch to terminal"
+        });
+
+        state.overlay = Some(ClientShellOverlay::GlobalMenu(ClientGlobalMenuOverlay {
+            highlighted: switch_idx,
+        }));
+        let outcome = state.handle_input_bytes(b"\r");
+        let notice_title = state
+            .visible_endpoint_notice
+            .as_ref()
+            .map(|notice| notice.title.clone());
+        (outcome, notice_title, tui_has_label, gui_has_label)
+    };
+
+    assert!(tui_has_label);
+    assert!(gui_has_label);
+    assert!(!outcome.detach);
+    assert_eq!(outcome.switch_display_mode, None);
+    assert_eq!(notice_title.as_deref(), Some("Display mode unavailable"));
+}
+
+#[test]
+fn floating_notice_toast_hides_only_covered_pane_cursor() {
+    let mut state = ClientShellState::new(ClientShellConfig::from_config(&Config::default()));
+    state.set_snapshot(Box::new(snapshot()));
+    state.set_pane_surface(surface());
+    state.receive_display_mode_unavailable("graphical session unavailable".into());
+
+    let _ = state.compose(106, 20).expect("toast probe frame");
+    let toast = state.hits.notification_toast;
+    let pane_area = state.layout(106, 20).pane_surface;
+    let covered_x = toast.x.max(pane_area.x);
+    let covered_y = toast.y.max(pane_area.y);
+    assert!(covered_x < toast.right() && covered_y < toast.bottom());
+    assert!(toast.bottom() < pane_area.bottom());
+
+    let make_surface = |cursor_x: u16, cursor_y: u16| {
+        let mut next = surface();
+        let buffer = Buffer::empty(Rect::new(0, 0, pane_area.width, pane_area.height));
+        next.frame = FrameData::from_ratatui_buffer_with_hyperlinks(
+            &buffer,
+            Some(crate::protocol::CursorState {
+                x: cursor_x,
+                y: cursor_y,
+                visible: true,
+                shape: 2,
+            }),
+            &[],
+        );
+        let full = SurfaceRect {
+            x: 0,
+            y: 0,
+            width: pane_area.width,
+            height: pane_area.height,
+        };
+        next.panes[0].rect = full;
+        next.panes[0].inner_rect = full;
+        next
+    };
+
+    state.set_pane_surface(make_surface(
+        covered_x - pane_area.x,
+        covered_y - pane_area.y,
+    ));
+    let covered = state.compose(106, 20).expect("covered cursor frame");
+    assert!(covered.frame.cursor.is_none());
+
+    state.set_pane_surface(make_surface(0, toast.bottom() - pane_area.y));
+    let clear = state.compose(106, 20).expect("uncovered cursor frame");
+    let cursor = clear.frame.cursor.as_ref().expect("uncovered cursor");
+    assert!(cursor.visible);
+    assert_eq!((cursor.x, cursor.y), (pane_area.x, toast.bottom()));
+}
+
+#[test]
 fn new_tab_overlay_owns_text_cursor_and_submits_public_api_request() {
     let mut state = ClientShellState::new(ClientShellConfig::from_config(&Config::default()));
     state.set_snapshot(Box::new(snapshot()));

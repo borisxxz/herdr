@@ -449,6 +449,15 @@ impl ClientShellState {
         )
     }
 
+    pub(crate) fn receive_display_mode_unavailable(&mut self, message: String) -> bool {
+        self.push_endpoint_notice(
+            ClientEndpointNoticeKind::Unavailable,
+            message.clone(),
+            crate::i18n::tr("Display mode unavailable"),
+            message,
+        )
+    }
+
     pub(crate) fn focus_endpoint_target(
         &mut self,
         target: ClientEndpointFocusTarget,
