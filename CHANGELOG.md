@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## [0.9.8] - 2026-12-06
+
+Fork release. Entries of fork releases are written in chinese, because these releases are made for chinese-speaking users.
+
+### Added
+- 两份 README 的开头增加了本仓库的说明：Windows 程序包的下载位置、语言的选择方法、更新方式，以及下文的安装命令来自上游这一提示。
+
+### Changed
+- 给 Windows 远程机器安装 herdr 时，改为从本仓库的更新清单获取程序包。此前只会查官方清单，装不上本仓库的版本；其他平台仍然使用官方清单。
+
+### Fixed
+- 程序文件里不再带有构建机器的用户目录路径。此前这个路径出现在第三方库的出错位置信息里。
+
 ## [0.9.7] - 2026-12-06
 
 Fork release. Entries of fork releases are written in chinese, because these releases are made for chinese-speaking users.

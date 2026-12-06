@@ -1,12 +1,12 @@
 {
-  "version": "0.9.7",
-  "notes": "v0.9.7 中文版：简体中文翻译大幅补全（界面、通知、命令行提示）；新增语言设置：环境变量 HERDR_LANGUAGE 和设置页的“语言”分区；修正粘贴之后光标短暂停留的问题；界面上各种编程代理统称“编程助手”。",
+  "version": "0.9.8",
+  "notes": "v0.9.8 中文版：给远程机器安装 herdr 时会使用本仓库的版本；README 增加了本仓库的说明；程序文件里不再带有构建机器的用户目录路径。",
   "assets": {
     "windows-x86_64": {
-      "url": "https://cnb.cool/boris007/herdr/-/git/raw/hmux/dist/herdr-v0.9.7-windows-x86_64.zip"
+      "url": "https://cnb.cool/boris007/herdr/-/git/raw/hmux/dist/herdr-v0.9.8-windows-x86_64.zip"
     }
   },
   "sha256": {
-    "windows-x86_64": "67d3607ff45a59b580098b57f9e811c13aefc43f66aca374d75918fcfc0e90e8"
+    "windows-x86_64": "a83f4ad55ee1d304a1ba42766931e937ff37e4b91713ecdd70445ef877b75386"
   }
 }

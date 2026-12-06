@@ -24,6 +24,13 @@
 
 ---
 
+> **This repository is a fork of herdr with a Chinese and English user interface.**
+>
+> - **Windows:** download [dist/herdr-v0.9.8-windows-x86_64.zip](dist/herdr-v0.9.8-windows-x86_64.zip), unzip it and run `herdr.exe`. To upgrade later, download the new package and replace `herdr.exe` with the new one; `herdr update` does not replace it.
+> - **Language:** the first start asks for the language (简体中文 or English). Change it later in the language section of the settings page. `HERDR_LANGUAGE` (`en` or `zh`) is used only while no language has been chosen yet.
+> - **Updates:** the update notice and `herdr update` follow this fork. Run `herdr update` outside herdr, for example in a separate terminal window.
+> - **Apart from the changes listed in [CHANGELOG.md](CHANGELOG.md), this is upstream herdr.** The installation commands further down come from the upstream README and install the official version, which has an English interface only.
+
 https://github.com/user-attachments/assets/043ec09f-4bdd-41d5-aee0-8fda6b83e267
 
 **the runtime your coding agents live on.**

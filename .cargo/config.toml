@@ -1,2 +1,7 @@
+# Fork release builds add "--remap-path-prefix=<profile directory>=C:\herdr-build" to
+# these flags on the cargo command line, so that the release binary does not embed
+# the build account directory inside the source paths of registry dependencies.
+# A rustflags value given on the command line replaces the list below instead of
+# extending it, so such a build has to repeat target-feature=+crt-static.
 [target.x86_64-pc-windows-msvc]
 rustflags = ["-C", "target-feature=+crt-static"]
