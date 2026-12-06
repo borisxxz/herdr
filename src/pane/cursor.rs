@@ -20,8 +20,12 @@ pub(crate) struct InputEchoStamp {
 
 impl InputEchoStamp {
     /// 记录一次输入写入。短时间内的连续写入（IME 分段上屏、多段粘贴）把预期
-    /// 列数累加到同一窗口；窗口过期后重新开始累计。
+    /// 列数累加到同一窗口；窗口过期后重新开始累计。0 列输入（方向键、鼠标上报、
+    /// 单独 Esc 等）不刷新时间戳，避免延长旧的回显列数预算。
     pub(crate) fn record(&self, at: Instant, columns: u16) {
+        if columns == 0 {
+            return;
+        }
         if let Ok(mut guard) = self.inner.lock() {
             match guard.as_mut() {
                 Some(entry) if at.duration_since(entry.0) <= INPUT_ECHO_ACCUMULATE => {
@@ -49,44 +53,85 @@ impl InputEchoStamp {
 /// 其余字符按 Unicode 显示宽度（CJK 全宽算 2）。只用于回显预报的窗口上限，
 /// 不要求逐字符精确。
 ///
-/// `ESC [` 开头的序列（CSI）要到 0x40–0x7E 的收尾字符才结束，中间的字母不算：
-/// 括号粘贴用 `ESC [ 200 ~` 和 `ESC [ 201 ~` 包住内容，鼠标上报是 `ESC [ < … M`。
-/// 若在第一个字母处就结束，粘贴内容开头的字母会被吞掉，中文内容则整段漏算。
-/// `ESC O` 只带一个字符；其余转义序列仍在第一个 ASCII 字母或 BEL 处结束。
+/// `ESC [`（CSI）到 `0x40..=0x7E` 结束（括号粘贴 `ESC [ 200 ~` / `ESC [ 201 ~`、
+/// 鼠标上报 `ESC [ < … M`）；`ESC O`（SS3）跳过紧随的一个 ASCII 字符；
+/// `ESC ]`（OSC）及 `ESC P`/`_`/`^`/`X`（DCS/APC/PM/SOS）到 BEL（`0x07`）或
+/// ST（`ESC \`）结束，避免把剪贴板/终端应答负载误算为显示列数；其余 `ESC` 序列
+/// 跳过中间字节 `0x20..=0x2F` 并在 `0x30..=0x7E` 结束。若 `ESC` 后紧跟非 ASCII
+/// 字符（例如单独按 Esc 后同批上屏中文），退出转义并按普通字符计宽。
 pub(crate) fn pty_input_display_columns(bytes: &[u8]) -> u16 {
+    #[derive(Clone, Copy)]
+    enum EscState {
+        Ground,
+        Escape,
+        Csi,
+        Ss3,
+        StringSeq,
+        StringSeqEsc,
+    }
+
     let text = String::from_utf8_lossy(bytes);
     let mut columns: u16 = 0;
-    let mut in_escape = false;
-    let mut in_csi = false;
-    let mut in_ss3 = false;
+    let mut state = EscState::Ground;
     for ch in text.chars() {
-        if in_csi {
-            if ('\u{40}'..='\u{7e}').contains(&ch) {
-                in_csi = false;
+        match state {
+            EscState::Ground => {
+                if ch == '\u{1b}' {
+                    state = EscState::Escape;
+                } else if !ch.is_control() {
+                    columns = columns.saturating_add(
+                        unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0) as u16,
+                    );
+                }
             }
-            continue;
-        }
-        if in_ss3 {
-            in_ss3 = false;
-            continue;
-        }
-        if in_escape {
-            match ch {
-                '[' => in_csi = true,
-                'O' => in_ss3 = true,
-                _ if ch.is_ascii_alphabetic() || ch == '\u{7}' => {}
-                _ => continue,
+            EscState::Escape => match ch {
+                '[' => state = EscState::Csi,
+                'O' => state = EscState::Ss3,
+                ']' | 'P' | '_' | '^' | 'X' => state = EscState::StringSeq,
+                '\u{1b}' => state = EscState::Escape,
+                '\u{20}'..='\u{2f}' => {}
+                '\u{30}'..='\u{7e}' | '\u{7}' => state = EscState::Ground,
+                _ if ch.is_control() => state = EscState::Ground,
+                _ => {
+                    state = EscState::Ground;
+                    columns = columns.saturating_add(
+                        unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0) as u16,
+                    );
+                }
+            },
+            EscState::Csi => {
+                if ch == '\u{1b}' {
+                    state = EscState::Escape;
+                } else if ('\u{40}'..='\u{7e}').contains(&ch) {
+                    state = EscState::Ground;
+                }
             }
-            in_escape = false;
-            continue;
-        }
-        if ch == '\u{1b}' {
-            in_escape = true;
-        } else if ch.is_control() {
-            continue;
-        } else {
-            columns = columns
-                .saturating_add(unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0) as u16);
+            EscState::Ss3 => {
+                if ch == '\u{1b}' {
+                    state = EscState::Escape;
+                } else {
+                    state = EscState::Ground;
+                    if !ch.is_ascii() && !ch.is_control() {
+                        columns = columns.saturating_add(
+                            unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0) as u16,
+                        );
+                    }
+                }
+            }
+            EscState::StringSeq => {
+                if ch == '\u{7}' {
+                    state = EscState::Ground;
+                } else if ch == '\u{1b}' {
+                    state = EscState::StringSeqEsc;
+                }
+            }
+            EscState::StringSeqEsc => {
+                if ch == '\\' {
+                    state = EscState::Ground;
+                } else if ch != '\u{1b}' {
+                    state = EscState::StringSeq;
+                }
+            }
         }
     }
     columns
@@ -1003,5 +1048,29 @@ mod tests {
             Some(Duration::from_millis(20)),
             "the echo of a bracketed paste settles on the short window",
         );
+    }
+
+    #[test]
+    fn zero_column_input_does_not_extend_echo_window() {
+        let now = Instant::now();
+        let stamp = InputEchoStamp::default();
+        stamp.record(now, 4);
+        // 鼠标上报、方向键等 0 列输入不应刷新时间戳。
+        stamp.record(now + Duration::from_millis(100), 0);
+        assert_eq!(
+            stamp.recent(now + Duration::from_millis(200), INPUT_ECHO_WINDOW),
+            None
+        );
+    }
+
+    #[test]
+    fn pty_input_display_columns_handles_osc_dcs_and_bare_esc_before_cjk() {
+        assert_eq!(pty_input_display_columns(b"\x1b]52;c;aGVsbG8=\x1b\\ok"), 2);
+        assert_eq!(pty_input_display_columns(b"\x1b]0;title\x07ok"), 2);
+        assert_eq!(pty_input_display_columns(b"\x1bP1$r2 q\x1b\\ok"), 2);
+        assert_eq!(pty_input_display_columns(b"\x1b\x1b[A"), 0);
+        assert_eq!(pty_input_display_columns(b"\x1b[1\x1b[A"), 0);
+        assert_eq!(pty_input_display_columns("\u{1b}中文".as_bytes()), 4);
+        assert_eq!(pty_input_display_columns("\u{1b}O中文".as_bytes()), 4);
     }
 }
