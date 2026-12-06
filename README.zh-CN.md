@@ -25,9 +25,9 @@
 
 > **本仓库是 herdr 的 fork，增加了中英双语界面。**
 >
-> - **Windows：**下载 [dist/herdr-v0.9.8-windows-x86_64.zip](dist/herdr-v0.9.8-windows-x86_64.zip)，解压后运行 `herdr.exe`。以后升级时，下载新的压缩包，用其中的 `herdr.exe` 替换原来的文件；`herdr update` 不会替换它。
+> - **Windows：**下载 [dist/herdr-v0.9.8-windows-x86_64.zip](dist/herdr-v0.9.8-windows-x86_64.zip)，解压后运行 `herdr.exe`。
 > - **语言：**首次启动时可以选择语言（简体中文或 English），之后可以在设置页的“语言”分区切换。环境变量 `HERDR_LANGUAGE`（取值 `en` 或 `zh`）只在还没有选择过语言时生效。
-> - **更新：**更新提示和 `herdr update` 都跟踪本仓库的版本。`herdr update` 要在退出 herdr 界面之后运行，例如在另外打开的终端窗口里运行。
+> - **更新：**更新提示和 `herdr update` 都跟踪本仓库的版本。
 > - **除 [CHANGELOG.md](CHANGELOG.md) 里列出的改动外，其余与官方原版一致。**下文的安装命令来自官方 README，照做安装到的是官方版本，它只有英文界面。
 
 https://github.com/user-attachments/assets/043ec09f-4bdd-41d5-aee0-8fda6b83e267
