@@ -1684,40 +1684,77 @@ mod tests {
 
     #[tokio::test]
     async fn agent_explain_evaluates_with_server_manifest_cache() {
-        let (_api_tx, api_rx) = tokio::sync::mpsc::unbounded_channel();
-        let mut app = App::new(
-            &crate::config::Config::default(),
-            crate::app::AppPolicy::TEST,
-            None,
-            api_rx,
-            crate::api::EventHub::default(),
-        );
-        app.state.workspaces = vec![crate::workspace::Workspace::test_new("agent-explain")];
-        app.state.ensure_test_terminals();
-        let pane_id = app.state.workspaces[0].tabs[0].root_pane;
-        let terminal_id = app.state.workspaces[0].tabs[0].panes[&pane_id]
-            .attached_terminal_id
-            .clone();
-        app.state
-            .terminals
-            .get_mut(&terminal_id)
-            .unwrap()
-            .detected_agent = Some(Agent::Codex);
-        let runtime = crate::terminal::TerminalRuntime::test_with_screen_bytes(
-            80,
-            24,
-            b"press enter to confirm or esc to cancel",
-        );
-        app.terminal_runtimes.insert(terminal_id, runtime);
-        let target = app.public_pane_id(0, pane_id).unwrap();
+        struct ManifestEnvGuard {
+            old_config: Option<std::ffi::OsString>,
+            old_state: Option<std::ffi::OsString>,
+            base: std::path::PathBuf,
+        }
+        impl Drop for ManifestEnvGuard {
+            fn drop(&mut self) {
+                match self.old_config.take() {
+                    Some(value) => std::env::set_var("XDG_CONFIG_HOME", value),
+                    None => std::env::remove_var("XDG_CONFIG_HOME"),
+                }
+                match self.old_state.take() {
+                    Some(value) => std::env::set_var("XDG_STATE_HOME", value),
+                    None => std::env::remove_var("XDG_STATE_HOME"),
+                }
+                crate::detect::manifest::reload_manifests();
+                let _ = std::fs::remove_dir_all(&self.base);
+            }
+        }
 
-        let response = app.handle_api_request(crate::api::schema::Request {
-            id: "agent_explain".into(),
-            method: crate::api::schema::Method::AgentExplain(crate::api::schema::AgentTarget {
-                target,
-            }),
-        });
-        let response: serde_json::Value = serde_json::from_str(&response).unwrap();
+        let response: serde_json::Value = {
+            let _env_lock = crate::config::test_config_env_lock()
+                .lock()
+                .unwrap_or_else(|err| err.into_inner());
+            let base = std::env::temp_dir()
+                .join(format!("herdr-agent-explain-cache-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&base);
+            let _env_guard = ManifestEnvGuard {
+                old_config: std::env::var_os("XDG_CONFIG_HOME"),
+                old_state: std::env::var_os("XDG_STATE_HOME"),
+                base: base.clone(),
+            };
+            std::env::set_var("XDG_CONFIG_HOME", base.join("config"));
+            std::env::set_var("XDG_STATE_HOME", base.join("state"));
+            crate::detect::manifest::reload_manifests();
+
+            let (_api_tx, api_rx) = tokio::sync::mpsc::unbounded_channel();
+            let mut app = App::new(
+                &crate::config::Config::default(),
+                crate::app::AppPolicy::TEST,
+                None,
+                api_rx,
+                crate::api::EventHub::default(),
+            );
+            app.state.workspaces = vec![crate::workspace::Workspace::test_new("agent-explain")];
+            app.state.ensure_test_terminals();
+            let pane_id = app.state.workspaces[0].tabs[0].root_pane;
+            let terminal_id = app.state.workspaces[0].tabs[0].panes[&pane_id]
+                .attached_terminal_id
+                .clone();
+            app.state
+                .terminals
+                .get_mut(&terminal_id)
+                .unwrap()
+                .detected_agent = Some(Agent::Codex);
+            let runtime = crate::terminal::TerminalRuntime::test_with_screen_bytes(
+                80,
+                24,
+                b"press enter to confirm or esc to cancel",
+            );
+            app.terminal_runtimes.insert(terminal_id, runtime);
+            let target = app.public_pane_id(0, pane_id).unwrap();
+
+            let response = app.handle_api_request(crate::api::schema::Request {
+                id: "agent_explain".into(),
+                method: crate::api::schema::Method::AgentExplain(crate::api::schema::AgentTarget {
+                    target,
+                }),
+            });
+            serde_json::from_str(&response).unwrap()
+        };
 
         assert_eq!(response["result"]["type"], "agent_explain");
         assert_eq!(response["result"]["explain"]["state"], "blocked");

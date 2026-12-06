@@ -41,9 +41,27 @@ id = "codex"
 }
 
 fn with_manifest_dirs<T>(name: &str, f: impl FnOnce() -> T) -> T {
+    struct EnvRestore {
+        old_config: Option<std::ffi::OsString>,
+        old_state: Option<std::ffi::OsString>,
+        base: PathBuf,
+    }
+    impl Drop for EnvRestore {
+        fn drop(&mut self) {
+            match self.old_config.take() {
+                Some(value) => std::env::set_var("XDG_CONFIG_HOME", value),
+                None => std::env::remove_var("XDG_CONFIG_HOME"),
+            }
+            match self.old_state.take() {
+                Some(value) => std::env::set_var("XDG_STATE_HOME", value),
+                None => std::env::remove_var("XDG_STATE_HOME"),
+            }
+            reload_manifests();
+            let _ = std::fs::remove_dir_all(&self.base);
+        }
+    }
+
     let _guard = crate::config::test_config_env_lock().lock().unwrap();
-    let old_config = std::env::var_os("XDG_CONFIG_HOME");
-    let old_state = std::env::var_os("XDG_STATE_HOME");
     let base = std::env::temp_dir().join(format!(
         "herdr-manifest-loader-{name}-{}",
         std::process::id()
@@ -51,21 +69,15 @@ fn with_manifest_dirs<T>(name: &str, f: impl FnOnce() -> T) -> T {
     let config_dir = base.join("config");
     let state_dir = base.join("state");
     let _ = std::fs::remove_dir_all(&base);
+    let _restore = EnvRestore {
+        old_config: std::env::var_os("XDG_CONFIG_HOME"),
+        old_state: std::env::var_os("XDG_STATE_HOME"),
+        base,
+    };
     std::env::set_var("XDG_CONFIG_HOME", &config_dir);
     std::env::set_var("XDG_STATE_HOME", &state_dir);
     reload_manifests();
-    let result = f();
-    match old_config {
-        Some(value) => std::env::set_var("XDG_CONFIG_HOME", value),
-        None => std::env::remove_var("XDG_CONFIG_HOME"),
-    }
-    match old_state {
-        Some(value) => std::env::set_var("XDG_STATE_HOME", value),
-        None => std::env::remove_var("XDG_STATE_HOME"),
-    }
-    reload_manifests();
-    let _ = std::fs::remove_dir_all(&base);
-    result
+    f()
 }
 
 fn write_remote_codex(content: &str) {
