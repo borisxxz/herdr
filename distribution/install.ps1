@@ -220,6 +220,7 @@ function Get-ManifestAsset {
         $url = [string]$asset
         return [PSCustomObject]@{
             Url = $url
+            FallbackUrl = $null
             Sha256 = $sha256
             Format = if ($url.EndsWith(".zip", [System.StringComparison]::OrdinalIgnoreCase)) { "zip" } else { "exe" }
         }
@@ -231,6 +232,12 @@ function Get-ManifestAsset {
     }
 
     $url = [string]$urlProperty.Value
+    $fallbackProperty = $asset.PSObject.Properties["fallback_url"]
+    $fallbackUrl = if ($null -ne $fallbackProperty -and -not [string]::IsNullOrWhiteSpace([string]$fallbackProperty.Value)) {
+        ([string]$fallbackProperty.Value).Trim()
+    } else {
+        $null
+    }
     $formatProperty = $asset.PSObject.Properties["format"]
     $format = if ($null -eq $formatProperty -or [string]::IsNullOrWhiteSpace([string]$formatProperty.Value)) {
         if ($url.EndsWith(".zip", [System.StringComparison]::OrdinalIgnoreCase)) { "zip" } else { "exe" }
@@ -247,6 +254,7 @@ function Get-ManifestAsset {
 
     return [PSCustomObject]@{
         Url = $url
+        FallbackUrl = $fallbackUrl
         Sha256 = $sha256
         Format = $format
     }
@@ -778,16 +786,27 @@ if ($useLocalPackage) {
         }
     }
 
+    $fallbackManifestUrl = $null
     if ([string]::IsNullOrWhiteSpace($ManifestUrl)) {
         if ($Channel -eq "preview") {
             Write-Error "This fork does not publish a preview channel yet. Use -Channel stable or pass -ManifestUrl explicitly."
             exit 1
         }
         $ManifestUrl = "https://cnb.cool/boris007/herdr/-/git/raw/hmux/latest.json"
+        $fallbackManifestUrl = "https://raw.githubusercontent.com/borisxxz/herdr/hmux/latest.json"
     }
 
     Write-Step "Fetching Herdr $Channel manifest"
-    $manifest = Get-RemoteManifest -Uri $ManifestUrl
+    try {
+        $manifest = Get-RemoteManifest -Uri $ManifestUrl
+    } catch {
+        if (-not [string]::IsNullOrWhiteSpace($fallbackManifestUrl)) {
+            Write-WarningStep "Primary manifest download failed; retrying GitHub mirror."
+            $manifest = Get-RemoteManifest -Uri $fallbackManifestUrl
+        } else {
+            throw
+        }
+    }
     $manifestChannelProperty = $manifest.PSObject.Properties["channel"]
     if (-not $channelWasExplicit -and $null -ne $manifestChannelProperty -and [string]$manifestChannelProperty.Value -eq "preview") {
         $Channel = "preview"
@@ -836,7 +855,19 @@ try {
             $stagingDir = Join-Path $releasesDir ".staging.$releaseName.$PID"
             if (-not $useLocalPackage) {
                 Write-Step "Downloading Herdr"
-                Invoke-CurlDownload -Uri $asset.Url -Destination $downloadPath
+                try {
+                    Invoke-CurlDownload -Uri $asset.Url -Destination $downloadPath
+                } catch {
+                    $fallbackUrlProp = $asset.PSObject.Properties["FallbackUrl"]
+                    $fallbackUrl = if ($null -ne $fallbackUrlProp) { [string]$fallbackUrlProp.Value } else { $null }
+                    if (-not [string]::IsNullOrWhiteSpace($fallbackUrl)) {
+                        Remove-Item -LiteralPath $downloadPath -Force -ErrorAction SilentlyContinue
+                        Write-WarningStep "Primary package download failed; retrying fallback mirror."
+                        Invoke-CurlDownload -Uri $fallbackUrl -Destination $downloadPath
+                    } else {
+                        throw
+                    }
+                }
             }
             Test-FileDigest -Path $downloadPath -ExpectedDigest $asset.Sha256
 

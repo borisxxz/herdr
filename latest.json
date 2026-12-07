@@ -3,7 +3,8 @@
   "notes": "v0.10.0 中文版：新增原生 GUI 模式（支持进程内 TUI ⇄ GUI 切换、快捷键 Ctrl+B Shift+U、ui.mode 与 [ui.gui] 热重载）；新增 herdr.portable 免脚本便携模式；install.ps1 默认指向本仓库清单；补全 126 条命令行帮助中文翻译与退出服务二次确认；发布包改为 CNB 与 GitHub 双边 Release 附件托管。",
   "assets": {
     "windows-x86_64": {
-      "url": "https://cnb.cool/boris007/herdr/-/releases/download/v0.10.0/herdr-v0.10.0-windows-x86_64.zip"
+      "url": "https://cnb.cool/boris007/herdr/-/releases/download/v0.10.0/herdr-v0.10.0-windows-x86_64.zip",
+      "fallback_url": "https://github.com/borisxxz/herdr/releases/download/v0.10.0/herdr-v0.10.0-windows-x86_64.zip"
     }
   },
   "sha256": {

@@ -24,11 +24,13 @@ use serde::{Deserialize, Deserializer};
 
 // Updates track this fork's releases, not upstream: the manifest is a
 // latest.json committed to the fork repository (version, notes, and
-// per-platform asset URLs pointing at fork artifacts) and is read from
-// the CNB mirror of the repository, which is reachable from mainland
-// networks. Only this one address is requested; there is no fallback.
+// per-platform asset URLs pointing at fork artifacts). CNB is queried first
+// for mainland reachability, with GitHub as an automatic mirror fallback on
+// network failure; both mirrors carry identical manifests and SHA-256 hashes.
 pub(crate) const STABLE_UPDATE_MANIFEST_URL: &str =
     "https://cnb.cool/boris007/herdr/-/git/raw/hmux/latest.json";
+pub(crate) const FALLBACK_STABLE_UPDATE_MANIFEST_URL: &str =
+    "https://raw.githubusercontent.com/borisxxz/herdr/hmux/latest.json";
 
 /// The platforms this fork publishes packages for, as the asset keys appear
 /// in the manifest. Remote installs consult the fork's manifest only for
@@ -137,6 +139,7 @@ impl UpdateChannel {
 #[derive(Debug, Clone)]
 struct AssetRef {
     url: String,
+    fallback_url: Option<String>,
     sha256: Option<String>,
     #[cfg(windows)]
     format: Option<String>,
@@ -151,6 +154,7 @@ impl<'de> Deserialize<'de> for AssetRef {
         match value {
             serde_json::Value::String(url) if !url.trim().is_empty() => Ok(Self {
                 url: url.trim().to_string(),
+                fallback_url: None,
                 sha256: None,
                 #[cfg(windows)]
                 format: None,
@@ -160,6 +164,10 @@ impl<'de> Deserialize<'de> for AssetRef {
                     .remove("url")
                     .and_then(|value| value.as_str().map(str::to_string))
                     .ok_or_else(|| serde::de::Error::custom("asset object is missing url"))?;
+                let fallback_url = object
+                    .remove("fallback_url")
+                    .and_then(|value| value.as_str().map(|s| s.trim().to_string()))
+                    .filter(|value| !value.is_empty());
                 let sha256 = object
                     .remove("sha256")
                     .and_then(|value| value.as_str().map(str::to_string));
@@ -172,6 +180,7 @@ impl<'de> Deserialize<'de> for AssetRef {
                 }
                 Ok(Self {
                     url: url.trim().to_string(),
+                    fallback_url,
                     sha256: sha256.filter(|value| !value.trim().is_empty()),
                     #[cfg(windows)]
                     format: format.filter(|value| !value.trim().is_empty()),
@@ -327,6 +336,7 @@ struct ReleaseInfo {
     #[cfg(not(windows))]
     target_endpoint_generation: Option<u32>,
     download_url: String,
+    fallback_download_url: Option<String>,
     sha256: Option<String>,
     #[cfg(windows)]
     package_format: String,
@@ -340,7 +350,35 @@ impl ReleaseInfo {
 }
 
 fn fetch_update_manifest() -> Result<UpdateManifest, String> {
-    fetch_json_manifest(STABLE_UPDATE_MANIFEST_URL)
+    fetch_json_manifest_with_fallback(
+        STABLE_UPDATE_MANIFEST_URL,
+        Some(FALLBACK_STABLE_UPDATE_MANIFEST_URL),
+    )
+}
+
+fn fetch_json_manifest_with_fallback<T>(
+    primary_url: &str,
+    fallback_url: Option<&str>,
+) -> Result<T, String>
+where
+    T: serde::de::DeserializeOwned,
+{
+    match fetch_json_manifest(primary_url) {
+        Ok(manifest) => Ok(manifest),
+        Err(primary_err) => {
+            if let Some(fallback) = fallback_url {
+                tracing::warn!(
+                    primary = primary_url,
+                    fallback,
+                    error = %primary_err,
+                    "primary update manifest fetch failed; retrying fallback mirror"
+                );
+                fetch_json_manifest(fallback)
+            } else {
+                Err(primary_err)
+            }
+        }
+    }
 }
 
 fn preview_channel_unavailable_message() -> &'static str {
@@ -428,6 +466,7 @@ fn release_info_from_manifest(manifest: &UpdateManifest) -> Result<Option<Releas
         .get(&asset_key)
         .ok_or_else(|| format!("no binary for {asset_key} in update manifest"))?;
     let download_url = asset.url.clone();
+    let fallback_download_url = asset.fallback_url.clone();
     let sha256 = asset
         .sha256
         .clone()
@@ -447,6 +486,7 @@ fn release_info_from_manifest(manifest: &UpdateManifest) -> Result<Option<Releas
         #[cfg(not(windows))]
         target_endpoint_generation: manifest.endpoint_generation,
         download_url,
+        fallback_download_url,
         sha256: Some(sha256),
         #[cfg(windows)]
         package_format: asset.package_format()?,
@@ -525,6 +565,7 @@ fn release_info_from_preview_manifest(
         })
         .ok_or_else(|| format!("no binary for {asset_key} in preview manifest"))?;
     let download_url = asset.url.clone();
+    let fallback_download_url = asset.fallback_url.clone();
 
     Ok(Some(ReleaseInfo {
         identity: preview_display_version(&manifest.base_version, build_id),
@@ -537,6 +578,7 @@ fn release_info_from_preview_manifest(
         #[cfg(not(windows))]
         target_endpoint_generation: manifest.endpoint_generation,
         download_url,
+        fallback_download_url,
         sha256: asset.sha256.clone(),
         #[cfg(windows)]
         package_format: asset.package_format()?,
@@ -664,17 +706,14 @@ fn download_update(release: &ReleaseInfo) -> Result<DownloadedUpdate, String> {
     // Unique temp file (avoids races with concurrent instances)
     let tmp_path = parent.join(format!(".herdr-update-{}.tmp", std::process::id()));
 
-    // Download the exact asset URL (pinned to the release we checked)
-    let status = crate::noninteractive_process::curl_command()
-        .args(["-sfL", "--max-time", "120", "-o"])
-        .arg(&tmp_path)
-        .arg(&release.download_url)
-        .status()
-        .map_err(|e| format!("download failed: {e}"))?;
-
-    if !status.success() {
+    // Download the exact asset URL (with optional mirror fallback)
+    if let Err(err) = download_to_path_with_fallback(
+        &tmp_path,
+        &release.download_url,
+        release.fallback_download_url.as_deref(),
+    ) {
         let _ = fs::remove_file(&tmp_path);
-        return Err("download failed".into());
+        return Err(err);
     }
 
     if let Some(expected) = &release.sha256 {
@@ -737,6 +776,53 @@ impl Drop for DownloadedWindowsUpdate {
     }
 }
 
+fn download_to_path_with_fallback(
+    dest: &Path,
+    primary_url: &str,
+    fallback_url: Option<&str>,
+) -> Result<(), String> {
+    let run_curl = |url: &str| -> Result<(), String> {
+        let status = crate::noninteractive_process::curl_command()
+            .args([
+                "-sfL",
+                "--retry",
+                "2",
+                "--connect-timeout",
+                "15",
+                "--max-time",
+                "120",
+                "-o",
+            ])
+            .arg(dest)
+            .arg(url)
+            .status()
+            .map_err(|err| format!("download failed: {err}"))?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err("download failed".into())
+        }
+    };
+
+    match run_curl(primary_url) {
+        Ok(()) => Ok(()),
+        Err(primary_err) => {
+            if let Some(fallback) = fallback_url {
+                let _ = fs::remove_file(dest);
+                tracing::warn!(
+                    primary = primary_url,
+                    fallback,
+                    error = %primary_err,
+                    "primary update download failed; retrying fallback mirror"
+                );
+                run_curl(fallback)
+            } else {
+                Err(primary_err)
+            }
+        }
+    }
+}
+
 #[cfg(windows)]
 fn download_windows_update(release: &ReleaseInfo) -> Result<DownloadedWindowsUpdate, String> {
     let expected_sha256 = release
@@ -751,15 +837,11 @@ fn download_windows_update(release: &ReleaseInfo) -> Result<DownloadedWindowsUpd
     fs::write(&update.installer_path, WINDOWS_INSTALLER)
         .map_err(|err| format!("failed to prepare Windows installer: {err}"))?;
 
-    let status = crate::noninteractive_process::curl_command()
-        .args(["-sfL", "--max-time", "120", "-o"])
-        .arg(&update.package_path)
-        .arg(&release.download_url)
-        .status()
-        .map_err(|err| format!("download failed: {err}"))?;
-    if !status.success() {
-        return Err("download failed".into());
-    }
+    download_to_path_with_fallback(
+        &update.package_path,
+        &release.download_url,
+        release.fallback_download_url.as_deref(),
+    )?;
     crate::checksum::verify_sha256(&update.package_path, expected_sha256)
         .map_err(|err| format!("downloaded update checksum verification failed: {err}"))?;
     tracing::info!(sha256 = %expected_sha256, "downloaded update checksum verified");
@@ -2863,6 +2945,7 @@ mod tests {
                 crate::protocol::endpoint::ENDPOINT_PROTOCOL_GENERATION,
             ),
             download_url: "https://example.com/herdr".to_string(),
+            fallback_download_url: None,
             sha256: None,
             notes_body: "### Changed\n- One".to_string(),
         }
@@ -3512,6 +3595,7 @@ mod tests {
                 crate::protocol::endpoint::ENDPOINT_PROTOCOL_GENERATION,
             ),
             download_url: "https://example.com/herdr".to_string(),
+            fallback_download_url: None,
             sha256: None,
             notes_body: "### Changed\n- One".to_string(),
         };
@@ -3697,6 +3781,7 @@ mod tests {
                 crate::protocol::endpoint::ENDPOINT_PROTOCOL_GENERATION,
             ),
             download_url: "https://example.com/herdr".to_string(),
+            fallback_download_url: None,
             sha256: None,
             notes_body: "### Changed\n- One".to_string(),
         };
@@ -4241,5 +4326,26 @@ mod channel_rejection_tests {
             &[nix],
             nix,
         );
+    }
+
+    #[test]
+    fn asset_ref_parses_optional_fallback_url_and_propagates() {
+        let json = r#"{
+            "url": "https://cnb.cool/boris007/herdr/-/releases/download/v9.9.9/herdr.zip",
+            "fallback_url": "  https://github.com/borisxxz/herdr/releases/download/v9.9.9/herdr.zip  ",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }"#;
+        let parsed: super::AssetRef = serde_json::from_str(json).unwrap();
+        assert_eq!(
+            parsed.fallback_url.as_deref(),
+            Some("https://github.com/borisxxz/herdr/releases/download/v9.9.9/herdr.zip")
+        );
+
+        let blank_json = r#"{
+            "url": "https://example.com/herdr.zip",
+            "fallback_url": "   "
+        }"#;
+        let blank: super::AssetRef = serde_json::from_str(blank_json).unwrap();
+        assert_eq!(blank.fallback_url, None);
     }
 }

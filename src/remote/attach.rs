@@ -35,6 +35,8 @@ const CURRENT_PROTOCOL: u32 = crate::protocol::PROTOCOL_VERSION;
 // remote hosts receive the fork's package. Every other platform keeps reading
 // the upstream manifest, as before.
 const FORK_STABLE_UPDATE_MANIFEST_URL: &str = crate::update::STABLE_UPDATE_MANIFEST_URL;
+const FORK_FALLBACK_STABLE_UPDATE_MANIFEST_URL: &str =
+    crate::update::FALLBACK_STABLE_UPDATE_MANIFEST_URL;
 const STABLE_UPDATE_MANIFEST_URL: &str = "https://herdr.dev/latest.json";
 const PREVIEW_UPDATE_MANIFEST_URL: &str = "https://herdr.dev/preview.json";
 const REMOTE_BINARY_ENV_VAR: &str = "HERDR_REMOTE_BINARY";
@@ -577,7 +579,12 @@ fn windows_powershell_script_command(script: &str) -> String {
 #[serde(untagged)]
 enum RemoteAssetRef {
     Url(String),
-    Object { url: String, sha256: Option<String> },
+    Object {
+        url: String,
+        #[serde(default)]
+        fallback_url: Option<String>,
+        sha256: Option<String>,
+    },
 }
 
 impl RemoteAssetRef {
@@ -585,6 +592,16 @@ impl RemoteAssetRef {
         match self {
             Self::Url(url) => url,
             Self::Object { url, .. } => url,
+        }
+    }
+
+    fn fallback_url(&self) -> Option<&str> {
+        match self {
+            Self::Url(_) => None,
+            Self::Object { fallback_url, .. } => fallback_url
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty()),
         }
     }
 
@@ -695,6 +712,7 @@ struct InstallSource {
 
 struct RemoteReleaseAsset {
     url: String,
+    fallback_url: Option<String>,
     sha256: Option<String>,
 }
 
@@ -2666,20 +2684,50 @@ fn download_release_asset(platform: &RemotePlatform) -> io::Result<InstallSource
 
     let dir = private_download_dir(&asset_key)?;
     let path = dir.join("herdr.tmp");
-    let status = crate::noninteractive_process::curl_command()
-        .args(["-sfL", "--max-time", "120", "-o"])
-        .arg(&path)
-        .arg(&asset.url)
-        .status()
-        .map_err(|err| {
-            io::Error::new(
-                err.kind(),
-                crate::i18n::trf("download failed: {0}", &[&err.to_string()]),
-            )
-        })?;
-    if !status.success() {
-        let _ = fs::remove_dir_all(&dir);
-        return Err(io::Error::other(crate::i18n::tr("download failed")));
+    let run_curl = |url: &str| -> io::Result<()> {
+        let status = crate::noninteractive_process::curl_command()
+            .args([
+                "-sfL",
+                "--retry",
+                "2",
+                "--connect-timeout",
+                "15",
+                "--max-time",
+                "120",
+                "-o",
+            ])
+            .arg(&path)
+            .arg(url)
+            .status()
+            .map_err(|err| {
+                io::Error::new(
+                    err.kind(),
+                    crate::i18n::trf("download failed: {0}", &[&err.to_string()]),
+                )
+            })?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(io::Error::other(crate::i18n::tr("download failed")))
+        }
+    };
+    if let Err(primary_err) = run_curl(&asset.url) {
+        let retry_result = if let Some(fallback) = asset.fallback_url.as_deref() {
+            let _ = fs::remove_file(&path);
+            tracing::warn!(
+                primary = %asset.url,
+                fallback,
+                error = %primary_err,
+                "primary remote asset download failed; retrying fallback mirror"
+            );
+            run_curl(fallback)
+        } else {
+            Err(primary_err)
+        };
+        if let Err(err) = retry_result {
+            let _ = fs::remove_dir_all(&dir);
+            return Err(err);
+        }
     }
     if let Some(expected) = &asset.sha256 {
         if let Err(err) = crate::checksum::verify_sha256(&path, expected) {
@@ -2728,6 +2776,7 @@ fn fetch_remote_manifest(url: &str) -> io::Result<Vec<u8>> {
 fn remote_asset_info(asset: &RemoteAssetRef) -> RemoteReleaseAsset {
     RemoteReleaseAsset {
         url: asset.url().to_string(),
+        fallback_url: asset.fallback_url().map(str::to_string),
         sha256: asset.sha256().map(str::to_string),
     }
 }
@@ -2784,7 +2833,19 @@ fn remote_release_asset(asset_key: &str) -> io::Result<RemoteReleaseAsset> {
     }
 
     let manifest_url = stable_remote_manifest_url(asset_key);
-    let manifest_bytes = fetch_remote_manifest(manifest_url)?;
+    let manifest_bytes = match fetch_remote_manifest(manifest_url) {
+        Ok(bytes) => bytes,
+        Err(primary_err) if manifest_url == FORK_STABLE_UPDATE_MANIFEST_URL => {
+            tracing::warn!(
+                primary = manifest_url,
+                fallback = FORK_FALLBACK_STABLE_UPDATE_MANIFEST_URL,
+                error = %primary_err,
+                "primary fork remote manifest fetch failed; retrying fallback mirror"
+            );
+            fetch_remote_manifest(FORK_FALLBACK_STABLE_UPDATE_MANIFEST_URL)?
+        }
+        Err(err) => return Err(err),
+    };
     let current_version = current_version();
     remote_release_asset_from_manifest(&manifest_bytes, &current_version, asset_key)
 }
@@ -5774,6 +5835,10 @@ function Get-Process {
             .sha256
             .keys()
             .all(|key| release.assets.contains_key(key)));
+        assert!(release
+            .assets
+            .values()
+            .all(|asset| asset.fallback_url().is_some()));
     }
 
     #[test]
