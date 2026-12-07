@@ -462,7 +462,15 @@ pane_history = false
 "##;
 
 // Bundled at build time so the printed skill always matches this binary's release.
+const DEFAULT_CONFIG_ZH: &str = include_str!("default_config_zh.toml");
 const SKILL: &str = include_str!("../skills/herdr/SKILL.md");
+
+fn default_config_template() -> &'static str {
+    match i18n::lang() {
+        i18n::Lang::Zh => DEFAULT_CONFIG_ZH,
+        i18n::Lang::En => DEFAULT_CONFIG,
+    }
+}
 
 fn should_block_nested(config: &config::Config) -> bool {
     should_block_nested_for_env(config, std::env::var(HERDR_ENV_VAR).ok().as_deref())
@@ -860,7 +868,10 @@ fn main() -> io::Result<()> {
                 "        HERDR_LANGUAGE sets the language when the config has none (en, zh)"
             )
         );
-        println!("Home:   https://herdr.dev");
+        println!(
+            "{}",
+            crate::i18n::tr("Home:   https://cnb.cool/boris007/herdr")
+        );
         println!();
         println!("{}", cli::agent_help_footer());
         return Ok(());
@@ -874,7 +885,7 @@ fn main() -> io::Result<()> {
 
     if args.iter().any(|a| a == "--default-config") {
         platform::begin_cli_output();
-        print!("{DEFAULT_CONFIG}");
+        print!("{}", default_config_template());
         return Ok(());
     }
 
@@ -1014,6 +1025,31 @@ mod tests {
         let sidebar = DEFAULT_CONFIG.find("# [ui.sidebar.agents]").unwrap();
 
         assert!(accent < sidebar);
+    }
+
+    #[test]
+    fn default_config_zh_parses_and_preserves_key_markers() {
+        let parsed_en: config::Config =
+            toml::from_str(DEFAULT_CONFIG).expect("english default config should parse");
+        let parsed_zh: config::Config =
+            toml::from_str(DEFAULT_CONFIG_ZH).expect("chinese default config should parse");
+        assert_eq!(
+            parsed_en.experimental.pane_history,
+            parsed_zh.experimental.pane_history
+        );
+        for marker in [
+            "# accent = \"cyan\"",
+            "# [ui.sidebar.agents]",
+            "# mode = \"tui\"",
+            "# [ui.gui]",
+            "# switch_display_mode = \"prefix+shift+u\"",
+        ] {
+            assert!(
+                DEFAULT_CONFIG_ZH.contains(marker),
+                "missing marker {marker} in DEFAULT_CONFIG_ZH"
+            );
+        }
+        assert!(DEFAULT_CONFIG_ZH.contains("配置文件"));
     }
 
     #[test]

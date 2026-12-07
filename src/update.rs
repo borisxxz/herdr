@@ -960,13 +960,7 @@ fn server_supports_live_handoff(server: &crate::api::RuntimeStatus) -> bool {
 
 #[cfg(not(windows))]
 fn parse_stop_old_servers_after_update_response(input: &str, default_yes: bool) -> Option<bool> {
-    let trimmed = input.trim().to_ascii_lowercase();
-    match trimmed.as_str() {
-        "" => Some(default_yes),
-        "y" | "yes" => Some(true),
-        "n" | "no" => Some(false),
-        _ => None,
-    }
+    crate::i18n::parse_confirmation_answer(input, default_yes)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1281,11 +1275,10 @@ fn prompt_to_stop_old_servers_before_update(
             return Ok(false);
         }
 
-        match input.trim().to_ascii_lowercase().as_str() {
-            "y" | "yes" => return Ok(true),
-            "" | "n" | "no" => return Ok(false),
-            _ => eprintln!("{}", crate::i18n::tr("please answer y or n")),
+        if let Some(answer) = crate::i18n::parse_confirmation_answer(&input, false) {
+            return Ok(answer);
         }
+        eprintln!("{}", crate::i18n::tr("please answer y or n"));
     }
 }
 
@@ -1595,11 +1588,10 @@ fn prompt_to_stop_old_server_after_failed_handoff(
             return Ok(false);
         }
 
-        match input.trim().to_ascii_lowercase().as_str() {
-            "y" | "yes" => return Ok(true),
-            "" | "n" | "no" => return Ok(false),
-            _ => eprintln!("{}", crate::i18n::tr("please answer y or n")),
+        if let Some(answer) = crate::i18n::parse_confirmation_answer(&input, false) {
+            return Ok(answer);
         }
+        eprintln!("{}", crate::i18n::tr("please answer y or n"));
     }
 }
 

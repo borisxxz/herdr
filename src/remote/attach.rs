@@ -2151,8 +2151,7 @@ fn confirm_remote_install_with_running_server(
 
             let mut answer = String::new();
             io::stdin().read_line(&mut answer)?;
-            let answer = answer.trim().to_ascii_lowercase();
-            if answer != "y" && answer != "yes" {
+            if crate::i18n::parse_confirmation_answer(&answer, false) != Some(true) {
                 return Err(io::Error::new(
                     io::ErrorKind::Interrupted,
                     crate::i18n::tr("remote herdr install cancelled"),
@@ -2276,8 +2275,7 @@ fn confirm_remote_install_with_running_server(
 
     let mut answer = String::new();
     io::stdin().read_line(&mut answer)?;
-    let answer = answer.trim().to_ascii_lowercase();
-    if answer != "y" && answer != "yes" {
+    if crate::i18n::parse_confirmation_answer(&answer, false) != Some(true) {
         return Err(io::Error::new(
             io::ErrorKind::Interrupted,
             crate::i18n::tr("remote herdr install cancelled"),
@@ -2937,11 +2935,9 @@ fn read_remote_confirmation(reader: &mut impl io::BufRead, default: bool) -> io:
             crate::i18n::tr("remote setup cancelled"),
         ));
     }
-    match answer.trim().to_ascii_lowercase().as_str() {
-        "y" | "yes" => Ok(true),
-        "n" | "no" => Ok(false),
-        "" => Ok(default),
-        _ => Err(io::Error::new(
+    match crate::i18n::parse_confirmation_answer(&answer, default) {
+        Some(approved) => Ok(approved),
+        None => Err(io::Error::new(
             io::ErrorKind::Interrupted,
             crate::i18n::tr("remote setup cancelled: expected yes or no"),
         )),
@@ -4576,7 +4572,9 @@ mod tests {
                 default
             );
             assert!(read_remote_confirmation(&mut "YES\n".as_bytes(), default).unwrap());
+            assert!(read_remote_confirmation(&mut "是\n".as_bytes(), default).unwrap());
             assert!(!read_remote_confirmation(&mut "no\n".as_bytes(), default).unwrap());
+            assert!(!read_remote_confirmation(&mut "否\n".as_bytes(), default).unwrap());
         }
     }
 

@@ -2017,7 +2017,7 @@ fn confirm_with(
     out.flush()?;
     let mut line = String::new();
     input.read_line(&mut line)?;
-    Ok(matches!(line.trim(), "y" | "Y" | "yes" | "YES" | "Yes"))
+    Ok(crate::i18n::parse_confirmation_answer(&line, false) == Some(true))
 }
 
 fn create_plugin_temp_dir(label: &str) -> std::io::Result<PathBuf> {
@@ -2764,6 +2764,14 @@ mod tests {
         {
             let _restore = crate::i18n::testing::RestoreLang::new(crate::i18n::Lang::Zh);
             assert_eq!(asked(true, "y\n"), ("更新此插件？[y/N] ".to_string(), true));
+            assert_eq!(
+                asked(true, "是\n"),
+                ("更新此插件？[y/N] ".to_string(), true)
+            );
+            assert_eq!(
+                asked(false, "否\n"),
+                ("安装此插件？[y/N] ".to_string(), false)
+            );
             assert_eq!(
                 asked(false, "yes\n"),
                 ("安装此插件？[y/N] ".to_string(), true)

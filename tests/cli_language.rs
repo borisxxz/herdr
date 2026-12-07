@@ -336,6 +336,26 @@ fn gui_flag_fails_cleanly_in_non_graphical_environment_and_rejects_conflict() {
         "{default_cfg_out}"
     );
 
+    let default_cfg_zh = config.run("zh", &["--default-config"]);
+    assert_eq!(
+        default_cfg_zh.status.code(),
+        Some(0),
+        "{}",
+        stderr(&default_cfg_zh)
+    );
+    let default_cfg_zh_out = stdout(&default_cfg_zh);
+    assert!(
+        default_cfg_zh_out.contains("# herdr 配置文件")
+            && default_cfg_zh_out.contains("# mode = \"tui\"")
+            && default_cfg_zh_out.contains("# [ui.gui]"),
+        "{default_cfg_zh_out}"
+    );
+    assert!(
+        stdout(&help_zh).contains("主页：    https://cnb.cool/boris007/herdr"),
+        "{}",
+        stdout(&help_zh)
+    );
+
     let cfg_path = config.root.join("gui-default.toml");
     std::fs::write(&cfg_path, "[ui]\nmode = \"gui\"\n").expect("write gui mode config");
     let mut cfg_gui_cmd = Command::new(env!("CARGO_BIN_EXE_herdr"));

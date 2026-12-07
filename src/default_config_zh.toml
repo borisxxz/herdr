@@ -1,0 +1,349 @@
+# herdr 配置文件
+# 路径：Windows 为 %APPDATA%\herdr\config.toml，Linux/macOS 为 ~/.config/herdr/config.toml
+# 便携版同级存在 herdr.portable 时，位于 .\data\config\herdr\config.toml
+
+# 界面语言："zh"（简体中文）或 "en"（English）；缺省时回退到 HERDR_LANGUAGE 或系统语言
+# language = "zh"
+
+# 启动时显示首次引导设置。
+# 缺省时也会显示；完成选择后可设为 false。
+# onboarding = true
+
+[theme]
+# 内置主题：catppuccin, terminal, tokyo-night, dracula, nord,
+#           gruvbox, one-dark, solarized, kanagawa, rose-pine,
+#           vesper
+# name = "catppuccin"
+
+# 跟随宿主终端浅色/深色外观自动切换 Herdr 主题。
+# 未开启为 true 时保持手动主题配置不变。
+# auto_switch = false
+# dark_name = "catppuccin"
+# light_name = "catppuccin-latte"
+
+# 在基础主题之上覆盖单个颜色标记。
+# 支持：十六进制 (#rrggbb)、命名颜色、rgb(r,g,b)，或 panel_bg = "reset"
+# [theme.custom]
+# sidebar_bg = "#181825"
+# active_row_bg = "#1e1e2e"
+# selection_bg = "#313244"
+# panel_bg = "reset"
+# accent = "#f5c2e7"
+# red = "#ff6188"
+# green = "#a6e3a1"
+
+# 开启 auto_switch 时按深浅色外观叠加覆盖颜色。
+# [theme.custom.light]
+# panel_bg = "#eff1f5"
+# text = "#4c4f69"
+#
+# [theme.custom.dark]
+# panel_bg = "#1e1e2e"
+# text = "#cdd6f4"
+
+[terminal]
+# 新建交互窗格使用的 Shell 可执行文件。
+# 留空时默认使用 $SHELL，其次 /bin/sh（Windows 默认 PowerShell/cmd）。
+# default_shell = ""
+
+# 新建交互窗格 Shell 的启动模式："auto"、"login" 或 "non_login"。
+# "auto" 在 macOS 上使用登录 Shell，其他平台保持默认行为。
+# shell_mode = "auto"
+
+# 未显式传入 --cwd 时，新建窗格、标签页和工作区的工作目录策略。
+# 支持 "follow"（继承来源窗格/工作区）、"home"（$HOME）、
+# "current"（Herdr 进程目录）或固定路径（如 "~/Projects"）。
+# new_cwd = "follow"
+
+# 在支持 Kitty 图形协议的外部终端中渲染窗格内图片。
+# kitty_graphics = true
+
+[update]
+# 后台版本检查与 `herdr update` 使用的更新通道。
+# 本仓库目前仅发布 "stable" 通道。
+# channel = "stable"
+
+# 在后台检查本仓库的更新清单以发现新版本（CNB 优先，失败自动回退 GitHub）。
+# version_check = true
+
+# 在后台检查上游远程编程助手检测清单的更新。
+# manifest_check = true
+
+[keys]
+# 进入前缀模式的前缀键（默认："ctrl+b"）
+# 示例："ctrl+b"、"f12"、"esc"、"-"
+# 快捷键语法："prefix+n" 需先按前缀键；"ctrl+alt+n" 为终端模式直达快捷键。
+# 支持普通按键、ctrl/shift/alt/cmd/super 修饰键及 enter/tab/esc/left/right/up/down 等特殊键。
+# 也支持 minus、comma、ampersand、plus、backtick 等命名标点。
+# 最可靠的直达绑定为 ctrl+字母、功能键及显式修饰组合；
+# alt+...、cmd/super 及带修饰标点取决于外层终端或 tmux 配置。
+# prefix = "ctrl+b"
+
+# 前缀模式动作
+# help = "prefix+?"
+# settings = "prefix+s"
+# detach = "prefix+q"
+# reload_config = "prefix+shift+r"
+# switch_display_mode = "prefix+shift+u" # 在终端（TUI）与原生 GUI 窗口间切换；留空 "" 禁用
+# open_notification_target = "prefix+o"
+# workspace_picker = "prefix+w"
+# goto = "prefix+g"
+# new_workspace = "prefix+shift+n"
+# new_worktree = "prefix+shift+g"
+# open_worktree = ""    # 可选，默认未绑定
+# remove_worktree = ""  # 可选，默认未绑定；会弹出确认框
+# rename_workspace = "prefix+shift+w"
+# close_workspace = "prefix+shift+d"
+# previous_workspace = "" # 可选，默认未绑定
+# next_workspace = ""     # 可选，默认未绑定
+# previous_agent = ""     # 可选，默认未绑定
+# next_agent = ""         # 可选，默认未绑定
+# focus_agent = ""        # 可选索引绑定，如 "prefix+alt+1..9"
+# remote_image_paste = "ctrl+v" # 仅在远端连接时生效；留空禁用按键粘贴图片
+# new_tab = "prefix+c"
+# rename_tab = "prefix+shift+t"
+# previous_tab = "prefix+p"
+# next_tab = "prefix+n"
+# move_tab_previous = ""   # 可选，如 "alt+shift+left" 将标签页前移
+# move_tab_next = ""       # 可选，如 "alt+shift+right" 将标签页后移
+# switch_tab = "prefix+1..9"
+# switch_workspace = ""   # 可选索引绑定，如 "prefix+shift+1..9"
+# close_tab = "prefix+shift+x"
+# rename_pane = "prefix+shift+p"
+# edit_scrollback = "prefix+e"
+# clear_pane = ""                  # 默认未绑定；如 "prefix+ctrl+k"
+# focus_pane_left = "prefix+h"
+# focus_pane_down = "prefix+j"
+# focus_pane_up = "prefix+k"
+# focus_pane_right = "prefix+l"
+# cycle_pane_next = "prefix+tab"
+# cycle_pane_previous = "prefix+shift+tab"
+# last_pane = ""          # 可选，默认未绑定；可绑定如 "prefix+tab" 在最近两个窗格间往返
+# split_vertical = "prefix+v"
+# split_horizontal = "prefix+minus"
+# close_pane = "prefix+x"
+# zoom = "prefix+z"       # 兼容别名：fullscreen
+# resize_mode = "prefix+r"
+# resize_pane_left = ""   # 可选，如 "ctrl+shift+alt+left" 无需进入调整模式直接缩放窗格
+# resize_pane_down = ""   # 可选，如 "ctrl+shift+alt+down"
+# resize_pane_up = ""     # 可选，如 "ctrl+shift+alt+up"
+# resize_pane_right = ""  # 可选，如 "ctrl+shift+alt+right"
+# toggle_sidebar = "prefix+b"
+
+# 导航模式移动键（仅在导航模式打开时优先响应，与 focus_pane_* 独立）。
+# 请勿在此使用 prefix+、esc、enter、tab 或 1..9。
+# navigate_workspace_up = "up"
+# navigate_workspace_down = "down"
+# navigate_pane_left = "h"      # 左方向键始终可用
+# navigate_pane_down = "j"
+# navigate_pane_up = "k"
+# navigate_pane_right = "l"     # 右方向键始终可用
+
+# 自定义命令使用相同的按键语法。
+# type = "shell" 在后台分离运行；
+# type = "pane" 打开临时窗格并在命令退出后关闭；
+# type = "popup" 打开会话级模态弹窗终端，不改动标签布局。
+# 弹窗 width/height 支持单元格数或百分比（如 "80%"）。
+# Windows 下命令通过 cmd.exe /d /c 执行。
+# [[keys.command]]
+# key = "prefix+alt+g"
+# type = "popup"
+# command = "lazygit"
+# width = "80%"
+# height = "80%"
+
+# 旧版索引快捷键配置（保留以兼容旧配置；新配置建议使用 switch_tab / switch_workspace / focus_agent）。
+# [keys.indexed]
+# tabs = ""       # 如 "ctrl" 表示 ctrl+1..9 直接切换标签页
+# workspaces = "" # 如 "ctrl+shift" 表示 ctrl+shift+1..9 直接切换工作区
+# agents = ""     # 如 "alt" 表示 alt+1..9 直接聚焦编程助手行
+
+# 无客户端连接时使用的虚拟终端尺寸（客户端连接后始终采用客户端尺寸）。
+[server]
+# 仅 Windows：允许同一账户下的普通权限客户端连接管理员权限服务（需重启服务）。
+# allow_unelevated_clients = false
+# headless_cols = 120
+# headless_rows = 40
+
+# [worktrees]
+# directory = "~/.herdr/worktrees"
+
+[ui]
+# 未传 --gui 或 --tui 时的默认界面模式："tui" 或 "gui"。
+# 命令行参数 --gui 与 --tui 优先于此项。
+# mode = "tui"
+
+# 侧栏默认宽度（列数，会按工作区名称自动伸缩）
+# sidebar_width = 26
+
+# 侧栏展开时的最小宽度（列数）
+# sidebar_min_width = 18
+
+# 侧栏展开时的最大宽度（列数）
+# sidebar_max_width = 36
+
+# 启动时默认折叠侧栏（下次启动生效）。
+# sidebar_start_collapsed = false
+
+# 侧栏折叠样式："compact" 保留窄状态条，"hidden" 占零宽度。
+# sidebar_collapsed_mode = "compact"
+
+# 终端宽度小于等于该值时切换为移动端单列布局。
+# mobile_width_threshold = 64
+
+# 为 Herdr 的鼠标界面捕获鼠标输入。
+# 设为 false 可交由外层终端处理普通点击；需要鼠标的窗格应用（如 lazygit/btop）仍可自行请求。
+# mouse_capture = true
+
+# 鼠标选中文字时自动复制。
+# 设为 false 会保留选中状态，直到按 Ctrl+C（或 macOS Cmd+C）复制并清除。
+# copy_on_select = true
+
+# 宿主光标策略："auto"、"native" 或 "drawn"。
+# "auto" 在原生 Windows 和 WSL 上由 Herdr 自绘光标以避免 ConPTY 闪烁，其他平台用终端原生光标。
+# "native" 始终使用外层终端光标；"drawn" 始终以单元格内容自绘光标。
+# host_cursor = "auto"
+
+# 按住该修饰键拖动右键时直接透传给窗格应用，而不弹出 Herdr 右键菜单（留空关闭，不支持 Shift）。
+# right_click_passthrough_modifier = ""
+
+# 外层终端重新获得焦点时强制整屏重绘（设为 false 可减少闪烁）。
+# redraw_on_focus_gained = true
+
+# 鼠标滚轮每格滚动的窗格回滚行数。
+# mouse_scroll_lines = 3
+
+# 关闭工作区前要求确认
+# confirm_close = true
+
+# 新建标签页前询问名称（设为 false 则自动命名并立即创建）。
+# prompt_new_tab_name = true
+
+# 交互新建工作区前询问名称。
+# prompt_new_workspace_name = false
+
+# 分屏窗格边框："auto"（仅分屏时绘制）、"always"（单窗格也画外框）、"off"（关闭）。
+# 兼容旧版布尔值：true = "auto"，false = "off"。
+# pane_borders = "auto"
+
+# 绘制窗格区域的外边界框（关闭后呈现 tmux 风格仅内部切分线）。
+# pane_outer_borders = true
+
+# 在终端窗格旁显示可交互滚动条。
+# pane_scrollbars = true
+
+# 分屏窗格间保留独立边框间隙，不共享分隔线。
+# pane_gaps = true
+
+# 未手动命名窗格时，在分屏边框上显示检测到的编程助手标签。
+# show_agent_labels_on_pane_borders = false
+
+# 工作区只有一个标签页时隐藏标签栏。
+# hide_tab_bar_when_single_tab = false
+
+# 桌面端标签栏位置："top" 或 "bottom"。
+# tab_bar_position = "top"
+
+# 桌面端标签栏右侧有序状态项，支持类型：zoom、hostname、datetime、text、command。
+# tab_bar_right = []
+# tab_bar_right_separator = " "
+
+# 写入外层终端/GUI 窗口标题栏的模板。支持占位符：{hostname}、{workspace}、{tab}、{pane}、{terminal_title}；
+# {{ 与 }} 表示字面花括号。设为空字符串 "" 可不修改窗口标题。
+# window_title = "{hostname}: {workspace}"
+
+# 编程助手面板排序："spaces"（按工作区分组）或 "priority"（按待处理优先级；"workspaces" 为 "spaces" 别名）。
+# agent_panel_sort = "spaces"
+
+# 编程助手状态指示样式："dots"（彩色圆点）或 "symbols"（区分态静态符号）。
+# status_indicators = "dots"
+
+# 高亮、边框与导航界面的强调色，支持 #89b4fa、命名色（cyan/blue/magenta）或 rgb(r,g,b)。
+# accent = "cyan"
+
+# 展开的编程助手行模板。内置标记：state_icon、state_text、machine、workspace、tab、
+# pane、agent、terminal_title、terminal_title_stripped，或窗格自定义元数据 $name。
+# 可写成 { token = "workspace", fg = "#89b4fa", bold = true, dim = false } 定制样式。
+# [ui.sidebar.agents]
+# 编程助手条目间的空行数（设为 1 可增大间距）。
+# row_gap = 0
+# rows = [["state_icon", "machine", "workspace", "tab"], ["agent"]]
+# 可按规范编程助手 ID 覆盖对应行布局。
+# [ui.sidebar.agents.rows_by_agent]
+# claude = [["state_icon", "machine", "workspace", "tab"], ["terminal_title_stripped"], ["agent"]]
+
+# 展开的工作区行模板。内置标记：state_icon、state_text、workspace、branch、git_status 或 $name。
+# [ui.sidebar.spaces]
+# row_gap = 0
+# rows = [["state_icon", "workspace"], ["branch", "git_status"]]
+
+# 后台事件弹窗通知投递方式
+[ui.toast]
+# off = 关闭弹窗通知
+# herdr = 应用内 toast 提示
+# terminal = 请求外层终端发送桌面通知
+# system = 直接调用操作系统通知服务
+# delivery = "off"
+# delay_seconds = 1
+
+[ui.toast.herdr]
+# position = "bottom-right"
+
+[ui.toast.clipboard]
+# enabled = true
+# position = "bottom-center"
+
+# 后台工作区编程助手状态变化时播放提示音
+[ui.sound]
+# enabled = true
+# 可选自定义 mp3 音效（相对路径相对于 config.toml 所在目录解析）。
+# path = "sounds/notification.mp3"   # 所有音效的统一 mp3
+# done_path = "sounds/done.mp3"      # 仅覆盖完成提示音
+# request_path = "sounds/request.mp3" # 仅覆盖待处理/阻塞提示音
+
+# 按编程助手单独覆盖：default | on | off（默认 droid 静音）。
+# [ui.sound.agents]
+# droid = "off"
+
+# 原生 GUI 窗口与字体设置（用于 --gui、ui.mode = "gui" 或进程内切换）。
+# font_family、font_size 与 line_height 支持运行中配置热重载。
+# [ui.gui]
+# font_family = ""
+# font_size = 14.0
+# line_height = 1.25
+# window_width = 1280
+# window_height = 800
+
+[session]
+# Herdr 服务重启后将受支持的 AI 编程助手恢复到原有会话（需安装对应集成）。
+# resume_agents_on_restore = true
+# 自动恢复编程助手之间的间隔毫秒数（0 表示无间隔）。
+# startup_per_agent_delay_ms = 100
+
+[remote]
+# 是否由 Herdr 管理 `herdr --remote` 所用的 SSH 配置。
+# 为 true（默认）时自动包含 ~/.ssh/config 并补充 ServerAliveInterval/ServerAliveCountMax 回退与独立控制套接字复用。
+# 设为 false 则直接按用户原有 ssh 配置运行。
+# manage_ssh_config = true
+
+[experimental]
+# 允许在 Herdr 托管窗格内部嵌套启动 herdr。
+# allow_nested = false
+# 服务完整重启时保留近期窗格屏幕历史。
+pane_history = false
+# 前缀模式期间临时切换宿主输入源为 ASCII（仅 macOS 与 Windows 韩文输入法，尽力而为；默认 false）。
+# switch_ascii_input_source_in_prefix = false
+# 向外层终端暴露聚焦窗格光标，便于 macOS 输入法在自绘光标 TUI（Claude Code/pi/codex）中跟踪候选框。
+# reveal_hidden_cursor_for_cjk_ime = false
+# 可选白名单：仅对匹配名称的编程助手启用光标暴露（留空表示所有窗格）。
+# 支持：pi, claude, codex, gemini, cursor, devin, cline, opencode,
+# copilot, kimi, kiro, droid, amp, grok, hermes, kilo, qodercli, qoder, qwen,
+# qwen-code, letta, letta-code, maki。
+# cjk_ime_agents = []
+# reveal_hidden_cursor_for_cjk_ime 为 true 时使用的光标形状：
+# block, steady_block（默认）, underline, steady_underline, bar, steady_bar。
+# cjk_ime_cursor_shape = "steady_block"
+
+[advanced]
+# 每个窗格终端保留的最大回滚缓冲区字节数（默认同 Ghostty 策略）。
+# scrollback_limit_bytes = 10000000

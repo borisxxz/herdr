@@ -166,6 +166,30 @@ pub fn lang() -> Lang {
     }
 }
 
+/// Parses an interactive yes/no confirmation answer.
+///
+/// Accepts English `y`/`yes` and `n`/`no` (case-insensitive) plus Simplified
+/// Chinese `是`/`否`. Blank input returns `Some(default)`.
+pub(crate) fn parse_confirmation_answer(input: &str, default: bool) -> Option<bool> {
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        return Some(default);
+    }
+    if trimmed == "是" {
+        return Some(true);
+    }
+    if trimmed == "否" {
+        return Some(false);
+    }
+    if trimmed.eq_ignore_ascii_case("y") || trimmed.eq_ignore_ascii_case("yes") {
+        Some(true)
+    } else if trimmed.eq_ignore_ascii_case("n") || trimmed.eq_ignore_ascii_case("no") {
+        Some(false)
+    } else {
+        None
+    }
+}
+
 /// Translate a user-facing UI string into the active language.
 ///
 /// `en` must be the exact English source text; entries without a
@@ -1187,6 +1211,7 @@ fn zh_lookup(en: &str) -> Option<&'static str> {
         "Show this help" => "显示此帮助",
         "Config: {0}" => "配置：    {0}",
         "Logs:   {0}" => "日志：    {0}",
+        "Home:   https://cnb.cool/boris007/herdr" => "主页：    https://cnb.cool/boris007/herdr",
         "{0} (plus herdr-client.log, herdr-server.log)" => {
             "{0}（另含 herdr-client.log、herdr-server.log）"
         }
@@ -4095,8 +4120,8 @@ mod tests {
         // It went up to 1981 when the hints and errors of the update command were connected.
         // It went up to 1982 when help_log_paths_summary joined the table.
         // It went up to 1985 for the stop-server confirmation dialog and preview-channel guard.
-        // It went up to 2007 when the native GUI mode, flags, environment probes, and notice title were added.
-        assert!(keys.len() >= 2007, "literal keys scanned: {}", keys.len());
+        // It went up to 2008 when the native GUI mode, flags, environment probes, notice title, and home link were added.
+        assert!(keys.len() >= 2008, "literal keys scanned: {}", keys.len());
         let mut missing = keys
             .into_iter()
             .filter(|(_, key)| zh_lookup(key).is_none())
@@ -4161,7 +4186,7 @@ mod tests {
         );
         // The test module of this file holds a string literal with a closing brace
         // at the start of one of its lines. That brace used to end the module early.
-        assert!(production_text("remote/attach.rs").lines().count() < 3800);
+        assert!(production_text("remote/attach.rs").lines().count() < 4000);
         // Both files hold production code after their last test module.
         for (file, code) in [
             ("integration/config_file.rs", "fn check_config_target"),
@@ -4554,5 +4579,18 @@ mod tests {
                 .any(|name| name == "test_support"),
             "a test-only module declared with a visibility is scanned as production code"
         );
+    }
+
+    #[test]
+    fn parse_confirmation_answer_accepts_english_and_chinese() {
+        assert_eq!(parse_confirmation_answer("", true), Some(true));
+        assert_eq!(parse_confirmation_answer("  \n", false), Some(false));
+        for yes in ["y", "Y", "yes", "YES", "Yes", "是", " 是 \r\n"] {
+            assert_eq!(parse_confirmation_answer(yes, false), Some(true), "{yes:?}");
+        }
+        for no in ["n", "N", "no", "NO", "No", "否", " 否 \n"] {
+            assert_eq!(parse_confirmation_answer(no, true), Some(false), "{no:?}");
+        }
+        assert_eq!(parse_confirmation_answer("maybe", false), None);
     }
 }
