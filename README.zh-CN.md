@@ -23,12 +23,151 @@
 
 ---
 
-> **本仓库是 herdr 的 fork，增加了中英双语界面。**
+> **本仓库是 herdr 的 fork，增加了中英双语界面与原生 GUI 模式（支持进程内 TUI ⇄ GUI 切换）。**
 >
-> - **Windows：**下载 [dist/herdr-v0.9.8-windows-x86_64.zip](dist/herdr-v0.9.8-windows-x86_64.zip)，解压后运行 `herdr.exe`。
+> - **当前发布包说明：**[dist/herdr-v0.9.8-windows-x86_64.zip](dist/herdr-v0.9.8-windows-x86_64.zip) 与 [latest.json](latest.json) 目前为 `v0.9.8`（纯终端版，不含 GUI 与内置 `herdr.portable` 标记）；原生 GUI 模式、`herdr.portable` 自动便携目录、命令行帮助汉化与退出服务二次确认等改动目前位于 `hmux` 分支源码中，需从源码构建或等待下一个发布包。
 > - **语言：**首次启动时可以选择语言（简体中文或 English），之后可以在设置页的“语言”分区切换。环境变量 `HERDR_LANGUAGE`（取值 `en` 或 `zh`）只在还没有选择过语言时生效。
-> - **更新：**更新提示和 `herdr update` 都跟踪本仓库的版本。
-> - **除 [CHANGELOG.md](CHANGELOG.md) 里列出的改动外，其余与官方原版一致。**下文的安装命令来自官方 README，照做安装到的是官方版本，它只有英文界面。
+> - **更新：**更新提示和 `herdr update` 都跟踪本仓库的 `stable` 清单（暂未发布 `preview` 通道）。
+> - **除 [CHANGELOG.md](CHANGELOG.md) 与下方“本分支用法”列出的改动外，其余与官方原版一致。**页面后半段的“安装”命令来自官方 README，照做安装到的是官方英文原版。
+
+## 本分支用法（Windows 安装版 / 便携版 / GUI）
+
+### 1. 安装版（写入 `PATH`，支持版本目录管理）
+
+使用本仓库的 [distribution/install.ps1](distribution/install.ps1) 安装（脚本默认读取本仓库 CNB `stable` 清单；暂未发布 `preview` 通道，如传 `-Channel preview` 需同时提供 `-ManifestUrl`）：
+
+```powershell
+# 方式 A：一行命令在线安装（默认读取本仓库 latest.json，当前为 v0.9.8）
+powershell -NoProfile -ExecutionPolicy Bypass -c "irm https://cnb.cool/boris007/herdr/-/git/raw/hmux/distribution/install.ps1 | iex"
+```
+
+```powershell
+# 方式 B：离线安装本地压缩包或自行编译的 release\herdr.exe（若为 .zip 请改 -LocalPackageFormat zip）
+$pkg = "D:\path\to\herdr.exe"
+$sha = (Get-FileHash -Algorithm SHA256 $pkg).Hash.ToLower()
+powershell -NoProfile -ExecutionPolicy Bypass -File .\distribution\install.ps1 `
+  -Channel stable `
+  -LocalPackagePath $pkg `
+  -LocalPackageFormat exe `
+  -LocalPackageIdentity "0.9.8-local" `
+  -LocalPackageSha256 $sha
+```
+
+- **实际安装位置：**
+  - 版本目录：`%USERPROFILE%\.herdr\packages\standalone\releases\<版本>-x86_64-pc-windows-msvc\`（默认保留最近 `3` 个版本，可用 `-Retain` 调整；根目录可用 `HERDR_HOME` 覆盖）。
+  - 目录联接（junction）：`%USERPROFILE%\.herdr\packages\standalone\current` 与 `%LOCALAPPDATA%\Programs\Herdr\bin`（后者可用 `-InstallDir` 或 `HERDR_INSTALL_DIR` 覆盖）。
+  - 用户 `PATH`：脚本会自动将当前激活的版本目录前置写入用户 `PATH`；重开终端即可直接运行 `herdr`。
+- **桌面 / 开始菜单 GUI 快捷方式：**将目标指向 `%LOCALAPPDATA%\Programs\Herdr\bin\herdr.exe --gui`。无父终端启动时，`herdr.exe` 独占控制台并会自动隐藏空黑框（退出或切回 TUI 时恢复）；在 Windows Terminal / PowerShell / cmd 中启动时不会隐藏父终端。
+- **卸载：**先执行 `herdr server stop`，再删除 `%USERPROFILE%\.herdr\packages\standalone` 与 `%LOCALAPPDATA%\Programs\Herdr`，并从用户 `PATH` 移除对应条目（如需一并清空配置和状态，再删 `%APPDATA%\herdr` 与 `%LOCALAPPDATA%\herdr`）。
+
+### 2. 便携版（免安装、不修改 `PATH`）
+
+Windows 发布程序为单文件静态 CRT 可执行文件（不依赖外部 VC++ 运行库）。解压 [dist/herdr-v0.9.8-windows-x86_64.zip](dist/herdr-v0.9.8-windows-x86_64.zip)（或复制自编译的 `herdr.exe`）到任意目录即可直接运行：
+
+```powershell
+.\herdr.exe          # 启动终端界面（TUI）
+.\herdr.exe --gui    # 启动原生图形窗口（GUI，需含 GUI 的构建）
+```
+
+> **数据目录提示：**直接运行 `herdr.exe` 时，默认仍读写系统用户目录（`%APPDATA%\herdr\` 与 `%LOCALAPPDATA%\herdr\`）。
+
+如需**完全自包含**（例如放到 U 盘或同步文件夹，把配置、会话、socket、日志与状态全部留在 `herdr.exe` 同级目录）：
+
+- **推荐方式（`hmux` 源码构建 / 后续新版）：**在 `herdr.exe` 同级新建一个名为 `herdr.portable` 的空文件即可（无需包装脚本，直接双击 `herdr.exe` 或 `herdr.exe --gui` 快捷方式也会把客户端与后台 `herdr server` 的数据自动落到 `.\data\`）：
+
+```powershell
+New-Item -ItemType File -Path .\herdr.portable -Force | Out-Null
+.\herdr.exe          # 配置/会话/日志写入 .\data\config\herdr\，状态/缓存写入 .\data\state\herdr\
+```
+
+- **通用环境变量方式（同样适用于 `v0.9.8`，且优先级高于 `herdr.portable`）：**在 `herdr.exe` 同级新建 `herdr-portable.cmd`：
+
+```bat
+@echo off
+setlocal
+set "ROOT=%~dp0data"
+set "XDG_CONFIG_HOME=%ROOT%\config"
+set "XDG_STATE_HOME=%ROOT%\state"
+"%~dp0herdr.exe" %*
+```
+
+- 两种方式共用相同的 `.\data\config\herdr\` 与 `.\data\state\herdr\` 目录结构，可无缝切换。若同时使用托管 worktree，请在 `.\data\config\herdr\config.toml` 中设置 `[worktrees] directory`。
+- PowerShell 临时便携启动等价写法：
+
+```powershell
+$env:XDG_CONFIG_HOME = "$PWD\data\config"
+$env:XDG_STATE_HOME = "$PWD\data\state"
+.\herdr.exe
+```
+
+### 3. 日常用法：TUI、GUI 与进程内切换
+
+以下 `herdr` 命令在安装版中直接执行，便携版中替换为 `.\herdr.exe` 或 `.\herdr-portable.cmd`（GUI 相关项适用于 `hmux` 分支含 GUI 的构建）：
+
+- **启动模式与多会话：**
+  - `herdr`：默认启动 TUI（或跟随配置 `ui.mode`）。
+  - `herdr --gui` / `herdr --tui`：显式指定本次启动模式（优先级高于 `ui.mode`）。
+  - `herdr --session <名称>`：使用独立命名会话（配置目录下 `sessions\<名称>\`）。
+- **进程内往返切换（后台 `herdr server` 常驻，不中断窗格与编程助手）：**
+  - **全局菜单**（含窄屏/移动端菜单）：点击 **切换到图形界面** / **切换到终端界面**。
+  - **快捷键**：默认先按 `Ctrl+B`，再按 `Shift+U`（`keys.switch_display_mode`）。
+- **GUI 窗口常用快捷键：**
+  - 粘贴文本：`Ctrl+Shift+V` 或 `Shift+Insert`（macOS 另支持 `Cmd+V`）。
+  - 临时缩放字号：`Ctrl+=` 放大、`Ctrl+-` 缩小、`Ctrl+0` 重置（macOS 使用 `Cmd`）。
+  - 热重载配置：`Ctrl+B` 后按 `Shift+R`（或外部执行 `herdr server reload-config`），`[ui.gui]` 的字体、字号与行高会立即生效。
+- **分离与退出服务：**
+  - 关闭 GUI 窗口（点 `X`）或按 `Ctrl+B` 再按 `q` **只会分离客户端**，后台服务继续运行；再次执行 `herdr` 或 `herdr --gui` 即可重连。
+  - 真正停止后台服务：执行 `herdr server stop`（命名会话用 `herdr --session <名称> server stop`），或在全局菜单点击 **退出服务** 并在红色确认框回车确认。
+- **无图形环境与限制：**
+  - 通过 SSH、无头会话或设置 `HERDR_DISABLE_GUI=1` 时，`herdr --gui`（及 `ui.mode = "gui"`）会在创建目录或拉起服务前直接报错退出（退出码 `1`）。
+  - TUI → GUI 检测到无图形环境时原地弹出 **无法切换界面模式** 提示并留在 TUI；若创窗失败也会自动回退到 TUI。
+  - GUI → TUI 在未附着交互式终端（无 TTY）时原地弹出提示并留在 GUI。
+  - `--gui --tui` 同时传入及 `--remote <主机> --gui` 暂不支持（退出码 `2`）；仅配置 `ui.mode = "gui"` 不会影响普通的 `herdr --remote <主机>`。
+
+### 4. 配置、数据目录与常用环境变量
+
+执行 `herdr --default-config` 可打印完整默认配置注释。常用示例：
+
+```toml
+language = "zh" # "zh" 或 "en"
+
+[ui]
+mode = "tui"    # 默认启动模式："tui" 或 "gui"；--gui / --tui 参数优先
+
+[ui.gui]
+font_family = ""      # 留空使用内置等宽字体回退列表
+font_size = 14.0      # 逻辑字号（8.0–48.0），支持热重载
+line_height = 1.25    # 行高倍率（1.0–2.0），支持热重载
+window_width = 1280   # 初始窗口逻辑宽度
+window_height = 800   # 初始窗口逻辑高度
+
+[keys]
+switch_display_mode = "prefix+shift+u" # 设为空字符串 "" 可禁用
+```
+
+- **默认数据目录（release 构建；debug 构建目录名为 `herdr-dev`）：**
+  - 配置、会话、socket 与日志（`herdr.log`、`herdr-client.log`、`herdr-server.log`）：Windows 为 `%APPDATA%\herdr\`，Linux/macOS 为 `~/.config/herdr/`。
+  - 状态与缓存（界面偏好、远端机器目录、插件状态、编程助手检测缓存）：Windows 为 `%LOCALAPPDATA%\herdr\`，Linux/macOS 为 `~/.local/state/herdr/`。
+- **常用环境变量：**
+  - `HERDR_LANGUAGE`：`en` 或 `zh`（仅配置文件未设置 `language` 时生效）。
+  - `HERDR_CONFIG_PATH`：覆盖 `config.toml` 单文件路径。
+  - `XDG_CONFIG_HOME` / `XDG_STATE_HOME`：覆盖配置/会话/日志根目录与状态缓存根目录（便携隔离）。
+  - `HERDR_SESSION`：指定默认会话名（等价于 `--session`）。
+  - `HERDR_DISABLE_GUI=1`：强制禁用 GUI 模式（用于无头或测试）。
+  - `HERDR_HOME` / `HERDR_INSTALL_DIR`：自定义 `install.ps1` 安装根目录与 `bin` 联接目录。
+
+### 5. 从源码构建
+
+除 Rust 工具链外，构建内置的 `libghostty-vt` 需要 **Zig 0.16.0**（加入 `PATH` 或设置环境变量 `ZIG`）：
+
+```bash
+cargo build --locked --release                       # 默认启用 GUI（含 TUI ⇄ GUI 切换）
+cargo build --locked --release --no-default-features # 纯 CLI 构建（不编译 GUI 依赖）
+```
+
+> 说明：GUI 目前已在 Windows 11 真机完成基础渲染/交互冒烟测试；Linux（X11/Wayland）与 macOS 的构建和往返切换尚待实机验证。
+
+---
 
 https://github.com/user-attachments/assets/043ec09f-4bdd-41d5-aee0-8fda6b83e267
 

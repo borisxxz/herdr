@@ -24,12 +24,142 @@
 
 ---
 
-> **This repository is a fork of herdr with a Chinese and English user interface.**
+> **This repository is a fork of herdr with a bilingual (Chinese / English) UI and a native GUI mode with in-process TUI ⇄ GUI switching.**
 >
-> - **Windows:** download [dist/herdr-v0.9.8-windows-x86_64.zip](dist/herdr-v0.9.8-windows-x86_64.zip), unzip it and run `herdr.exe`.
+> - **Current archive status:** [dist/herdr-v0.9.8-windows-x86_64.zip](dist/herdr-v0.9.8-windows-x86_64.zip) and [latest.json](latest.json) currently package `v0.9.8` (CLI-only, without GUI or the `herdr.portable` marker). Native GUI mode, built-in `herdr.portable` detection, localized CLI `--help`, and the `exit server` confirmation dialog are currently on the `hmux` branch source until the next release archive is published.
 > - **Language:** the first start asks for the language (简体中文 or English). Change it later in the language section of the settings page. `HERDR_LANGUAGE` (`en` or `zh`) is used only while no language has been chosen yet.
-> - **Updates:** the update notice and `herdr update` follow this fork.
-> - **Apart from the changes listed in [CHANGELOG.md](CHANGELOG.md), this is upstream herdr.** The installation commands further down come from the upstream README and install the official version, which has an English interface only.
+> - **Updates:** the update notice and `herdr update` follow this fork's `stable` manifest (`preview` channel is not published yet).
+> - **Apart from the changes listed in [CHANGELOG.md](CHANGELOG.md) and the fork usage section below, this is upstream herdr.** The installation commands further down come from the upstream README and install the official English-only version.
+
+## fork usage (Windows installed / portable / GUI)
+
+### 1. installed (managed releases + `PATH`)
+
+Use this repository's [distribution/install.ps1](distribution/install.ps1) (defaults to this fork's CNB `stable` manifest; `preview` requires an explicit `-ManifestUrl` until published):
+
+```powershell
+# Option A: one-line online install (uses this fork's latest.json, currently v0.9.8)
+powershell -NoProfile -ExecutionPolicy Bypass -c "irm https://cnb.cool/boris007/herdr/-/git/raw/hmux/distribution/install.ps1 | iex"
+```
+
+```powershell
+# Option B: install a local archive or source-built release\herdr.exe (use -LocalPackageFormat zip for .zip)
+$pkg = "D:\path\to\herdr.exe"
+$sha = (Get-FileHash -Algorithm SHA256 $pkg).Hash.ToLower()
+powershell -NoProfile -ExecutionPolicy Bypass -File .\distribution\install.ps1 `
+  -Channel stable `
+  -LocalPackagePath $pkg `
+  -LocalPackageFormat exe `
+  -LocalPackageIdentity "0.9.8-local" `
+  -LocalPackageSha256 $sha
+```
+
+- **Install layout:**
+  - Versioned releases: `%USERPROFILE%\.herdr\packages\standalone\releases\<version>-x86_64-pc-windows-msvc\` (retains `3` versions by default via `-Retain`; override root with `HERDR_HOME`).
+  - Directory junctions: `%USERPROFILE%\.herdr\packages\standalone\current` and `%LOCALAPPDATA%\Programs\Herdr\bin` (override alias dir with `-InstallDir` or `HERDR_INSTALL_DIR`).
+  - User `PATH`: the installer prepends the active release folder to user `PATH`; open a new terminal and run `herdr`.
+- **Desktop / Start Menu GUI shortcut:** target `%LOCALAPPDATA%\Programs\Herdr\bin\herdr.exe --gui`. When started without a parent terminal, `herdr.exe` owns its console exclusively and hides the empty console window automatically (restoring it on exit or when switching back to TUI). Starting from Windows Terminal / PowerShell / cmd keeps the parent terminal open.
+- **Uninstall:** run `herdr server stop`, delete `%USERPROFILE%\.herdr\packages\standalone` and `%LOCALAPPDATA%\Programs\Herdr`, and remove the entry from user `PATH` (optionally delete `%APPDATA%\herdr` and `%LOCALAPPDATA%\herdr` to wipe config and state).
+
+### 2. portable (no install, no `PATH` changes)
+
+Windows builds are single static-CRT executables (no external VC++ runtime DLL needed). Unzip [dist/herdr-v0.9.8-windows-x86_64.zip](dist/herdr-v0.9.8-windows-x86_64.zip) (or copy a source-built `herdr.exe`) into any folder and run it directly:
+
+```powershell
+.\herdr.exe          # terminal UI (TUI)
+.\herdr.exe --gui    # native GUI window (requires a GUI-enabled build)
+```
+
+> **Data directory note:** running `herdr.exe` directly still stores config and state under `%APPDATA%\herdr\` and `%LOCALAPPDATA%\herdr\` by default.
+
+For a **fully self-contained folder / USB drive** (keeping config, sessions, sockets, logs, and state next to `herdr.exe`):
+
+- **Recommended (`hmux` source builds / upcoming releases):** create an empty file named `herdr.portable` beside `herdr.exe`. No wrapper script is required — both the client and background `herdr server` write under `.\data\`, including when launched from a `herdr.exe --gui` shortcut:
+
+```powershell
+New-Item -ItemType File -Path .\herdr.portable -Force | Out-Null
+.\herdr.exe          # config/sessions/logs -> .\data\config\herdr\, state/caches -> .\data\state\herdr\
+```
+
+- **Environment-variable method (also works on `v0.9.8`, and overrides `herdr.portable`):** place a `herdr-portable.cmd` beside `herdr.exe`:
+
+```bat
+@echo off
+setlocal
+set "ROOT=%~dp0data"
+set "XDG_CONFIG_HOME=%ROOT%\config"
+set "XDG_STATE_HOME=%ROOT%\state"
+"%~dp0herdr.exe" %*
+```
+
+- Both methods use the exact same `.\data\config\herdr\` and `.\data\state\herdr\` layout. If you also use managed worktrees, set `[worktrees] directory` in `.\data\config\herdr\config.toml`.
+- PowerShell equivalent:
+
+```powershell
+$env:XDG_CONFIG_HOME = "$PWD\data\config"
+$env:XDG_STATE_HOME = "$PWD\data\state"
+.\herdr.exe
+```
+
+### 3. daily usage: TUI, GUI, and switching
+
+Run `herdr` for an installed setup, or replace with `.\herdr.exe` / `.\herdr-portable.cmd` for portable usage (GUI features apply to GUI-enabled builds on `hmux`):
+
+- **Launch & named sessions:** `herdr` (default TUI, or follows `ui.mode`), `herdr --gui`, `herdr --tui`, `herdr --session <name>`.
+- **In-process switching (persistent `herdr server`, panes and agents keep running):**
+  - **Global menu** (desktop and narrow/mobile): **switch to GUI** / **switch to terminal**.
+  - **Keybind:** `Ctrl+B` then `Shift+U` by default (`keys.switch_display_mode`).
+- **GUI window shortcuts:**
+  - Paste text: `Ctrl+Shift+V` or `Shift+Insert` (`Cmd+V` on macOS).
+  - Live font zoom: `Ctrl+=` / `Ctrl+-` / `Ctrl+0` (`Cmd` on macOS).
+  - Reload config (applies `[ui.gui]` `font_family`, `font_size`, and `line_height` live): `Ctrl+B` then `Shift+R`, or `herdr server reload-config`.
+- **Detach vs stop server:**
+  - Closing the GUI window (`X`) or pressing `Ctrl+B` then `q` only **detaches**; the background server keeps running.
+  - To stop the server completely: run `herdr server stop` (or `herdr --session <name> server stop`), or choose **exit server** in the global menu and confirm.
+- **Non-graphical environments & limits:**
+  - Under SSH, headless sessions, or `HERDR_DISABLE_GUI=1`, `herdr --gui` (and `ui.mode = "gui"`) exits with code `1` before creating directories or spawning a server.
+  - TUI → GUI without a graphical environment stays in TUI with a `Display mode unavailable` toast (and falls back to TUI if window creation fails).
+  - GUI → TUI without an attached interactive TTY stays in GUI with the same toast.
+  - `--gui --tui` and `--remote <host> --gui` exit with code `2`; setting `ui.mode = "gui"` does not break plain `herdr --remote <host>`.
+
+### 4. config, data directories, and environment variables
+
+Run `herdr --default-config` for the full commented reference. Common options:
+
+```toml
+language = "en" # "en" or "zh"
+
+[ui]
+mode = "tui"    # default mode: "tui" or "gui"; --gui / --tui flags override
+
+[ui.gui]
+font_family = ""      # empty uses the built-in monospace fallback list
+font_size = 14.0      # logical pt (8.0–48.0), hot-reloads
+line_height = 1.25    # multiplier (1.0–2.0), hot-reloads
+window_width = 1280   # initial logical width
+window_height = 800   # initial logical height
+
+[keys]
+switch_display_mode = "prefix+shift+u" # set "" to disable
+```
+
+- **Default directories (release builds; debug builds use `herdr-dev`):**
+  - Config, sessions, sockets, and logs (`herdr.log`, `herdr-client.log`, `herdr-server.log`): `%APPDATA%\herdr\` on Windows, `~/.config/herdr/` on Linux/macOS.
+  - State and caches: `%LOCALAPPDATA%\herdr\` on Windows, `~/.local/state/herdr/` on Linux/macOS.
+- **Key environment variables:** `HERDR_LANGUAGE` (`en` / `zh`, when unset in config), `HERDR_CONFIG_PATH`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `HERDR_SESSION`, `HERDR_DISABLE_GUI=1`, `HERDR_HOME`, `HERDR_INSTALL_DIR`.
+
+### 5. building from source
+
+In addition to Rust, vendored `libghostty-vt` requires **Zig 0.16.0** (on `PATH` or via `ZIG`):
+
+```bash
+cargo build --locked --release                       # default: GUI enabled (TUI <-> GUI switching)
+cargo build --locked --release --no-default-features # CLI-only build (no GUI dependencies)
+```
+
+> Note: native GUI smoke testing has been run on Windows 11; Linux (X11/Wayland) and macOS builds/switching still await hands-on testing.
+
+---
 
 https://github.com/user-attachments/assets/043ec09f-4bdd-41d5-aee0-8fda6b83e267
 
