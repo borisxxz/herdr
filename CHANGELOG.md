@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+## [0.10.0] - 2026-12-07
+
+Fork release. Entries of fork releases are written in chinese, because these releases are made for chinese-speaking users.
+
+### Added
+- 新增跨平台原生 GUI 模式（默认启用 `gui` feature，基于 `winit` + `softbuffer` + `cosmic-text`；可用 `--no-default-features` 构建纯 CLI 版本），支持 `--gui` / `--tui` 启动参数与无图形环境启动前预检（SSH、无头会话或 `HERDR_DISABLE_GUI=1` 下直接失败退出，不创建目录或后台服务）。
+- 支持进程内 TUI ⇄ GUI 往返切换（复用常驻后台 `herdr server`，不中断窗格与编程助手）：全局菜单（含窄屏/移动端菜单）新增“切换到图形界面”/“切换到终端界面”，并新增可配置快捷键 `keys.switch_display_mode`（默认 `prefix+shift+u`）；无图形环境或无交互式终端时原地弹出独立标题 toast（“无法切换界面模式”），创窗失败自动回退回 TUI。
+- 新增 `ui.mode`（`"tui"` | `"gui"`，默认 `"tui"`）默认启动模式配置与 `[ui.gui]` 配置（`font_family`、`font_size`、`line_height`、`window_width`、`window_height`），支持 `reload config` 实时热重载字体/字号/行高；Windows 无父终端启动 `--gui` 时自动隐藏独占空控制台；GUI 内支持 `Ctrl+Shift+V` / `Shift+Insert` 粘贴与 `Ctrl+=`/`-`/`0` 字号缩放；`--default-config` 补齐对应示例注释。
+- 新增内置便携模式标记：在 `herdr.exe` 同级创建 `herdr.portable` 文件后，客户端与后台服务的配置/会话/日志与状态缓存自动写入 `.\data\config\herdr\` 与 `.\data\state\herdr\`（`XDG_CONFIG_HOME` / `XDG_STATE_HOME` / `HERDR_CONFIG_PATH` 优先级仍更高）。
+- 补全 126 条命令行子命令 `--help` 简体中文翻译（含 `machine add` 用法行与日志路径说明）。
+- 全局菜单“退出服务”新增红色二次确认弹窗，防止误停后台服务。
+- 中英文 README 补充本分支完整用法（Windows 安装版、便携版、`herdr.portable` / `XDG_*` 自包含目录、TUI/GUI 切换、热重载、环境变量与源码构建）。
+
+### Changed
+- Windows 安装脚本 `distribution/install.ps1` 的默认 `stable` 清单改为指向本仓库 CNB `latest.json`；未发布 `preview` 通道前拒绝无 `-ManifestUrl` 的 `-Channel preview` 安装。
+- 软件内未发布的 `preview` 更新通道改为明确拦截并返回双语提示。
+- 统一 3 处“运行中的服务”译文，并在协议/命令行语境保留术语 `surface`。
+- 发布包改为 CNB Release 与 GitHub Release 双边同步附件托管（不再向 Git `dist/` 提交新压缩包），并移除 HEAD 中未被引用的 `dist/herdr.exe` 与旧版 `dist/herdr-v0.9.8-windows-x86_64.zip`。
+
+### Fixed
+- 同步 GUI 默认 `Color::Reset` 前/背景色与原生窗口标题栏深浅色到当前 Herdr 调色板（`terminal` 主题继续跟随系统），修复 Windows 浅色系统主题下的配色错配。
+- 当配置诊断、状态栏、通知 toast 或复制反馈横幅覆盖底层窗格光标时自动隐藏该光标，避免光标透出在浮层文字上。
+- 加固光标输入回显列数统计与转义序列宽度解析（`columns == 0` 不再刷新回显时间戳，改用显式 `EscState` 状态机处理 OSC/DCS/APC/PM/SOS 等序列）。
+- 隔离 `agent_explain_evaluates_with_server_manifest_cache` 单元测试环境并在 panic 前通过 RAII 守卫恢复环境变量，消除本机残留清单引发的假失败与锁污染。
+
 ## [0.9.8] - 2026-12-06
 
 Fork release. Entries of fork releases are written in chinese, because these releases are made for chinese-speaking users.

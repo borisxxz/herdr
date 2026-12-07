@@ -25,7 +25,7 @@
 
 > **本仓库是 herdr 的 fork，增加了中英双语界面与原生 GUI 模式（支持进程内 TUI ⇄ GUI 切换）。**
 >
-> - **当前发布包说明：**[dist/herdr-v0.9.8-windows-x86_64.zip](dist/herdr-v0.9.8-windows-x86_64.zip) 与 [latest.json](latest.json) 目前为 `v0.9.8`（纯终端版，不含 GUI 与内置 `herdr.portable` 标记）；原生 GUI 模式、`herdr.portable` 自动便携目录、命令行帮助汉化与退出服务二次确认等改动目前位于 `hmux` 分支源码中，需从源码构建或等待下一个发布包。
+> - **Windows 下载（双仓同步）：**前往 [CNB Releases（国内直连）](https://cnb.cool/boris007/herdr/-/releases) 或 [GitHub Releases](https://github.com/borisxxz/herdr/releases) 下载 `herdr-v0.10.0-windows-x86_64.zip`（两处为同一份压缩包，含 `herdr.exe` 与微软 ConPTY 运行组件，SHA-256 见 [latest.json](latest.json)），或使用下方一键安装脚本。
 > - **语言：**首次启动时可以选择语言（简体中文或 English），之后可以在设置页的“语言”分区切换。环境变量 `HERDR_LANGUAGE`（取值 `en` 或 `zh`）只在还没有选择过语言时生效。
 > - **更新：**更新提示和 `herdr update` 都跟踪本仓库的 `stable` 清单（暂未发布 `preview` 通道）。
 > - **除 [CHANGELOG.md](CHANGELOG.md) 与下方“本分支用法”列出的改动外，其余与官方原版一致。**页面后半段的“安装”命令来自官方 README，照做安装到的是官方英文原版。
@@ -37,19 +37,19 @@
 使用本仓库的 [distribution/install.ps1](distribution/install.ps1) 安装（脚本默认读取本仓库 CNB `stable` 清单；暂未发布 `preview` 通道，如传 `-Channel preview` 需同时提供 `-ManifestUrl`）：
 
 ```powershell
-# 方式 A：一行命令在线安装（默认读取本仓库 latest.json，当前为 v0.9.8）
+# 方式 A：一行命令在线安装（默认读取本仓库 latest.json，当前为 v0.10.0）
 powershell -NoProfile -ExecutionPolicy Bypass -c "irm https://cnb.cool/boris007/herdr/-/git/raw/hmux/distribution/install.ps1 | iex"
 ```
 
 ```powershell
-# 方式 B：离线安装本地压缩包或自行编译的 release\herdr.exe（若为 .zip 请改 -LocalPackageFormat zip）
-$pkg = "D:\path\to\herdr.exe"
+# 方式 B：离线安装本地压缩包或自行编译的 release\herdr.exe（若为裸 .exe 请改 -LocalPackageFormat exe）
+$pkg = "D:\path\to\herdr-v0.10.0-windows-x86_64.zip"
 $sha = (Get-FileHash -Algorithm SHA256 $pkg).Hash.ToLower()
 powershell -NoProfile -ExecutionPolicy Bypass -File .\distribution\install.ps1 `
   -Channel stable `
   -LocalPackagePath $pkg `
-  -LocalPackageFormat exe `
-  -LocalPackageIdentity "0.9.8-local" `
+  -LocalPackageFormat zip `
+  -LocalPackageIdentity "0.10.0" `
   -LocalPackageSha256 $sha
 ```
 
@@ -62,25 +62,25 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\distribution\install.ps1 `
 
 ### 2. 便携版（免安装、不修改 `PATH`）
 
-Windows 发布程序为单文件静态 CRT 可执行文件（不依赖外部 VC++ 运行库）。解压 [dist/herdr-v0.9.8-windows-x86_64.zip](dist/herdr-v0.9.8-windows-x86_64.zip)（或复制自编译的 `herdr.exe`）到任意目录即可直接运行：
+Windows 发布程序为静态 CRT 可执行文件（不依赖外部 VC++ 运行库）。从 [CNB Releases](https://cnb.cool/boris007/herdr/-/releases) 或 [GitHub Releases](https://github.com/borisxxz/herdr/releases) 下载 `herdr-v0.10.0-windows-x86_64.zip`，完整解压到任意目录（保留同级 `conpty/` 目录）即可直接运行：
 
 ```powershell
 .\herdr.exe          # 启动终端界面（TUI）
-.\herdr.exe --gui    # 启动原生图形窗口（GUI，需含 GUI 的构建）
+.\herdr.exe --gui    # 启动原生图形窗口（GUI）
 ```
 
 > **数据目录提示：**直接运行 `herdr.exe` 时，默认仍读写系统用户目录（`%APPDATA%\herdr\` 与 `%LOCALAPPDATA%\herdr\`）。
 
 如需**完全自包含**（例如放到 U 盘或同步文件夹，把配置、会话、socket、日志与状态全部留在 `herdr.exe` 同级目录）：
 
-- **推荐方式（`hmux` 源码构建 / 后续新版）：**在 `herdr.exe` 同级新建一个名为 `herdr.portable` 的空文件即可（无需包装脚本，直接双击 `herdr.exe` 或 `herdr.exe --gui` 快捷方式也会把客户端与后台 `herdr server` 的数据自动落到 `.\data\`）：
+- **推荐方式（`v0.10.0+`）：**在 `herdr.exe` 同级新建一个名为 `herdr.portable` 的空文件即可（无需包装脚本，直接双击 `herdr.exe` 或 `herdr.exe --gui` 快捷方式也会把客户端与后台 `herdr server` 的数据自动落到 `.\data\`）：
 
 ```powershell
 New-Item -ItemType File -Path .\herdr.portable -Force | Out-Null
 .\herdr.exe          # 配置/会话/日志写入 .\data\config\herdr\，状态/缓存写入 .\data\state\herdr\
 ```
 
-- **通用环境变量方式（同样适用于 `v0.9.8`，且优先级高于 `herdr.portable`）：**在 `herdr.exe` 同级新建 `herdr-portable.cmd`：
+- **环境变量方式（优先级高于 `herdr.portable`，也适用于早期版本）：**在 `herdr.exe` 同级新建 `herdr-portable.cmd`：
 
 ```bat
 @echo off
@@ -102,7 +102,7 @@ $env:XDG_STATE_HOME = "$PWD\data\state"
 
 ### 3. 日常用法：TUI、GUI 与进程内切换
 
-以下 `herdr` 命令在安装版中直接执行，便携版中替换为 `.\herdr.exe` 或 `.\herdr-portable.cmd`（GUI 相关项适用于 `hmux` 分支含 GUI 的构建）：
+以下 `herdr` 命令在安装版中直接执行，便携版中替换为 `.\herdr.exe` 或 `.\herdr-portable.cmd`：
 
 - **启动模式与多会话：**
   - `herdr`：默认启动 TUI（或跟随配置 `ui.mode`）。
