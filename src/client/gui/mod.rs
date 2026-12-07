@@ -19,6 +19,7 @@ mod renderer;
 pub(crate) enum GuiWake {
     Frame,
     Title,
+    Config,
     SwitchToTui,
     #[cfg(feature = "gui")]
     WorkerExited(Option<String>),
@@ -46,6 +47,7 @@ struct PendingGuiFrame {
 pub(crate) struct GuiSink {
     latest_frame: Arc<Mutex<Option<PendingGuiFrame>>>,
     latest_title: Arc<Mutex<Option<Option<String>>>>,
+    latest_config: Arc<Mutex<Option<crate::config::GuiConfig>>>,
     wake: Arc<dyn Fn(GuiWake) + Send + Sync>,
 }
 
@@ -55,6 +57,7 @@ impl GuiSink {
         Self {
             latest_frame: Arc::new(Mutex::new(None)),
             latest_title: Arc::new(Mutex::new(None)),
+            latest_config: Arc::new(Mutex::new(None)),
             wake: Arc::new(wake),
         }
     }
@@ -80,6 +83,16 @@ impl GuiSink {
         (self.wake)(GuiWake::Title);
     }
 
+    pub(crate) fn update_config(&self, config: crate::config::GuiConfig) {
+        let mut guard = self
+            .latest_config
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *guard = Some(config);
+        drop(guard);
+        (self.wake)(GuiWake::Config);
+    }
+
     pub(crate) fn request_switch_to_tui(&self) {
         (self.wake)(GuiWake::SwitchToTui);
     }
@@ -100,6 +113,14 @@ impl GuiSink {
     #[cfg(feature = "gui")]
     fn take_latest_title(&self) -> Option<Option<String>> {
         self.latest_title
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
+    }
+
+    #[cfg(feature = "gui")]
+    fn take_latest_config(&self) -> Option<crate::config::GuiConfig> {
+        self.latest_config
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .take()
@@ -488,6 +509,24 @@ where
                         .filter(|t| !t.is_empty())
                         .unwrap_or_else(|| self.default_title.clone());
                     window.set_title(&next);
+                }
+            }
+            GuiWake::Config => {
+                if let Some(config) = self.sink.take_latest_config() {
+                    self.gui_config = config.clone();
+                    let changed = self
+                        .renderer
+                        .as_mut()
+                        .is_some_and(|r| r.apply_config(&config));
+                    if changed {
+                        self.last_ime_rect = None;
+                        if let Some(size) = self.window.as_ref().map(|w| w.inner_size()) {
+                            self.emit_resize_if_changed(size.width, size.height);
+                        }
+                        if let Some(window) = self.window.as_ref() {
+                            window.request_redraw();
+                        }
+                    }
                 }
             }
             GuiWake::SwitchToTui => {

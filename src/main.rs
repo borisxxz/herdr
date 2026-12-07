@@ -149,6 +149,7 @@ const DEFAULT_CONFIG: &str = r##"# herdr configuration
 # settings = "prefix+s"
 # detach = "prefix+q"
 # reload_config = "prefix+shift+r"
+# switch_display_mode = "prefix+shift+u" # toggle between terminal (TUI) and native GUI window; empty disables
 # open_notification_target = "prefix+o"
 # workspace_picker = "prefix+w"
 # goto = "prefix+g"
@@ -236,6 +237,10 @@ const DEFAULT_CONFIG: &str = r##"# herdr configuration
 # directory = "~/.herdr/worktrees"
 
 [ui]
+# Default interactive display mode when neither --gui nor --tui is passed: "tui" or "gui".
+# CLI flags --gui and --tui override this setting.
+# mode = "tui"
+
 # Sidebar width (auto-scaled based on workspace names, this sets the default)
 # sidebar_width = 26
 
@@ -394,6 +399,15 @@ const DEFAULT_CONFIG: &str = r##"# herdr configuration
 # By default, droid is muted.
 # [ui.sound.agents]
 # droid = "off"
+
+# Native GUI window and font settings (used by --gui, ui.mode = "gui", or in-process switching).
+# font_family, font_size, and line_height apply on live config reload.
+# [ui.gui]
+# font_family = ""
+# font_size = 14.0
+# line_height = 1.25
+# window_width = 1280
+# window_height = 800
 
 [session]
 # Resume supported AI-agent panes into their native conversation sessions after
@@ -606,20 +620,28 @@ fn main() -> io::Result<()> {
 
     // Hidden client mode: connect to an existing server's client socket.
     if args.get(1).map(|s| s.as_str()) == Some("client") {
-        let display_mode = match parse_display_mode_flags(&args[2..]) {
+        let explicit_mode = match parse_display_mode_flags(&args[2..]) {
             Ok(mode) => mode,
             Err(err) => {
                 eprintln!("{}", startup_error(&err));
                 std::process::exit(2);
             }
         };
-        if display_mode == client::DisplayMode::Gui {
+        if explicit_mode == Some(client::DisplayMode::Gui) {
             if let Err(err) = platform::probe_graphical_environment() {
                 eprintln!("herdr: {}", err.message());
                 std::process::exit(1);
             }
         }
         let loaded_config = config::Config::load();
+        let display_mode =
+            explicit_mode.unwrap_or_else(|| loaded_config.config.ui.mode.to_display_mode());
+        if display_mode == client::DisplayMode::Gui && explicit_mode.is_none() {
+            if let Err(err) = platform::probe_graphical_environment() {
+                eprintln!("herdr: {}", err.message());
+                std::process::exit(1);
+            }
+        }
         exit_if_nested_disabled(&loaded_config.config);
         return client::run_client_in_mode(display_mode);
     }
@@ -908,7 +930,7 @@ fn main() -> io::Result<()> {
         }
     }
 
-    let display_mode = match parse_display_mode_flags(&args[1..]) {
+    let explicit_mode = match parse_display_mode_flags(&args[1..]) {
         Ok(mode) => mode,
         Err(err) => {
             eprintln!("{}", startup_error(&err));
@@ -918,7 +940,7 @@ fn main() -> io::Result<()> {
     };
 
     if let Some(remote_launch) = remote_launch {
-        if display_mode == client::DisplayMode::Gui {
+        if explicit_mode == Some(client::DisplayMode::Gui) {
             eprintln!(
                 "{}",
                 startup_error(i18n::tr("--gui cannot be combined with --remote yet"))
@@ -934,7 +956,7 @@ fn main() -> io::Result<()> {
         return Ok(());
     }
 
-    if display_mode == client::DisplayMode::Gui {
+    if explicit_mode == Some(client::DisplayMode::Gui) {
         if let Err(err) = platform::probe_graphical_environment() {
             eprintln!("herdr: {}", err.message());
             std::process::exit(1);
@@ -942,6 +964,14 @@ fn main() -> io::Result<()> {
     }
 
     let loaded_config = config::Config::load();
+    let display_mode =
+        explicit_mode.unwrap_or_else(|| loaded_config.config.ui.mode.to_display_mode());
+    if display_mode == client::DisplayMode::Gui && explicit_mode.is_none() {
+        if let Err(err) = platform::probe_graphical_environment() {
+            eprintln!("herdr: {}", err.message());
+            std::process::exit(1);
+        }
+    }
     exit_if_nested_disabled(&loaded_config.config);
 
     let saved_federation =
@@ -955,16 +985,18 @@ fn main() -> io::Result<()> {
     Ok(())
 }
 
-fn parse_display_mode_flags(args: &[String]) -> Result<client::DisplayMode, String> {
+fn parse_display_mode_flags(args: &[String]) -> Result<Option<client::DisplayMode>, String> {
     let want_gui = args.iter().any(|arg| arg == "--gui");
     let want_tui = args.iter().any(|arg| arg == "--tui");
     if want_gui && want_tui {
         return Err(i18n::tr("cannot combine --gui and --tui").to_string());
     }
     if want_gui {
-        Ok(client::DisplayMode::Gui)
+        Ok(Some(client::DisplayMode::Gui))
+    } else if want_tui {
+        Ok(Some(client::DisplayMode::Tui))
     } else {
-        Ok(client::DisplayMode::Tui)
+        Ok(None)
     }
 }
 

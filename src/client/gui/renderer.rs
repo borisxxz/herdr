@@ -229,6 +229,26 @@ impl GridRenderer {
         true
     }
 
+    pub(super) fn apply_config(&mut self, config: &GuiConfig) -> bool {
+        let next_family = select_mono_family(&self.font_system, config.font_family.trim());
+        let next_size = config.effective_font_size();
+        let next_line_height = config.effective_line_height();
+        let family_changed = next_family != self.chosen_family;
+        let size_changed = (next_size - self.base_font_size_pt).abs() >= 0.01;
+        let line_height_changed = (next_line_height - self.line_height_mult).abs() >= 0.001;
+        if !family_changed && !size_changed && !line_height_changed {
+            return false;
+        }
+        self.chosen_family = next_family;
+        if size_changed {
+            self.base_font_size_pt = next_size;
+            self.font_size_delta_pt = 0.0;
+        }
+        self.line_height_mult = next_line_height;
+        self.recompute_metrics();
+        true
+    }
+
     pub(super) fn mark_full_repaint(&mut self) {
         self.force_full = true;
     }

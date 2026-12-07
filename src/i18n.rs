@@ -441,6 +441,7 @@ fn zh_lookup(en: &str) -> Option<&'static str> {
         "product announcement" => "产品公告",
         // Keybind help
         "prefix mode" => "前缀键模式",
+        "switch display mode" => "切换界面模式",
         "open notification target" => "打开通知目标",
         "back" => "返回",
         "workspace list" => "工作区列表",

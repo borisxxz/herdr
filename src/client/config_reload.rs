@@ -14,13 +14,16 @@ pub(super) fn apply_reload(
 ) -> Result<(), ClientError> {
     let previous_mouse_capture = state.shell_mouse_capture_preference;
     let mut mouse_capture = previous_mouse_capture;
-    reload_local_client_config(
+    let reloaded_gui_config = reload_local_client_config(
         &mut state.sound_config,
         &mut state.redraw_on_focus_gained,
         &mut state.draw_host_cursor,
         &mut state.remote_image_paste_key,
         &mut mouse_capture,
     );
+    if let (Some(sink), Some(gui_config)) = (state.gui_sink.as_ref(), reloaded_gui_config) {
+        sink.update_config(gui_config);
+    }
     state.shell_mouse_capture_preference = mouse_capture;
     state.direct_mouse_capture_preference = state.attach_escape.is_some() && mouse_capture;
     if state.shell.is_some() && previous_mouse_capture != mouse_capture {
@@ -99,7 +102,8 @@ pub(super) fn reload_local_client_config(
         crossterm::event::KeyModifiers,
     )>,
     mouse_capture: &mut bool,
-) {
+) -> Option<crate::config::GuiConfig> {
+    let mut reloaded_gui = None;
     match crate::config::load_live_config() {
         Ok(loaded) => {
             let invalid_section = |section: &str| {
@@ -117,6 +121,7 @@ pub(super) fn reload_local_client_config(
                 *redraw_on_focus_gained = loaded.config.ui.redraw_on_focus_gained;
                 *draw_host_cursor = should_draw_host_cursor(loaded.config.ui.host_cursor);
                 *mouse_capture = loaded.config.ui.mouse_capture;
+                reloaded_gui = Some(loaded.config.ui.gui.clone());
             }
             if !invalid_section("keys") {
                 *remote_image_paste_key = client_remote_image_paste_key(&loaded.config);
@@ -127,4 +132,5 @@ pub(super) fn reload_local_client_config(
             warn!(diagnostics = ?diagnostics, "failed to reload local client config; keeping current client config");
         }
     }
+    reloaded_gui
 }

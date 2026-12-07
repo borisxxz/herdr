@@ -127,6 +127,23 @@ impl StatusIndicatorStyle {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
+pub enum DisplayModeConfig {
+    #[default]
+    Tui,
+    Gui,
+}
+
+impl DisplayModeConfig {
+    pub fn to_display_mode(self) -> crate::client::DisplayMode {
+        match self {
+            Self::Tui => crate::client::DisplayMode::Tui,
+            Self::Gui => crate::client::DisplayMode::Gui,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum HostCursorModeConfig {
     #[default]
     Auto,
@@ -374,6 +391,8 @@ pub struct KeysConfig {
     pub detach: BindingConfig,
     /// Reload config.toml in the running app/server. Default: "prefix+shift+r".
     pub reload_config: BindingConfig,
+    /// Toggle between terminal (TUI) and native GUI display modes. Default: "prefix+shift+u".
+    pub switch_display_mode: BindingConfig,
     /// Focus the currently visible notification target. Default: "prefix+o".
     pub open_notification_target: BindingConfig,
     /// Select the previous workspace. Unset by default.
@@ -511,6 +530,8 @@ pub(crate) struct KeysConfigOverlay {
     detach: Option<BindingConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
     reload_config: Option<BindingConfig>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    switch_display_mode: Option<BindingConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
     open_notification_target: Option<BindingConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -663,6 +684,7 @@ impl<'de> Deserialize<'de> for KeysConfig {
         apply_field!(navigate_pane_right);
         apply_field!(detach);
         apply_field!(reload_config);
+        apply_field!(switch_display_mode);
         apply_field!(open_notification_target);
         apply_field!(previous_workspace);
         apply_field!(next_workspace);
@@ -768,6 +790,7 @@ impl KeysConfig {
         copy_effective_action_field!(navigate_pane_right, keybinds.navigate.pane_right);
         copy_effective_action_field!(detach, keybinds.detach);
         copy_effective_action_field!(reload_config, keybinds.reload_config);
+        copy_effective_action_field!(switch_display_mode, keybinds.switch_display_mode);
         copy_effective_action_field!(open_notification_target, keybinds.open_notification_target);
         copy_effective_action_field!(previous_workspace, keybinds.previous_workspace);
         copy_effective_action_field!(next_workspace, keybinds.next_workspace);
@@ -1008,6 +1031,8 @@ pub struct UiConfig {
     pub toast: ToastConfig,
     /// Play sounds when agents change state in background workspaces.
     pub sound: SoundConfig,
+    /// Default interactive display mode when neither `--gui` nor `--tui` is passed. Default: tui.
+    pub mode: DisplayModeConfig,
     /// Native GUI window and font settings (used when running in `--gui` mode).
     pub gui: GuiConfig,
 }
@@ -1198,6 +1223,7 @@ impl Default for KeysConfig {
             navigate_pane_right: BindingConfig::one("l"),
             detach: BindingConfig::one("prefix+q"),
             reload_config: BindingConfig::one("prefix+shift+r"),
+            switch_display_mode: BindingConfig::one("prefix+shift+u"),
             open_notification_target: BindingConfig::one("prefix+o"),
             previous_workspace: BindingConfig::empty(),
             next_workspace: BindingConfig::empty(),
@@ -1289,6 +1315,7 @@ impl Default for UiConfig {
             accent: "cyan".into(),
             toast: ToastConfig::default(),
             sound: SoundConfig::default(),
+            mode: DisplayModeConfig::Tui,
             gui: GuiConfig::default(),
         }
     }

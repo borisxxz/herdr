@@ -591,6 +591,73 @@ fn floating_notice_toast_hides_only_covered_pane_cursor() {
 }
 
 #[test]
+fn switch_display_mode_keybind_fails_in_place_without_graphical_env() {
+    struct EnvGuard(Option<std::ffi::OsString>);
+    impl Drop for EnvGuard {
+        fn drop(&mut self) {
+            match self.0.take() {
+                Some(val) => std::env::set_var(crate::platform::DISABLE_GUI_ENV_VAR, val),
+                None => std::env::remove_var(crate::platform::DISABLE_GUI_ENV_VAR),
+            }
+        }
+    }
+
+    let (outcome, notice_title) = {
+        let _lock = crate::config::test_config_env_lock()
+            .lock()
+            .unwrap_or_else(|err| err.into_inner());
+        let _guard = EnvGuard(std::env::var_os(crate::platform::DISABLE_GUI_ENV_VAR));
+        std::env::set_var(crate::platform::DISABLE_GUI_ENV_VAR, "1");
+
+        let mut state = ClientShellState::new(ClientShellConfig::from_config(&Config::default()));
+        state.set_snapshot(Box::new(snapshot()));
+        state.set_pane_surface(surface());
+
+        let _ = state.handle_raw_events(vec![RawInputEvent::Key(crate::input::TerminalKey::new(
+            KeyCode::Char('b'),
+            KeyModifiers::CONTROL,
+        ))]);
+        let outcome = state.handle_raw_events(vec![RawInputEvent::Key(
+            crate::input::TerminalKey::new(KeyCode::Char('U'), KeyModifiers::SHIFT),
+        )]);
+        let notice_title = state
+            .visible_endpoint_notice
+            .as_ref()
+            .map(|notice| notice.title.clone());
+        (outcome, notice_title)
+    };
+
+    assert!(!outcome.detach);
+    assert_eq!(outcome.switch_display_mode, None);
+    assert_eq!(notice_title.as_deref(), Some("Display mode unavailable"));
+}
+
+#[test]
+fn mobile_menu_label_reflects_active_display_mode() {
+    let render_text = |display_mode: crate::client::DisplayMode| {
+        let mut config = ClientShellConfig::from_config(&Config::default());
+        config.display_mode = display_mode;
+        let mut state = ClientShellState::new(config);
+        state.set_snapshot(Box::new(snapshot()));
+        state.set_pane_surface(surface());
+        state.mode = ClientShellMode::Navigate;
+        let composed = state.compose(44, 30).expect("mobile switcher frame");
+        composed
+            .frame
+            .cells
+            .iter()
+            .map(|cell| cell.symbol.as_str())
+            .collect::<String>()
+    };
+
+    let tui_text = render_text(crate::client::DisplayMode::Tui);
+    let gui_text = render_text(crate::client::DisplayMode::Gui);
+    assert!(tui_text.contains("switch to GUI"), "{tui_text}");
+    assert!(gui_text.contains("switch to terminal"), "{gui_text}");
+    assert!(!gui_text.contains("switch to GUI"), "{gui_text}");
+}
+
+#[test]
 fn new_tab_overlay_owns_text_cursor_and_submits_public_api_request() {
     let mut state = ClientShellState::new(ClientShellConfig::from_config(&Config::default()));
     state.set_snapshot(Box::new(snapshot()));

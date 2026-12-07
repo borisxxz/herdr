@@ -317,4 +317,46 @@ fn gui_flag_fails_cleanly_in_non_graphical_environment_and_rejects_conflict() {
         "{}",
         stdout(&help_zh)
     );
+
+    let default_cfg = config.run("en", &["--default-config"]);
+    assert_eq!(
+        default_cfg.status.code(),
+        Some(0),
+        "{}",
+        stderr(&default_cfg)
+    );
+    let default_cfg_out = stdout(&default_cfg);
+    assert!(
+        default_cfg_out.contains("# mode = \"tui\""),
+        "{default_cfg_out}"
+    );
+    assert!(default_cfg_out.contains("# [ui.gui]"), "{default_cfg_out}");
+    assert!(
+        default_cfg_out.contains("# switch_display_mode = \"prefix+shift+u\""),
+        "{default_cfg_out}"
+    );
+
+    let cfg_path = config.root.join("gui-default.toml");
+    std::fs::write(&cfg_path, "[ui]\nmode = \"gui\"\n").expect("write gui mode config");
+    let mut cfg_gui_cmd = Command::new(env!("CARGO_BIN_EXE_herdr"));
+    cfg_gui_cmd
+        .env("HERDR_CONFIG_PATH", &cfg_path)
+        .env("XDG_STATE_HOME", &config.root)
+        .env("HERDR_LANGUAGE", "en")
+        .env("HERDR_DISABLE_GUI", "1")
+        .env_remove("HERDR_SOCKET_PATH")
+        .env_remove("HERDR_CLIENT_SOCKET_PATH")
+        .env_remove("HERDR_SESSION");
+    let cfg_gui_out = cfg_gui_cmd.output().expect("run herdr with ui.mode=gui");
+    assert_eq!(
+        cfg_gui_out.status.code(),
+        Some(1),
+        "{}",
+        stderr(&cfg_gui_out)
+    );
+    assert_eq!(
+        stderr(&cfg_gui_out).trim(),
+        "herdr: gui mode is disabled by HERDR_DISABLE_GUI"
+    );
+    assert!(!config.root.join("herdr-dev").exists());
 }

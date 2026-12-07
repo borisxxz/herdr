@@ -689,7 +689,7 @@ fn reload_local_client_config_refreshes_local_client_presentation_state() {
     ));
     std::fs::write(
         &path,
-        "[ui]\nredraw_on_focus_gained = false\nhost_cursor = \"drawn\"\nmouse_capture = false\n",
+        "[ui]\nredraw_on_focus_gained = false\nhost_cursor = \"drawn\"\nmouse_capture = false\n[ui.gui]\nfont_family = \"Cascadia Mono\"\nfont_size = 16.5\nline_height = 1.4\n",
     )
     .unwrap();
     let path_string = path.to_string_lossy().to_string();
@@ -700,7 +700,7 @@ fn reload_local_client_config_refreshes_local_client_presentation_state() {
     let mut remote_image_paste_key = None;
     let mut mouse_capture = true;
 
-    reload_local_client_config(
+    let reloaded_gui = reload_local_client_config(
         &mut sound_config,
         &mut redraw_on_focus_gained,
         &mut draw_host_cursor,
@@ -711,6 +711,10 @@ fn reload_local_client_config_refreshes_local_client_presentation_state() {
     assert!(!redraw_on_focus_gained);
     assert!(draw_host_cursor);
     assert!(!mouse_capture);
+    let gui = reloaded_gui.expect("valid [ui] should return gui config");
+    assert_eq!(gui.font_family, "Cascadia Mono");
+    assert!((gui.font_size - 16.5).abs() < 0.001);
+    assert!((gui.line_height - 1.4).abs() < 0.001);
     let _ = std::fs::remove_file(path);
 }
 
@@ -734,7 +738,7 @@ fn reload_local_client_config_keeps_ui_preferences_when_ui_is_invalid() {
     let mut remote_image_paste_key = None;
     let mut mouse_capture = false;
 
-    reload_local_client_config(
+    let reloaded_gui = reload_local_client_config(
         &mut sound_config,
         &mut redraw_on_focus_gained,
         &mut draw_host_cursor,
@@ -742,6 +746,7 @@ fn reload_local_client_config_keeps_ui_preferences_when_ui_is_invalid() {
         &mut mouse_capture,
     );
 
+    assert!(reloaded_gui.is_none());
     assert!(!mouse_capture);
     assert!(!redraw_on_focus_gained);
     assert!(draw_host_cursor);

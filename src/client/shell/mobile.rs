@@ -930,9 +930,10 @@ fn mobile_items(
     }
 
     items.push(MobileItem::section(crate::i18n::tr("menu"), palette));
-    for (index, (label, _)) in super::global_menu::global_menu_items(snapshot)
-        .into_iter()
-        .enumerate()
+    for (index, (label, _)) in
+        super::global_menu::global_menu_items_for_mode(snapshot, config.display_mode)
+            .into_iter()
+            .enumerate()
     {
         items.push(MobileItem {
             lines: vec![Line::from(Span::styled(
@@ -1075,8 +1076,9 @@ impl ClientShellState {
                 );
             }
             Some(ClientMobileTarget::Menu(index)) => {
+                let display_mode = self.config.display_mode;
                 let actionable = self.snapshot.as_deref().is_some_and(|snapshot| {
-                    super::global_menu::global_menu_items(snapshot)
+                    super::global_menu::global_menu_items_for_mode(snapshot, display_mode)
                         .get(index)
                         .is_some_and(|(_, action)| {
                             *action != super::global_menu::ClientGlobalMenuAction::WhatsNew

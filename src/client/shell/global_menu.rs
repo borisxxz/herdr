@@ -24,6 +24,7 @@ pub(super) fn global_menu_item_has_badge(
             && snapshot.integration_updates_available)
 }
 
+#[cfg(test)]
 pub(super) fn global_menu_items(
     snapshot: &ClientShellSnapshot,
 ) -> Vec<(&'static str, ClientGlobalMenuAction)> {
@@ -164,30 +165,9 @@ impl ClientShellState {
             ClientGlobalMenuAction::Binding(binding) => {
                 self.record_binding(crate::input::KeybindMatch::Action(binding), outcome)
             }
-            ClientGlobalMenuAction::SwitchDisplayMode => match mode {
-                crate::client::DisplayMode::Tui => {
-                    match crate::platform::probe_graphical_environment() {
-                        Ok(()) => {
-                            outcome.switch_display_mode = Some(crate::client::DisplayMode::Gui);
-                        }
-                        Err(err) => {
-                            self.receive_display_mode_unavailable(err.message().to_string());
-                        }
-                    }
-                }
-                crate::client::DisplayMode::Gui => {
-                    if std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
-                        outcome.switch_display_mode = Some(crate::client::DisplayMode::Tui);
-                    } else {
-                        self.receive_display_mode_unavailable(
-                            crate::i18n::tr(
-                                "cannot switch to terminal mode without an attached interactive terminal",
-                            )
-                            .to_string(),
-                        );
-                    }
-                }
-            },
+            ClientGlobalMenuAction::SwitchDisplayMode => {
+                self.trigger_switch_display_mode(outcome);
+            }
             ClientGlobalMenuAction::WhatsNew => self.open_release_notes(),
             ClientGlobalMenuAction::OpenNavigator => self.open_navigator_overlay(),
             ClientGlobalMenuAction::StopServer => {
@@ -195,6 +175,33 @@ impl ClientShellState {
             }
         }
         outcome.repaint = true;
+    }
+
+    pub(super) fn trigger_switch_display_mode(&mut self, outcome: &mut ClientShellInput) {
+        match self.config.display_mode {
+            crate::client::DisplayMode::Tui => {
+                match crate::platform::probe_graphical_environment() {
+                    Ok(()) => {
+                        outcome.switch_display_mode = Some(crate::client::DisplayMode::Gui);
+                    }
+                    Err(err) => {
+                        self.receive_display_mode_unavailable(err.message().to_string());
+                    }
+                }
+            }
+            crate::client::DisplayMode::Gui => {
+                if std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
+                    outcome.switch_display_mode = Some(crate::client::DisplayMode::Tui);
+                } else {
+                    self.receive_display_mode_unavailable(
+                        crate::i18n::tr(
+                            "cannot switch to terminal mode without an attached interactive terminal",
+                        )
+                        .to_string(),
+                    );
+                }
+            }
+        }
     }
 
     pub(super) fn accept_stop_server_confirmation(&mut self, outcome: &mut ClientShellInput) {
