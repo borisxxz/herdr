@@ -151,6 +151,8 @@ use clipboard_images::{
 };
 #[cfg(windows)]
 use clipboard_images::{read_image_file_from_client_events, should_bridge_clipboard_image_events};
+#[cfg(feature = "gui")]
+use clipboard_images::{read_image_file_from_raw_events, should_bridge_clipboard_image_raw_events};
 #[cfg(unix)]
 use clipboard_images::{read_image_file_from_terminal_drop, should_bridge_clipboard_image_paste};
 pub use errors::ClientError;
@@ -746,6 +748,7 @@ async fn run_client_loop(
         detached_process_children: Vec::new(),
         shell: config.shell_config.map(shell::ClientShellState::new),
         gui_sink,
+        last_gui_mouse_cell: None,
         pending_switch_mode: None,
     };
     let mut federated = endpoint_catalog.has_enabled_ssh();
@@ -1508,7 +1511,58 @@ async fn run_client_loop(
                 // Direct terminal attach is Unix-only; every Windows client uses ClientShell.
             }
             #[cfg(feature = "gui")]
-            ClientLoopEvent::GuiEvents(events) => {
+            ClientLoopEvent::GuiEvents(mut events) => {
+                for event in &events {
+                    if let crate::raw_input::RawInputEvent::Mouse(mouse) = event {
+                        state.last_gui_mouse_cell = Some((mouse.column, mouse.row));
+                    }
+                }
+                let image_bridge_active = endpoint_accepts_local_images(
+                    is_remote_client,
+                    write_stream.active_id(),
+                    write_stream.active_surface_available(),
+                );
+                let image_target = state
+                    .shell
+                    .as_ref()
+                    .and_then(|shell| shell.clipboard_image_target());
+                if let Some(target) = image_target {
+                    if should_bridge_clipboard_image_raw_events(
+                        &events,
+                        image_bridge_active,
+                        state.remote_image_paste_key,
+                    ) {
+                        if let Some(image) = crate::platform::read_clipboard_image() {
+                            write_remote_image_to_server(
+                                &mut write_stream,
+                                target,
+                                image,
+                                "clipboard paste",
+                            )?;
+                            continue;
+                        }
+                        info!(
+                            "clipboard image paste trigger received in GUI, but local clipboard has no image"
+                        );
+                    }
+                    if let Some(image) =
+                        read_image_file_from_raw_events(&events, image_bridge_active)
+                    {
+                        write_remote_image_to_server(
+                            &mut write_stream,
+                            target,
+                            image,
+                            "file drop",
+                        )?;
+                        continue;
+                    }
+                }
+                events.retain(|event| {
+                    !matches!(event, crate::raw_input::RawInputEvent::Paste(text) if text.is_empty())
+                });
+                if events.is_empty() {
+                    continue;
+                }
                 if let Some(shell) = state.shell.as_mut() {
                     let outcome = shell.handle_raw_events(events);
                     let frame = outcome
@@ -1527,6 +1581,7 @@ async fn run_client_loop(
                     )? {
                         return Ok(state.exit_reason());
                     }
+                    state.sync_gui_cursor();
                 }
             }
             #[cfg(feature = "gui")]
@@ -1940,13 +1995,14 @@ async fn run_client_loop(
                         }
                     }
                     ServerMessage::TerminalBell { count } => {
-                        if !state.is_gui() {
-                            if let Err(err) = crate::terminal_effects::write_terminal_bells(
-                                &mut io::stdout(),
-                                count,
-                            ) {
-                                warn!(err = %err, "failed to emit terminal bell");
+                        if let Some(sink) = state.gui_sink.as_ref() {
+                            if count > 0 {
+                                sink.ring_bell();
                             }
+                        } else if let Err(err) =
+                            crate::terminal_effects::write_terminal_bells(&mut io::stdout(), count)
+                        {
+                            warn!(err = %err, "failed to emit terminal bell");
                         }
                     }
                     ServerMessage::GraphicsFile {

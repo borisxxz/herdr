@@ -937,7 +937,76 @@ fn xterm_256_rgb(index: u8) -> (u8, u8, u8) {
     (component(r), component(g), component(b))
 }
 
-#[allow(clippy::too_many_arguments)] // Fast clipped software rectangle fill.
+// Geometry helper mirrors `try_draw_geometric_glyph` pixel buffer arguments without extra wrapper structs.
+#[allow(clippy::too_many_arguments)]
+fn draw_rounded_corner(
+    buf: &mut [u32],
+    stride: u32,
+    buf_h: u32,
+    x: u32,
+    y: u32,
+    w: u32,
+    h: u32,
+    thickness: u32,
+    go_right: bool,
+    go_down: bool,
+    fg: (u8, u8, u8),
+    bg: (u8, u8, u8),
+) {
+    let cx = x + w / 2;
+    let cy = y + h / 2;
+    let cx_f = cx.saturating_sub(thickness / 2) as f32 + thickness as f32 * 0.5;
+    let cy_f = cy.saturating_sub(thickness / 2) as f32 + thickness as f32 * 0.5;
+    let sx = if go_right { 1.0_f32 } else { -1.0_f32 };
+    let sy = if go_down { 1.0_f32 } else { -1.0_f32 };
+    let max_rx = if go_right {
+        (x + w) as f32 - cx_f
+    } else {
+        cx_f - x as f32
+    };
+    let max_ry = if go_down {
+        (y + h) as f32 - cy_f
+    } else {
+        cy_f - y as f32
+    };
+    let radius = max_rx.min(max_ry).max(1.0);
+    let acx = cx_f + sx * radius;
+    let acy = cy_f + sy * radius;
+    let half_t = thickness as f32 * 0.5;
+    let x_end = (x + w).min(stride);
+    let y_end = (y + h).min(buf_h);
+
+    for py_u in y..y_end {
+        let py = py_u as f32 + 0.5;
+        let ly = (py - acy) * sy;
+        let row_off = (py_u as usize) * (stride as usize);
+        for px_u in x..x_end {
+            let px = px_u as f32 + 0.5;
+            let lx = (px - acx) * sx;
+            let dist = if lx <= 0.0 && ly <= 0.0 {
+                (lx.hypot(ly) - radius).abs()
+            } else if lx > 0.0 && ly <= 0.0 {
+                (py - cy_f).abs()
+            } else if lx <= 0.0 && ly > 0.0 {
+                (px - cx_f).abs()
+            } else {
+                continue;
+            };
+            let coverage = (half_t + 0.5 - dist).clamp(0.0, 1.0);
+            if coverage <= 0.0 {
+                continue;
+            }
+            let alpha = (coverage * 255.0).round() as u8;
+            let idx = row_off + (px_u as usize);
+            if let Some(slot) = buf.get_mut(idx) {
+                *slot = pack_rgb(blend_rgb(fg, bg, alpha));
+            }
+        }
+    }
+}
+
+// Fast clipped software rectangle fill.
+#[allow(clippy::too_many_arguments)]
 fn fill_rect(buf: &mut [u32], stride: u32, buf_h: u32, x: u32, y: u32, w: u32, h: u32, color: u32) {
     if x >= stride || y >= buf_h || w == 0 || h == 0 {
         return;
@@ -1232,18 +1301,35 @@ fn try_draw_geometric_glyph(
     // Light / heavy / rounded single-stroke box drawing: (left, right, up, down) weights (0=none, 1=light, 2=heavy)
     let light = (h / 16).max(1);
     let heavy = (light * 2).min(w.min(h) / 2).max(light + 1);
+    if matches!(ch, '╭' | '╮' | '╰' | '╯') {
+        draw_rounded_corner(
+            buf,
+            stride,
+            buf_h,
+            x,
+            y,
+            w,
+            h,
+            light,
+            matches!(ch, '╭' | '╰'),
+            matches!(ch, '╭' | '╮'),
+            fg,
+            bg,
+        );
+        return true;
+    }
     let stroke = match ch {
         '─' => Some((1, 1, 0, 0)),
         '━' => Some((2, 2, 0, 0)),
         '│' => Some((0, 0, 1, 1)),
         '┃' => Some((0, 0, 2, 2)),
-        '┌' | '╭' => Some((0, 1, 0, 1)),
+        '┌' => Some((0, 1, 0, 1)),
         '┏' => Some((0, 2, 0, 2)),
-        '┐' | '╮' => Some((1, 0, 0, 1)),
+        '┐' => Some((1, 0, 0, 1)),
         '┓' => Some((2, 0, 0, 2)),
-        '└' | '╰' => Some((0, 1, 1, 0)),
+        '└' => Some((0, 1, 1, 0)),
         '┗' => Some((0, 2, 2, 0)),
-        '┘' | '╯' => Some((1, 0, 1, 0)),
+        '┘' => Some((1, 0, 1, 0)),
         '┛' => Some((2, 0, 2, 0)),
         '├' => Some((0, 1, 1, 1)),
         '┣' => Some((0, 2, 2, 2)),
@@ -1536,5 +1622,34 @@ mod tests {
             (255, 255, 255),
             (0, 0, 0)
         ));
+    }
+
+    #[test]
+    fn rounded_corners_draw_smooth_arcs_connected_to_cell_edges() {
+        for ch in ['╭', '╮', '╰', '╯'] {
+            let mut buf = vec![0u32; 12 * 24];
+            assert!(try_draw_geometric_glyph(
+                &mut buf,
+                12,
+                24,
+                0,
+                0,
+                12,
+                24,
+                ch,
+                (0xFF, 0xFF, 0xFF),
+                (0, 0, 0),
+            ));
+            assert!(buf.iter().any(|&px| px != 0), "corner {ch} drew no pixels");
+            // Outer extreme corner pixel must stay clear background for a rounded arc.
+            let outer_idx = match ch {
+                '╭' => 0,
+                '╮' => 11,
+                '╰' => 23 * 12,
+                '╯' => 23 * 12 + 11,
+                _ => unreachable!(),
+            };
+            assert_eq!(buf[outer_idx], 0, "outer corner of {ch} should be rounded");
+        }
     }
 }

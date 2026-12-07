@@ -16,6 +16,35 @@ pub(super) enum GuiShortcut {
     Paste,
 }
 
+/// Formats a dropped filesystem path for pasting into a shell or prompt input.
+pub(super) fn format_dropped_path(path: &std::path::Path) -> Option<String> {
+    let raw = path.to_string_lossy();
+    let trimmed = raw.as_ref();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let needs_quote = trimmed.chars().any(|c| {
+        c.is_whitespace()
+            || matches!(
+                c,
+                '&' | '|' | ';' | '(' | ')' | '$' | '`' | '"' | '\'' | '<' | '>' | '#' | '!'
+            )
+    });
+    if !needs_quote {
+        return Some(trimmed.to_string());
+    }
+    #[cfg(windows)]
+    {
+        let escaped = trimmed.replace('"', "\\\"");
+        Some(format!("\"{escaped}\""))
+    }
+    #[cfg(not(windows))]
+    {
+        let escaped = trimmed.replace('\'', "'\\''");
+        Some(format!("'{escaped}'"))
+    }
+}
+
 /// Converts `winit` modifier state into `crossterm::event::KeyModifiers`.
 pub(super) fn winit_modifiers_to_crossterm(mods: ModifiersState) -> KeyModifiers {
     let mut out = KeyModifiers::NONE;
@@ -311,5 +340,17 @@ mod tests {
         assert!(is_pure_modifier_key(NamedKey::Control));
         assert!(is_pure_modifier_key(NamedKey::Shift));
         assert!(!is_pure_modifier_key(NamedKey::Enter));
+    }
+
+    #[test]
+    fn format_dropped_path_quotes_spaces_and_leaves_plain_paths_bare() {
+        assert_eq!(format_dropped_path(std::path::Path::new("")), None);
+        assert_eq!(
+            format_dropped_path(std::path::Path::new(r"D:\work\notes.txt")).as_deref(),
+            Some(r"D:\work\notes.txt")
+        );
+        let spaced = format_dropped_path(std::path::Path::new(r"D:\my docs\a b.png")).unwrap();
+        assert!(spaced.starts_with('"') || spaced.starts_with('\''));
+        assert!(spaced.contains("my docs"));
     }
 }

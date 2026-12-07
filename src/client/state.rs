@@ -81,6 +81,7 @@ pub(super) struct ClientState {
     pub(super) detached_process_children: Vec<std::process::Child>,
     pub(super) shell: Option<shell::ClientShellState>,
     pub(super) gui_sink: Option<gui::GuiSink>,
+    pub(super) last_gui_mouse_cell: Option<(u16, u16)>,
     pub(super) pending_switch_mode: Option<DisplayMode>,
 }
 
@@ -146,12 +147,24 @@ impl ClientState {
                 shell::ClientShellConfig::from_config(&crate::config::Config::default()),
             )),
             gui_sink: None,
+            last_gui_mouse_cell: None,
             pending_switch_mode: None,
         }
     }
 
     pub(super) fn is_gui(&self) -> bool {
         self.gui_sink.is_some()
+    }
+
+    pub(super) fn sync_gui_cursor(&self) {
+        let (Some(sink), Some(shell), Some((col, row))) = (
+            self.gui_sink.as_ref(),
+            self.shell.as_ref(),
+            self.last_gui_mouse_cell,
+        ) else {
+            return;
+        };
+        sink.set_cursor_kind(shell.gui_cursor_kind_at(col, row));
     }
 
     pub(super) fn set_window_title(&self, title: Option<&str>) {
@@ -594,6 +607,7 @@ impl ClientState {
                 .as_ref()
                 .and_then(shell::ClientShellState::gui_surface_colors);
             let presented = sink.present(frame_data, surface_colors);
+            self.sync_gui_cursor();
             self.repaint_pending = !presented;
             return presented;
         }

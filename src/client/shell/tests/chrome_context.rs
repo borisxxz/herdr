@@ -658,6 +658,49 @@ fn mobile_menu_label_reflects_active_display_mode() {
 }
 
 #[test]
+fn gui_cursor_kind_maps_dividers_panes_buttons_and_hovered_links() {
+    use crate::client::gui::GuiCursorKind;
+
+    let mut state = ClientShellState::new(ClientShellConfig::from_config(&Config::default()));
+    state.set_snapshot(Box::new(snapshot()));
+    state.set_pane_surface(surface());
+    let _ = state.compose(106, 24).expect("desktop frame");
+
+    let divider = state.hits.sidebar_divider;
+    assert!(!divider.is_empty());
+    assert_eq!(
+        state.gui_cursor_kind_at(divider.x, divider.y),
+        GuiCursorKind::ColResize
+    );
+
+    let launcher = state.hits.global_launcher;
+    assert!(!launcher.is_empty());
+    assert_eq!(
+        state.gui_cursor_kind_at(launcher.x, launcher.y),
+        GuiCursorKind::Pointer
+    );
+
+    let pane = state.hits.panes.first().expect("pane hit").inner_rect;
+    assert_eq!(
+        state.gui_cursor_kind_at(pane.x, pane.y),
+        GuiCursorKind::Text
+    );
+
+    state.hits.pane_splits.push(PaneSplitHit {
+        direction: crate::protocol::PaneSurfaceSplitDirection::Vertical,
+        pos: 10,
+        area: pane,
+        hit_rect: Rect::new(pane.x, pane.y + 1, pane.width.max(1), 1),
+        path: Vec::new(),
+        topology_signature: 0,
+    });
+    assert_eq!(
+        state.gui_cursor_kind_at(pane.x, pane.y + 1),
+        GuiCursorKind::RowResize
+    );
+}
+
+#[test]
 fn new_tab_overlay_owns_text_cursor_and_submits_public_api_request() {
     let mut state = ClientShellState::new(ClientShellConfig::from_config(&Config::default()));
     state.set_snapshot(Box::new(snapshot()));

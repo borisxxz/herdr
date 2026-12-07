@@ -220,4 +220,170 @@ impl ClientShellState {
         }
         outcome.repaint = true;
     }
+
+    pub(crate) fn gui_cursor_kind_at(
+        &self,
+        col: u16,
+        row: u16,
+    ) -> crate::client::gui::GuiCursorKind {
+        use crate::client::gui::GuiCursorKind;
+
+        if let Some(drag) = self.chrome_drag.as_ref() {
+            return match drag {
+                ClientChromeDrag::SidebarWidth => GuiCursorKind::ColResize,
+                ClientChromeDrag::SidebarSection => GuiCursorKind::RowResize,
+                ClientChromeDrag::PaneSplit { hit, .. } => match hit.direction {
+                    crate::protocol::PaneSurfaceSplitDirection::Horizontal => {
+                        GuiCursorKind::ColResize
+                    }
+                    crate::protocol::PaneSurfaceSplitDirection::Vertical => {
+                        GuiCursorKind::RowResize
+                    }
+                },
+                _ => GuiCursorKind::Default,
+            };
+        }
+
+        let point = (col, row);
+        if self
+            .link_hover
+            .as_ref()
+            .is_some_and(|hover| !hover.regions.is_empty())
+        {
+            return GuiCursorKind::Pointer;
+        }
+
+        if self.overlay.is_some() {
+            if contains(self.hits.navigator_search, point)
+                || contains(self.hits.worktree_search, point)
+            {
+                return GuiCursorKind::Text;
+            }
+            let clickable_overlay = contains(self.hits.overlay_primary, point)
+                || contains(self.hits.overlay_clear, point)
+                || contains(self.hits.overlay_cancel, point)
+                || self
+                    .hits
+                    .global_menu_rows
+                    .iter()
+                    .any(|(r, _)| contains(*r, point))
+                || self
+                    .hits
+                    .context_menu_rows
+                    .iter()
+                    .any(|(r, _)| contains(*r, point))
+                || self
+                    .hits
+                    .onboarding_language_rows
+                    .iter()
+                    .any(|(r, _)| contains(*r, point))
+                || self
+                    .hits
+                    .settings_tabs
+                    .iter()
+                    .any(|(r, _)| contains(*r, point))
+                || self
+                    .hits
+                    .settings_choices
+                    .iter()
+                    .any(|(r, _)| contains(*r, point))
+                || self
+                    .hits
+                    .navigator_rows
+                    .iter()
+                    .any(|(r, _)| contains(*r, point))
+                || self
+                    .hits
+                    .worktree_rows
+                    .iter()
+                    .any(|(r, _)| contains(*r, point));
+            return if clickable_overlay {
+                GuiCursorKind::Pointer
+            } else {
+                GuiCursorKind::Default
+            };
+        }
+
+        if contains(self.hits.sidebar_divider, point) {
+            return GuiCursorKind::ColResize;
+        }
+        if contains(self.hits.sidebar_section_divider, point) {
+            return GuiCursorKind::RowResize;
+        }
+        if let Some(split) = self
+            .hits
+            .pane_splits
+            .iter()
+            .find(|split| contains(split.hit_rect, point))
+        {
+            return match split.direction {
+                crate::protocol::PaneSurfaceSplitDirection::Horizontal => GuiCursorKind::ColResize,
+                crate::protocol::PaneSurfaceSplitDirection::Vertical => GuiCursorKind::RowResize,
+            };
+        }
+
+        if contains(self.hits.notification_toast, point)
+            || contains(self.hits.global_launcher, point)
+            || contains(self.hits.sidebar_toggle, point)
+            || contains(self.hits.new_workspace, point)
+            || contains(self.hits.new_tab, point)
+            || contains(self.hits.agent_sort_toggle, point)
+            || contains(self.hits.tab_scroll_left, point)
+            || contains(self.hits.tab_scroll_right, point)
+            || contains(self.hits.mobile_switch, point)
+            || contains(self.hits.mobile_close, point)
+            || self.hits.tabs.iter().any(|(r, _)| contains(*r, point))
+            || self
+                .hits
+                .workspaces
+                .iter()
+                .any(|hit| contains(hit.rect, point))
+            || self.hits.agents.iter().any(|(r, _)| contains(*r, point))
+            || self
+                .hits
+                .endpoint_agents
+                .iter()
+                .any(|(r, _, _)| contains(*r, point))
+            || self
+                .hits
+                .machines
+                .iter()
+                .any(|hit| contains(hit.rect, point))
+            || self
+                .hits
+                .mobile_targets
+                .iter()
+                .any(|(r, _)| contains(*r, point))
+        {
+            return GuiCursorKind::Pointer;
+        }
+
+        if let Some(popup) = self.hits.popup.as_ref() {
+            if contains(popup.inner_rect, point) {
+                return if popup.mouse_reporting {
+                    GuiCursorKind::Default
+                } else {
+                    GuiCursorKind::Text
+                };
+            }
+            if contains(popup.rect, point) {
+                return GuiCursorKind::Default;
+            }
+        }
+
+        if let Some(pane) = self
+            .hits
+            .panes
+            .iter()
+            .find(|pane| contains(pane.inner_rect, point))
+        {
+            return if pane.mouse_reporting {
+                GuiCursorKind::Default
+            } else {
+                GuiCursorKind::Text
+            };
+        }
+
+        GuiCursorKind::Default
+    }
 }

@@ -142,6 +142,44 @@ pub(super) fn read_image_file_from_client_events(
     read_image_file(path, extension)
 }
 
+#[cfg(feature = "gui")]
+pub(super) fn should_bridge_clipboard_image_raw_events(
+    events: &[crate::raw_input::RawInputEvent],
+    is_remote_client: bool,
+    remote_image_paste_key: Option<(crossterm::event::KeyCode, crossterm::event::KeyModifiers)>,
+) -> bool {
+    if !is_remote_client {
+        return false;
+    }
+    if matches!(events, [crate::raw_input::RawInputEvent::Paste(text)] if text.is_empty()) {
+        return true;
+    }
+
+    let Some(remote_image_paste_key) = remote_image_paste_key else {
+        return false;
+    };
+    matches!(
+        events,
+        [crate::raw_input::RawInputEvent::Key(key)]
+            if key.kind == crossterm::event::KeyEventKind::Press
+                && crate::config::terminal_key_matches_combo(key, remote_image_paste_key)
+    )
+}
+
+#[cfg(feature = "gui")]
+pub(super) fn read_image_file_from_raw_events(
+    events: &[crate::raw_input::RawInputEvent],
+    is_remote_client: bool,
+) -> Option<crate::platform::ClipboardImage> {
+    let [crate::raw_input::RawInputEvent::Paste(text)] = events else {
+        return None;
+    };
+    let text = normalized_terminal_drop_text(text.trim())?;
+    let (path, extension) =
+        image_path_from_drop_text(strip_matching_path_quotes(text), is_remote_client)?;
+    read_image_file(path, extension)
+}
+
 fn read_image_file(
     path: PathBuf,
     extension: &'static str,

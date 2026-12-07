@@ -20,9 +20,47 @@ pub(crate) enum GuiWake {
     Frame,
     Title,
     Config,
+    Cursor,
+    Bell,
     SwitchToTui,
     #[cfg(feature = "gui")]
     WorkerExited(Option<String>),
+}
+
+/// OS mouse cursor shape requested by the client shell for the GUI window.
+// Variants are converted to `winit::window::CursorIcon` when the `gui` feature is enabled.
+#[cfg_attr(not(feature = "gui"), allow(dead_code))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum GuiCursorKind {
+    #[default]
+    Default,
+    Text,
+    Pointer,
+    ColResize,
+    RowResize,
+}
+
+impl GuiCursorKind {
+    fn as_u8(self) -> u8 {
+        match self {
+            Self::Default => 0,
+            Self::Text => 1,
+            Self::Pointer => 2,
+            Self::ColResize => 3,
+            Self::RowResize => 4,
+        }
+    }
+
+    #[cfg(feature = "gui")]
+    fn to_winit(self) -> winit::window::CursorIcon {
+        match self {
+            Self::Default => winit::window::CursorIcon::Default,
+            Self::Text => winit::window::CursorIcon::Text,
+            Self::Pointer => winit::window::CursorIcon::Pointer,
+            Self::ColResize => winit::window::CursorIcon::ColResize,
+            Self::RowResize => winit::window::CursorIcon::RowResize,
+        }
+    }
 }
 
 /// Theme-derived default `Color::Reset` colors forwarded to the GUI renderer.
@@ -48,6 +86,8 @@ pub(crate) struct GuiSink {
     latest_frame: Arc<Mutex<Option<PendingGuiFrame>>>,
     latest_title: Arc<Mutex<Option<Option<String>>>>,
     latest_config: Arc<Mutex<Option<crate::config::GuiConfig>>>,
+    latest_cursor: Arc<Mutex<Option<GuiCursorKind>>>,
+    last_sent_cursor: Arc<std::sync::atomic::AtomicU8>,
     wake: Arc<dyn Fn(GuiWake) + Send + Sync>,
 }
 
@@ -58,6 +98,10 @@ impl GuiSink {
             latest_frame: Arc::new(Mutex::new(None)),
             latest_title: Arc::new(Mutex::new(None)),
             latest_config: Arc::new(Mutex::new(None)),
+            latest_cursor: Arc::new(Mutex::new(None)),
+            last_sent_cursor: Arc::new(std::sync::atomic::AtomicU8::new(
+                GuiCursorKind::Default.as_u8(),
+            )),
             wake: Arc::new(wake),
         }
     }
@@ -93,6 +137,26 @@ impl GuiSink {
         (self.wake)(GuiWake::Config);
     }
 
+    pub(crate) fn set_cursor_kind(&self, kind: GuiCursorKind) {
+        let prev = self
+            .last_sent_cursor
+            .swap(kind.as_u8(), std::sync::atomic::Ordering::AcqRel);
+        if prev == kind.as_u8() {
+            return;
+        }
+        let mut guard = self
+            .latest_cursor
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *guard = Some(kind);
+        drop(guard);
+        (self.wake)(GuiWake::Cursor);
+    }
+
+    pub(crate) fn ring_bell(&self) {
+        (self.wake)(GuiWake::Bell);
+    }
+
     pub(crate) fn request_switch_to_tui(&self) {
         (self.wake)(GuiWake::SwitchToTui);
     }
@@ -121,6 +185,14 @@ impl GuiSink {
     #[cfg(feature = "gui")]
     fn take_latest_config(&self) -> Option<crate::config::GuiConfig> {
         self.latest_config
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
+    }
+
+    #[cfg(feature = "gui")]
+    fn take_latest_cursor(&self) -> Option<GuiCursorKind> {
+        self.latest_cursor
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .take()
@@ -244,10 +316,18 @@ impl GuiSessionHost {
             preedit: renderer::ImePreedit::default(),
             last_ime_rect: None,
             last_window_theme: None,
+            focused: true,
+            cursor_inside: false,
+            last_cursor_kind: GuiCursorKind::Default,
+            saved_geometry: load_saved_window_geometry(),
             exit_reason: None,
         };
 
         let run_result = event_loop.run_app_on_demand(&mut app);
+
+        if let Some(geom) = app.saved_geometry {
+            save_window_geometry(geom);
+        }
 
         // Close OS window & surface immediately before restoring console or re-entering TUI.
         app.surface = None;
@@ -304,6 +384,10 @@ struct GuiApp<F> {
     preedit: renderer::ImePreedit,
     last_ime_rect: Option<renderer::PixelRect>,
     last_window_theme: Option<winit::window::Theme>,
+    focused: bool,
+    cursor_inside: bool,
+    last_cursor_kind: GuiCursorKind,
+    saved_geometry: Option<SavedWindowGeometry>,
     exit_reason: Option<GuiExit>,
 }
 
@@ -415,11 +499,29 @@ where
         if self.window.is_some() {
             return;
         }
-        let (win_w, win_h) = self.gui_config.effective_window_size();
-        let attrs = winit::window::Window::default_attributes()
+        let (default_w, default_h) = self.gui_config.effective_window_size();
+        let (win_w, win_h) = self
+            .saved_geometry
+            .map_or((default_w, default_h), |g| (g.width, g.height));
+        let mut attrs = winit::window::Window::default_attributes()
             .with_title(self.default_title.clone())
             .with_inner_size(winit::dpi::LogicalSize::new(win_w, win_h))
             .with_min_inner_size(winit::dpi::LogicalSize::new(320u32, 200u32));
+        if let Some((x, y)) = self
+            .saved_geometry
+            .and_then(|g| g.x.zip(g.y))
+            .filter(|&(x, y)| position_on_available_monitor(event_loop, x, y))
+        {
+            attrs = attrs.with_position(winit::dpi::PhysicalPosition::new(x, y));
+        }
+        if let Some(icon) = load_window_icon() {
+            #[cfg(windows)]
+            {
+                use winit::platform::windows::WindowAttributesExtWindows as _;
+                attrs = attrs.with_taskbar_icon(Some(icon.clone()));
+            }
+            attrs = attrs.with_window_icon(Some(icon));
+        }
         let window = match event_loop.create_window(attrs) {
             Ok(window) => Arc::new(window),
             Err(err) => {
@@ -529,6 +631,25 @@ where
                     }
                 }
             }
+            GuiWake::Cursor => {
+                if let (Some(window), Some(kind)) =
+                    (self.window.as_ref(), self.sink.take_latest_cursor())
+                {
+                    if kind != self.last_cursor_kind {
+                        self.last_cursor_kind = kind;
+                        window.set_cursor(kind.to_winit());
+                    }
+                }
+            }
+            GuiWake::Bell => {
+                if !self.focused {
+                    if let Some(window) = self.window.as_ref() {
+                        window.request_user_attention(Some(
+                            winit::window::UserAttentionType::Informational,
+                        ));
+                    }
+                }
+            }
             GuiWake::SwitchToTui => {
                 self.exit_reason = Some(GuiExit::SwitchToTui);
                 event_loop.exit();
@@ -564,9 +685,54 @@ where
                 if let Some(renderer) = self.renderer.as_mut() {
                     renderer.mark_full_repaint();
                 }
+                if let Some(window) = self.window.as_ref() {
+                    let minimized = window.is_minimized().unwrap_or(false);
+                    if !minimized && !window.is_maximized() && phys.width > 0 && phys.height > 0 {
+                        let logical: winit::dpi::LogicalSize<u32> =
+                            phys.to_logical(window.scale_factor());
+                        if let Some(valid) = sanitize_window_size(logical.width, logical.height) {
+                            let existing = self.saved_geometry.unwrap_or(SavedWindowGeometry {
+                                width: valid.0,
+                                height: valid.1,
+                                x: None,
+                                y: None,
+                            });
+                            self.saved_geometry = Some(SavedWindowGeometry {
+                                width: valid.0,
+                                height: valid.1,
+                                x: existing.x,
+                                y: existing.y,
+                            });
+                        }
+                    }
+                }
                 self.emit_resize_if_changed(phys.width, phys.height);
                 if let Some(window) = self.window.as_ref() {
                     window.request_redraw();
+                }
+            }
+            WindowEvent::Moved(pos) => {
+                if let Some(window) = self.window.as_ref() {
+                    let minimized = window.is_minimized().unwrap_or(false);
+                    if !minimized
+                        && !window.is_maximized()
+                        && (-16384..=16384).contains(&pos.x)
+                        && (-16384..=16384).contains(&pos.y)
+                    {
+                        let (fallback_w, fallback_h) = self.gui_config.effective_window_size();
+                        let existing = self.saved_geometry.unwrap_or(SavedWindowGeometry {
+                            width: fallback_w,
+                            height: fallback_h,
+                            x: None,
+                            y: None,
+                        });
+                        self.saved_geometry = Some(SavedWindowGeometry {
+                            width: existing.width,
+                            height: existing.height,
+                            x: Some(pos.x),
+                            y: Some(pos.y),
+                        });
+                    }
                 }
             }
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
@@ -603,14 +769,39 @@ where
                 ));
             }
             WindowEvent::Focused(focused) => {
+                self.focused = focused;
                 self.send_raw(if focused {
                     crate::raw_input::RawInputEvent::OuterFocusGained
                 } else {
                     crate::raw_input::RawInputEvent::OuterFocusLost
                 });
             }
+            WindowEvent::CursorEntered { .. } => {
+                self.cursor_inside = true;
+            }
+            WindowEvent::CursorLeft { .. } => {
+                self.cursor_inside = false;
+            }
             WindowEvent::ModifiersChanged(modifiers) => {
+                let prev_ctrl = self.modifiers.control_key();
                 self.modifiers = modifiers.state();
+                if self.cursor_inside
+                    && self.pressed_button.is_none()
+                    && self.modifiers.control_key() != prev_ctrl
+                {
+                    let (column, row) = self.last_mouse_cell;
+                    self.send_raw(crate::raw_input::RawInputEvent::Mouse(MouseEvent {
+                        kind: MouseEventKind::Moved,
+                        column,
+                        row,
+                        modifiers: input::winit_modifiers_to_crossterm(self.modifiers),
+                    }));
+                }
+            }
+            WindowEvent::DroppedFile(path) => {
+                if let Some(text) = input::format_dropped_path(&path) {
+                    self.send_raw(crate::raw_input::RawInputEvent::Paste(text));
+                }
             }
             WindowEvent::Ime(ime) => match ime {
                 Ime::Enabled => {
@@ -656,11 +847,10 @@ where
                 if let Some(shortcut) = input::detect_shortcut(&event, self.modifiers) {
                     match shortcut {
                         input::GuiShortcut::Paste => {
-                            if let Some(text) = crate::platform::read_clipboard_text() {
-                                if !text.is_empty() {
-                                    self.send_raw(crate::raw_input::RawInputEvent::Paste(text));
-                                }
-                            }
+                            let text = crate::platform::read_clipboard_text().unwrap_or_default();
+                            // Sending an empty Paste when no text is on the clipboard lets the
+                            // worker bridge clipboard images to remote endpoints.
+                            self.send_raw(crate::raw_input::RawInputEvent::Paste(text));
                         }
                         input::GuiShortcut::ZoomIn
                         | input::GuiShortcut::ZoomOut
@@ -804,5 +994,210 @@ where
             WindowEvent::RedrawRequested => self.render_now(),
             _ => {}
         }
+    }
+}
+
+#[cfg(feature = "gui")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+struct SavedWindowGeometry {
+    width: u32,
+    height: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    x: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    y: Option<i32>,
+}
+
+#[cfg(feature = "gui")]
+fn sanitize_window_size(width: u32, height: u32) -> Option<(u32, u32)> {
+    ((320..=7680).contains(&width) && (200..=4320).contains(&height)).then_some((width, height))
+}
+
+#[cfg(feature = "gui")]
+fn sanitize_window_geometry(geom: SavedWindowGeometry) -> Option<SavedWindowGeometry> {
+    let (width, height) = sanitize_window_size(geom.width, geom.height)?;
+    let (x, y) = match (geom.x, geom.y) {
+        (Some(x), Some(y)) if (-16384..=16384).contains(&x) && (-16384..=16384).contains(&y) => {
+            (Some(x), Some(y))
+        }
+        _ => (None, None),
+    };
+    Some(SavedWindowGeometry {
+        width,
+        height,
+        x,
+        y,
+    })
+}
+
+#[cfg(feature = "gui")]
+fn window_geometry_path() -> std::path::PathBuf {
+    crate::config::state_dir().join("gui-window.json")
+}
+
+#[cfg(feature = "gui")]
+fn load_saved_window_geometry() -> Option<SavedWindowGeometry> {
+    let bytes = std::fs::read(window_geometry_path()).ok()?;
+    let parsed: SavedWindowGeometry = serde_json::from_slice(&bytes).ok()?;
+    sanitize_window_geometry(parsed)
+}
+
+#[cfg(feature = "gui")]
+fn save_window_geometry(geom: SavedWindowGeometry) {
+    let Some(geom) = sanitize_window_geometry(geom) else {
+        return;
+    };
+    let path = window_geometry_path();
+    if let Some(parent) = path.parent() {
+        if let Err(err) = std::fs::create_dir_all(parent) {
+            tracing::warn!(%err, "failed to create state dir for GUI window geometry");
+            return;
+        }
+    }
+    if let Ok(json) = serde_json::to_vec(&geom) {
+        if let Err(err) = std::fs::write(&path, json) {
+            tracing::warn!(%err, "failed to persist GUI window geometry");
+        }
+    }
+}
+
+#[cfg(feature = "gui")]
+fn position_on_available_monitor(
+    event_loop: &winit::event_loop::ActiveEventLoop,
+    x: i32,
+    y: i32,
+) -> bool {
+    event_loop.available_monitors().any(|monitor| {
+        let pos = monitor.position();
+        let size = monitor.size();
+        let right = pos.x.saturating_add(size.width as i32);
+        let bottom = pos.y.saturating_add(size.height as i32);
+        x >= pos.x.saturating_sub(64)
+            && x < right.saturating_sub(64)
+            && y >= pos.y.saturating_sub(32)
+            && y < bottom.saturating_sub(64)
+    })
+}
+
+#[cfg(feature = "gui")]
+fn downscale_rgba_box(src: &[u8], src_w: u32, src_h: u32, dst_w: u32, dst_h: u32) -> Vec<u8> {
+    let mut dst = vec![0u8; (dst_w as usize) * (dst_h as usize) * 4];
+    for dy in 0..dst_h {
+        let sy0 = (u64::from(dy) * u64::from(src_h) / u64::from(dst_h)) as u32;
+        let sy1 = ((u64::from(dy + 1) * u64::from(src_h) / u64::from(dst_h)) as u32)
+            .max(sy0 + 1)
+            .min(src_h);
+        for dx in 0..dst_w {
+            let sx0 = (u64::from(dx) * u64::from(src_w) / u64::from(dst_w)) as u32;
+            let sx1 = ((u64::from(dx + 1) * u64::from(src_w) / u64::from(dst_w)) as u32)
+                .max(sx0 + 1)
+                .min(src_w);
+            let mut acc = [0u64; 4];
+            let mut count = 0u64;
+            for sy in sy0..sy1 {
+                let row_off = (sy as usize) * (src_w as usize) * 4;
+                for sx in sx0..sx1 {
+                    let idx = row_off + (sx as usize) * 4;
+                    if let Some(px) = src.get(idx..idx + 4) {
+                        for c in 0..4 {
+                            acc[c] += u64::from(px[c]);
+                        }
+                        count += 1;
+                    }
+                }
+            }
+            let out_idx = ((dy as usize) * (dst_w as usize) + (dx as usize)) * 4;
+            for (c, &sum) in acc.iter().enumerate() {
+                dst[out_idx + c] = sum.checked_div(count).unwrap_or(0) as u8;
+            }
+        }
+    }
+    dst
+}
+
+#[cfg(feature = "gui")]
+fn load_window_icon() -> Option<winit::window::Icon> {
+    const LOGO_PNG: &[u8] = include_bytes!("../../../assets/logo.png");
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(LOGO_PNG));
+    decoder.set_transformations(
+        png::Transformations::EXPAND | png::Transformations::STRIP_16 | png::Transformations::ALPHA,
+    );
+    let mut reader = decoder.read_info().ok()?;
+    let mut raw = vec![0u8; reader.output_buffer_size()];
+    let info = reader.next_frame(&mut raw).ok()?;
+    let bytes = &raw[..info.buffer_size()];
+    let rgba: Vec<u8> = match info.color_type {
+        png::ColorType::Rgba => bytes.to_vec(),
+        png::ColorType::Rgb => bytes
+            .chunks_exact(3)
+            .flat_map(|rgb| [rgb[0], rgb[1], rgb[2], 255])
+            .collect(),
+        png::ColorType::GrayscaleAlpha => bytes
+            .chunks_exact(2)
+            .flat_map(|ga| [ga[0], ga[0], ga[0], ga[1]])
+            .collect(),
+        png::ColorType::Grayscale => bytes.iter().flat_map(|&g| [g, g, g, 255]).collect(),
+        png::ColorType::Indexed => return None,
+    };
+    let (w, h, pixels) = if info.width > 64 || info.height > 64 {
+        (
+            64,
+            64,
+            downscale_rgba_box(&rgba, info.width, info.height, 64, 64),
+        )
+    } else {
+        (info.width, info.height, rgba)
+    };
+    winit::window::Icon::from_rgba(pixels, w, h).ok()
+}
+
+#[cfg(all(test, feature = "gui"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn embedded_window_icon_decodes_cleanly() {
+        assert!(load_window_icon().is_some());
+    }
+
+    #[test]
+    fn saved_window_geometry_sanitizes_bounds() {
+        assert_eq!(
+            sanitize_window_geometry(SavedWindowGeometry {
+                width: 1280,
+                height: 800,
+                x: Some(100),
+                y: Some(200),
+            }),
+            Some(SavedWindowGeometry {
+                width: 1280,
+                height: 800,
+                x: Some(100),
+                y: Some(200),
+            })
+        );
+        assert_eq!(
+            sanitize_window_geometry(SavedWindowGeometry {
+                width: 0,
+                height: 0,
+                x: Some(-32000),
+                y: Some(-32000),
+            }),
+            None
+        );
+        assert_eq!(
+            sanitize_window_geometry(SavedWindowGeometry {
+                width: 1000,
+                height: 700,
+                x: Some(-32000),
+                y: Some(100),
+            }),
+            Some(SavedWindowGeometry {
+                width: 1000,
+                height: 700,
+                x: None,
+                y: None,
+            })
+        );
     }
 }
