@@ -360,3 +360,70 @@ fn gui_flag_fails_cleanly_in_non_graphical_environment_and_rejects_conflict() {
     );
     assert!(!config.root.join("herdr-dev").exists());
 }
+
+#[test]
+fn portable_marker_redirects_config_and_logs_beside_binary_unless_xdg_overrides() {
+    let dir = CliLanguageConfig::new();
+    let exe_name = if cfg!(windows) { "herdr.exe" } else { "herdr" };
+    let portable_exe = dir.root.join(exe_name);
+    let source_exe = std::path::Path::new(env!("CARGO_BIN_EXE_herdr"));
+    if std::fs::hard_link(source_exe, &portable_exe).is_err() {
+        std::fs::copy(source_exe, &portable_exe).expect("copy herdr binary for portable test");
+    }
+    std::fs::write(dir.root.join("herdr.portable"), b"").expect("write portable marker");
+
+    let mut cmd = Command::new(&portable_exe);
+    cmd.arg("--help")
+        .env("HERDR_LANGUAGE", "en")
+        .env_remove("XDG_CONFIG_HOME")
+        .env_remove("XDG_STATE_HOME")
+        .env_remove("HERDR_CONFIG_PATH")
+        .env_remove("HERDR_SESSION");
+    let out = cmd.output().expect("run portable herdr --help");
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let expected_cfg = dir
+        .root
+        .join("data")
+        .join("config")
+        .join(if cfg!(debug_assertions) {
+            "herdr-dev"
+        } else {
+            "herdr"
+        })
+        .join("config.toml");
+    let text = stdout(&out);
+    assert!(
+        text.contains(&expected_cfg.display().to_string()),
+        "expected {expected_cfg:?} in:\n{text}"
+    );
+
+    let xdg_override = dir.root.join("xdg-custom");
+    let mut override_cmd = Command::new(&portable_exe);
+    override_cmd
+        .arg("--help")
+        .env("HERDR_LANGUAGE", "en")
+        .env("XDG_CONFIG_HOME", &xdg_override)
+        .env_remove("HERDR_CONFIG_PATH")
+        .env_remove("HERDR_SESSION");
+    let override_out = override_cmd
+        .output()
+        .expect("run portable herdr with XDG_CONFIG_HOME");
+    assert_eq!(
+        override_out.status.code(),
+        Some(0),
+        "{}",
+        stderr(&override_out)
+    );
+    let override_cfg = xdg_override
+        .join(if cfg!(debug_assertions) {
+            "herdr-dev"
+        } else {
+            "herdr"
+        })
+        .join("config.toml");
+    let override_text = stdout(&override_out);
+    assert!(
+        override_text.contains(&override_cfg.display().to_string()),
+        "expected {override_cfg:?} in:\n{override_text}"
+    );
+}

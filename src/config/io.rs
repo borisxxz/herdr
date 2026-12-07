@@ -20,6 +20,8 @@ const KNOWN_TOP_LEVEL_CONFIG_KEYS: &[&str] = &[
     "worktrees",
 ];
 
+const PORTABLE_MARKER_FILE: &str = "herdr.portable";
+
 pub fn app_dir_name() -> &'static str {
     if cfg!(debug_assertions) {
         "herdr-dev"
@@ -28,9 +30,25 @@ pub fn app_dir_name() -> &'static str {
     }
 }
 
+fn portable_sub_dir_for_exe(exe_path: Option<&Path>, bucket: &str) -> Option<PathBuf> {
+    let exe_dir = exe_path?.parent()?;
+    exe_dir
+        .join(PORTABLE_MARKER_FILE)
+        .exists()
+        .then(|| exe_dir.join("data").join(bucket).join(app_dir_name()))
+}
+
+fn portable_sub_dir(bucket: &str) -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    portable_sub_dir_for_exe(Some(exe.as_path()), bucket)
+}
+
 pub fn config_dir() -> PathBuf {
     if let Ok(dir) = std::env::var("XDG_CONFIG_HOME") {
         return PathBuf::from(dir).join(app_dir_name());
+    }
+    if let Some(dir) = portable_sub_dir("config") {
+        return dir;
     }
     platform_config_dir()
 }
@@ -38,6 +56,9 @@ pub fn config_dir() -> PathBuf {
 pub fn state_dir() -> PathBuf {
     if let Ok(dir) = std::env::var("XDG_STATE_HOME") {
         return PathBuf::from(dir).join(app_dir_name());
+    }
+    if let Some(dir) = portable_sub_dir("state") {
+        return dir;
     }
     platform_state_dir()
 }
@@ -1302,5 +1323,34 @@ mouse_capture = false
 
         assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
         assert_eq!(loaded.config.terminal.default_shell, "pwsh.exe");
+    }
+
+    #[test]
+    fn portable_marker_beside_exe_resolves_local_config_and_state_dirs() {
+        let root = std::env::temp_dir().join(format!(
+            "herdr-portable-marker-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let fake_exe = root.join("herdr.exe");
+
+        assert_eq!(portable_sub_dir_for_exe(Some(&fake_exe), "config"), None);
+        assert_eq!(portable_sub_dir_for_exe(Some(&fake_exe), "state"), None);
+
+        std::fs::write(root.join(PORTABLE_MARKER_FILE), b"").unwrap();
+        assert_eq!(
+            portable_sub_dir_for_exe(Some(&fake_exe), "config"),
+            Some(root.join("data").join("config").join(app_dir_name()))
+        );
+        assert_eq!(
+            portable_sub_dir_for_exe(Some(&fake_exe), "state"),
+            Some(root.join("data").join("state").join(app_dir_name()))
+        );
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

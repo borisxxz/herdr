@@ -779,11 +779,11 @@ if ($useLocalPackage) {
     }
 
     if ([string]::IsNullOrWhiteSpace($ManifestUrl)) {
-        $ManifestUrl = if ($Channel -eq "preview") {
-            "https://herdr.dev/preview.json"
-        } else {
-            "https://herdr.dev/latest.json"
+        if ($Channel -eq "preview") {
+            Write-Error "This fork does not publish a preview channel yet. Use -Channel stable or pass -ManifestUrl explicitly."
+            exit 1
         }
+        $ManifestUrl = "https://cnb.cool/boris007/herdr/-/git/raw/hmux/latest.json"
     }
 
     Write-Step "Fetching Herdr $Channel manifest"
