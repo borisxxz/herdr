@@ -26,31 +26,31 @@
 
 > **This repository is a fork of herdr with a bilingual (Chinese / English) UI and a native GUI mode with in-process TUI ⇄ GUI switching.**
 >
-> - **Windows downloads (synced on both repos):** download `herdr-v0.10.0-windows-x86_64.zip` from [CNB Releases](https://cnb.cool/boris007/herdr/-/releases) or [GitHub Releases](https://github.com/borisxxz/herdr/releases) (identical archive with `herdr.exe` and the bundled Microsoft ConPTY runtime; SHA-256 in [latest.json](latest.json)), or use the installer command below.
+> - **Windows downloads (synced on both repos):** download `herdr-v0.10.1-windows-x86_64.zip` from [CNB Releases](https://cnb.cool/boris007/herdr/-/releases) or [GitHub Releases](https://github.com/borisxxz/herdr/releases) (identical archive with `herdr.exe` and the bundled Microsoft ConPTY runtime; SHA-256 in [latest.json](latest.json)), or use the installer command below.
 > - **Language:** the first start asks for the language (简体中文 or English). Change it later in the language section of the settings page. `HERDR_LANGUAGE` (`en` or `zh`) is used only while no language has been chosen yet.
-> - **Updates:** the update notice and `herdr update` follow this fork's `stable` manifest (`preview` channel is not published yet).
+> - **Updates:** the update notice and `herdr update` follow this fork's `stable` manifest (CNB primary with automatic GitHub mirror fallback; `preview` channel is not published yet).
 > - **Apart from the changes listed in [CHANGELOG.md](CHANGELOG.md) and the fork usage section below, this is upstream herdr.** The installation commands further down come from the upstream README and install the official English-only version.
 
 ## fork usage (Windows installed / portable / GUI)
 
 ### 1. installed (managed releases + `PATH`)
 
-Use this repository's [distribution/install.ps1](distribution/install.ps1) (defaults to this fork's CNB `stable` manifest; `preview` requires an explicit `-ManifestUrl` until published):
+Use this repository's [distribution/install.ps1](distribution/install.ps1) (defaults to this fork's CNB `stable` manifest with automatic GitHub mirror fallback; `preview` requires an explicit `-ManifestUrl` until published):
 
 ```powershell
-# Option A: one-line online install (uses this fork's latest.json, currently v0.10.0)
+# Option A: one-line online install (uses this fork's latest.json, currently v0.10.1)
 powershell -NoProfile -ExecutionPolicy Bypass -c "irm https://cnb.cool/boris007/herdr/-/git/raw/hmux/distribution/install.ps1 | iex"
 ```
 
 ```powershell
 # Option B: install a local archive or source-built release\herdr.exe (use -LocalPackageFormat exe for a bare .exe)
-$pkg = "D:\path\to\herdr-v0.10.0-windows-x86_64.zip"
+$pkg = "D:\path\to\herdr-v0.10.1-windows-x86_64.zip"
 $sha = (Get-FileHash -Algorithm SHA256 $pkg).Hash.ToLower()
 powershell -NoProfile -ExecutionPolicy Bypass -File .\distribution\install.ps1 `
   -Channel stable `
   -LocalPackagePath $pkg `
   -LocalPackageFormat zip `
-  -LocalPackageIdentity "0.10.0" `
+  -LocalPackageIdentity "0.10.1" `
   -LocalPackageSha256 $sha
 ```
 
@@ -63,7 +63,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\distribution\install.ps1 `
 
 ### 2. portable (no install, no `PATH` changes)
 
-Windows builds use a static CRT (no external VC++ runtime DLL needed). Download `herdr-v0.10.0-windows-x86_64.zip` from [CNB Releases](https://cnb.cool/boris007/herdr/-/releases) or [GitHub Releases](https://github.com/borisxxz/herdr/releases), unzip the full archive into any folder (keeping `conpty/` alongside `herdr.exe`), and run it directly:
+Windows builds use a static CRT (no external VC++ runtime DLL needed). Download `herdr-v0.10.1-windows-x86_64.zip` from [CNB Releases](https://cnb.cool/boris007/herdr/-/releases) or [GitHub Releases](https://github.com/borisxxz/herdr/releases), unzip the full archive into any folder (keeping `conpty/` alongside `herdr.exe`), and run it directly:
 
 ```powershell
 .\herdr.exe          # terminal UI (TUI)
@@ -109,10 +109,10 @@ Run `herdr` for an installed setup, or replace with `.\herdr.exe` / `.\herdr-por
 - **In-process switching (persistent `herdr server`, panes and agents keep running):**
   - **Global menu** (desktop and narrow/mobile): **switch to GUI** / **switch to terminal**.
   - **Keybind:** `Ctrl+B` then `Shift+U` by default (`keys.switch_display_mode`).
-- **GUI window shortcuts:**
-  - Paste text: `Ctrl+Shift+V` or `Shift+Insert` (`Cmd+V` on macOS).
+- **GUI window shortcuts & desktop polish:**
+  - Paste text: `Ctrl+Shift+V` or `Shift+Insert` (`Cmd+V` on macOS); dragging files onto the window pastes their paths (remote panes also bridge clipboard images and dropped image files).
   - Live font zoom: `Ctrl+=` / `Ctrl+-` / `Ctrl+0` (`Cmd` on macOS).
-  - Reload config (applies `[ui.gui]` `font_family`, `font_size`, and `line_height` live): `Ctrl+B` then `Shift+R`, or `herdr server reload-config`.
+  - Reload config (applies `[ui.gui]` `font_family`, `font_size`, and `line_height` live): `Ctrl+B` then `Shift+R`, or `herdr server reload-config`. Window position and size are saved to `gui-window.json` in the state directory and restored safely on startup.
 - **Detach vs stop server:**
   - Closing the GUI window (`X`) or pressing `Ctrl+B` then `q` only **detaches**; the background server keeps running.
   - To stop the server completely: run `herdr server stop` (or `herdr --session <name> server stop`), or choose **exit server** in the global menu and confirm.
@@ -124,7 +124,7 @@ Run `herdr` for an installed setup, or replace with `.\herdr.exe` / `.\herdr-por
 
 ### 4. config, data directories, and environment variables
 
-Run `herdr --default-config` for the full commented reference. Common options:
+Run `herdr --default-config` for the full commented reference (Chinese comments in Chinese mode, English in English mode). Common options:
 
 ```toml
 language = "en" # "en" or "zh"

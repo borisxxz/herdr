@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+## [0.10.1] - 2026-12-08
+
+Fork release. Entries of fork releases are written in chinese, because these releases are made for chinese-speaking users.
+
+### Added
+- 更新检查、`herdr update`、Windows 远程安装与 Windows 安装脚本 `distribution/install.ps1` 新增 **CNB → GitHub** 自动镜像回退：清单读取与程序包下载（`fallback_url`）在 CNB 不可达或超时时自动切换到 GitHub 镜像，保持同一份 SHA-256 强校验且向后兼容旧客户端。
+- GUI 窗口嵌入 `assets/logo.png` 作为原生窗口标题栏与 Windows 任务栏图标。
+- GUI 窗口位置与尺寸持久化到状态目录 `gui-window.json`（启动时按当前可用显示器边界安全校验，忽略最小化/最大化状态，异常时回退到 `[ui.gui]` 配置尺寸）。
+- GUI 支持从系统文件管理器直接拖拽文件到窗格自动粘贴路径，并接入远端剪贴板图片粘贴与图片文件拖拽桥接。
+- GUI 同步原生鼠标光标样式（普通/文本/手型链接/左右调整/上下调整），按住或松开 `Ctrl` 时即时刷新 OSC 8 链接悬停高亮与手型光标；窗口失焦时响应终端响铃（`BEL`）触发系统任务栏提醒。
+- 中文模式下 `herdr --default-config` 输出完整简体中文注释的默认配置模板（英文模式保持英文原版）。
+- 命令行交互式确认提问（插件、远程安装、更新等）在原有 `y`/`yes`/`n`/`no` 基础上同时接受中文输入 `是` / `否`。
+
+### Changed
+- GUI 圆角边框字符（`╭ ╮ ╰ ╯`）改为抗锯齿真圆弧渲染，替代折角近似绘制。
+- `Cargo.toml` 的 `repository` / `homepage` 与 `herdr --help` 的主页链接改为指向本分支仓库（`https://cnb.cool/boris007/herdr` 与 `https://github.com/borisxxz/herdr`）。
+
 ## [0.10.0] - 2026-12-07
 
 Fork release. Entries of fork releases are written in chinese, because these releases are made for chinese-speaking users.
