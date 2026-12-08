@@ -1994,7 +1994,8 @@ fn plugin_platform_name(platform: PluginPlatform) -> &'static str {
 /// The yes/no question printed before a plugin is installed or updated.
 ///
 /// The prompt is interface text and is translated together with its `[y/N]`
-/// suffix; `confirm_with` writes it unchanged.
+/// suffix (the Chinese entry also lists 是/否 there); `confirm_with` writes
+/// it unchanged.
 fn confirmation_prompt(updating: bool) -> &'static str {
     if updating {
         crate::i18n::tr("Update this plugin? [y/N] ")
@@ -2763,26 +2764,29 @@ mod tests {
         // with nothing left in English.
         {
             let _restore = crate::i18n::testing::RestoreLang::new(crate::i18n::Lang::Zh);
-            assert_eq!(asked(true, "y\n"), ("更新此插件？[y/N] ".to_string(), true));
+            assert_eq!(
+                asked(true, "y\n"),
+                ("更新此插件？[y/N/是/否] ".to_string(), true)
+            );
             assert_eq!(
                 asked(true, "是\n"),
-                ("更新此插件？[y/N] ".to_string(), true)
+                ("更新此插件？[y/N/是/否] ".to_string(), true)
             );
             assert_eq!(
                 asked(false, "否\n"),
-                ("安装此插件？[y/N] ".to_string(), false)
+                ("安装此插件？[y/N/是/否] ".to_string(), false)
             );
             assert_eq!(
                 asked(false, "yes\n"),
-                ("安装此插件？[y/N] ".to_string(), true)
+                ("安装此插件？[y/N/是/否] ".to_string(), true)
             );
             assert_eq!(
                 asked(true, "n\n"),
-                ("更新此插件？[y/N] ".to_string(), false)
+                ("更新此插件？[y/N/是/否] ".to_string(), false)
             );
             assert_eq!(
                 asked(false, "\n"),
-                ("安装此插件？[y/N] ".to_string(), false)
+                ("安装此插件？[y/N/是/否] ".to_string(), false)
             );
         }
         {

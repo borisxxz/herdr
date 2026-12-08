@@ -168,18 +168,22 @@ pub fn lang() -> Lang {
 
 /// Parses an interactive yes/no confirmation answer.
 ///
-/// Accepts English `y`/`yes` and `n`/`no` (case-insensitive) plus Simplified
-/// Chinese `是`/`否`. Blank input returns `Some(default)`.
+/// Accepts English `y`/`yes` and `n`/`no` (case-insensitive); Simplified
+/// Chinese `是`/`否` is additionally accepted only while the Chinese UI
+/// language is active, so the English mode keeps the upstream behavior.
+/// Blank input returns `Some(default)`.
 pub(crate) fn parse_confirmation_answer(input: &str, default: bool) -> Option<bool> {
     let trimmed = input.trim();
     if trimmed.is_empty() {
         return Some(default);
     }
-    if trimmed == "是" {
-        return Some(true);
-    }
-    if trimmed == "否" {
-        return Some(false);
+    if matches!(lang(), Lang::Zh) {
+        if trimmed == "是" {
+            return Some(true);
+        }
+        if trimmed == "否" {
+            return Some(false);
+        }
     }
     if trimmed.eq_ignore_ascii_case("y") || trimmed.eq_ignore_ascii_case("yes") {
         Some(true)
@@ -917,7 +921,7 @@ fn zh_lookup(en: &str) -> Option<&'static str> {
         "the {0} {1} asset for {2}" => "适用于 {2} 的 {0} {1} 安装包",
         "falling back to remote server restart." => "回退为重启远程服务。",
         "continue installing the remote herdr binary? [y/N] " => {
-            "继续安装远程 herdr 二进制文件？[y/N] "
+            "继续安装远程 herdr 二进制文件？[y/N/是/否] "
         }
         "remote herdr server on {0} is already compatible:" => "{0} 上的远程 Herdr 服务已经兼容：",
         "  server: v{0}" => "  服务：v{0}",
@@ -934,7 +938,7 @@ fn zh_lookup(en: &str) -> Option<&'static str> {
             "要完成远程更新，Herdr 必须在安装后停止正在运行的远程服务。"
         }
         "Install {0} and stop the remote server now? [y/N] " => {
-            "立即安装 {0} 并停止远程服务？[y/N] "
+            "立即安装 {0} 并停止远程服务？[y/N/是/否] "
         }
         "  prepared binary: {0}" => "  已准备好的二进制文件：{0}",
         "the remote server predates Herdr's stable endpoint protocol and must update before this client can attach." => {
@@ -950,9 +954,9 @@ fn zh_lookup(en: &str) -> Option<&'static str> {
             "远程服务是由一个可能在 SSH 连接丢失时无法继续运行的 Herdr 版本启动的。请重启它，这样网络断开时只会断开本客户端。"
         }
         "stop and update the remote server, then continue attaching? [y/N] " => {
-            "停止并更新远程服务，然后继续连接？[y/N] "
+            "停止并更新远程服务，然后继续连接？[y/N/是/否] "
         }
-        "restart the remote server now? [y/N] " => "现在重启远程服务？[y/N] ",
+        "restart the remote server now? [y/N] " => "现在重启远程服务？[y/N/是/否] ",
         "remote herdr server on {0} is still running v{1}; it will use {2} after it restarts." => {
             "{0} 上的远程 Herdr 服务仍在运行 v{1}；重启后它将使用 {2}。"
         }
@@ -965,7 +969,7 @@ fn zh_lookup(en: &str) -> Option<&'static str> {
         "matching herdr {0} is not installed on {1} for {2}." => {
             "{1} 上未安装适用于 {2} 的匹配 herdr {0}。"
         }
-        "Install {0} to {1}? [Y/n] " => "将 {0} 安装到 {1}？[Y/n] ",
+        "Install {0} to {1}? [Y/n] " => "将 {0} 安装到 {1}？[Y/n/是/否] ",
 
         // Update instruction shared by the release notes, the update toast and the
         // update notification; transient status messages
@@ -1020,8 +1024,8 @@ fn zh_lookup(en: &str) -> Option<&'static str> {
         "Running sessions on {0}:" => "正在 {0} 上运行的会话：",
         "↑/↓ select · Enter confirm · Esc cancel" => "↑/↓ 选择，Enter 确认，Esc 取消",
         // src/cli/plugin.rs
-        "Update this plugin? [y/N] " => "更新此插件？[y/N] ",
-        "Install this plugin? [y/N] " => "安装此插件？[y/N] ",
+        "Update this plugin? [y/N] " => "更新此插件？[y/N/是/否] ",
+        "Install this plugin? [y/N] " => "安装此插件？[y/N/是/否] ",
         // --------------------------------------------------------------------
         // === Command-line help =============================================
         // Descriptions of commands and options shown by --help, help headings
@@ -1315,12 +1319,12 @@ fn zh_lookup(en: &str) -> Option<&'static str> {
         "Running sessions that must stop to use {0}:" => "以下正在运行的会话必须停止才能使用 {0}：",
         "If you choose no, these sessions keep using the old server until you stop them." => "如果选择否，这些会话会继续使用旧的服务，直到你停止它们。",
         "Stop the old server after installing? Stopping exits pane processes." => "安装后停止旧的服务吗？停止会结束窗格进程。",
-        "stop after installing? [y/N] " => "安装后停止吗？[y/N] ",
-        "please answer y or n" => "请回答 y 或 n",
+        "stop after installing? [y/N] " => "安装后停止吗？[y/N/是/否] ",
+        "please answer y or n" => "请回答 y 或 n（也可回答 是 或 否）",
         "To complete the update, Herdr must stop {0} running {1}." => "要完成更新，Herdr 必须停止 {0} 个正在运行的{1}。",
         "This stops active pane processes, including shells, dev servers, and tests." => "这会结束活动窗格的进程，包括 shell、开发服务器和测试。",
         "  {0} {1}: server v{2}" => "  {0} {1}：服务 v{2}",
-        "Stop running {0} and install {1} now? [y/N] " => "现在停止正在运行的{0}并安装 {1} 吗？[y/N] ",
+        "Stop running {0} and install {1} now? [y/N] " => "现在停止正在运行的{0}并安装 {1} 吗？[y/N/是/否] ",
         "asking {0} {1} to hand off live panes to the updated server..." => "正在请求{0} {1} 将活动窗格实时交接给更新后的服务…",
         "live handoff complete for {0} {1}; pane processes should still be running." => "{0} {1} 的实时交接已完成；窗格进程应仍在运行。",
         "live handoff failed, but {0} {1} is still running with your panes." => "实时交接失败，但{0} {1} 仍在运行，你的窗格仍在其中。",
@@ -1328,7 +1332,7 @@ fn zh_lookup(en: &str) -> Option<&'static str> {
         "you can keep using the old server, or stop it now so the next `herdr` start uses {0}." => "你可以继续使用旧的服务，也可以现在停止它，这样下次启动 `herdr` 时就会使用 {0}。",
         "stopping the old server will exit its pane processes." => "停止旧的服务会结束其中的窗格进程。",
         "not stopping the old server from a non-interactive update; run `{0}` when you are ready." => "非交互式更新不会停止旧的服务；准备好后请运行 `{0}`。",
-        "stop the old server now? [y/N] " => "现在停止旧的服务吗？[y/N] ",
+        "stop the old server now? [y/N] " => "现在停止旧的服务吗？[y/N/是/否] ",
         "live handoff failed for {0} {1}: {2}" => "{0} {1} 的实时交接失败：{2}",
         "the updated server is running for {0} {1}." => "更新后的服务正在为{0} {1} 运行。",
         "no herdr server is responding for session {0}. the binary was updated; run `{1}` to start {2}." => "没有 herdr 服务在为会话 {0} 响应。二进制文件已更新；请运行 `{1}` 以启动 {2}。",
@@ -3152,7 +3156,7 @@ fn zh_lookup(en: &str) -> Option<&'static str> {
         }
         "remote setup cancelled" => "remote setup cancelled（远程设置已取消）",
         "remote setup cancelled: expected yes or no" => {
-            "remote setup cancelled: expected yes or no（远程设置已取消：应回答 yes 或 no）"
+            "remote setup cancelled: expected yes or no（远程设置已取消：应回答 yes/no 或 是/否）"
         }
         "remote herdr installation cancelled" => {
             "remote herdr installation cancelled（远程 herdr 安装已取消）"
@@ -4592,12 +4596,54 @@ mod tests {
     fn parse_confirmation_answer_accepts_english_and_chinese() {
         assert_eq!(parse_confirmation_answer("", true), Some(true));
         assert_eq!(parse_confirmation_answer("  \n", false), Some(false));
-        for yes in ["y", "Y", "yes", "YES", "Yes", "是", " 是 \r\n"] {
+        for yes in ["y", "Y", "yes", "YES", "Yes"] {
             assert_eq!(parse_confirmation_answer(yes, false), Some(true), "{yes:?}");
         }
-        for no in ["n", "N", "no", "NO", "No", "否", " 否 \n"] {
+        for no in ["n", "N", "no", "NO", "No"] {
             assert_eq!(parse_confirmation_answer(no, true), Some(false), "{no:?}");
         }
         assert_eq!(parse_confirmation_answer("maybe", false), None);
+        // The Chinese answers only apply to the Chinese UI language, so the
+        // English mode keeps the upstream confirmation behavior.
+        for chinese in ["是", " 是 \r\n"] {
+            assert_eq!(
+                parse_confirmation_answer(chinese, false),
+                None,
+                "{chinese:?}"
+            );
+        }
+        let _restore = RestoreLang::new(Lang::Zh);
+        for yes in ["是", " 是 \r\n"] {
+            assert_eq!(parse_confirmation_answer(yes, false), Some(true), "{yes:?}");
+        }
+        for no in ["否", " 否 \n"] {
+            assert_eq!(parse_confirmation_answer(no, true), Some(false), "{no:?}");
+        }
+    }
+
+    #[test]
+    fn chinese_confirmation_prompts_mention_the_chinese_answers() {
+        let prompts = [
+            "continue installing the remote herdr binary? [y/N] ",
+            "Install {0} and stop the remote server now? [y/N] ",
+            "stop and update the remote server, then continue attaching? [y/N] ",
+            "restart the remote server now? [y/N] ",
+            "Install {0} to {1}? [Y/n] ",
+            "Update this plugin? [y/N] ",
+            "Install this plugin? [y/N] ",
+            "stop after installing? [y/N] ",
+            "Stop running {0} and install {1} now? [y/N] ",
+            "stop the old server now? [y/N] ",
+        ];
+        let _restore_en = RestoreLang::new(Lang::En);
+        for prompt in prompts {
+            assert!(!tr(prompt).contains('是'), "{prompt:?}");
+            assert!(!tr(prompt).contains('否'), "{prompt:?}");
+        }
+        let _restore_zh = RestoreLang::new(Lang::Zh);
+        for prompt in prompts {
+            let translated = tr(prompt);
+            assert!(translated.contains("是/否"), "{translated:?}");
+        }
     }
 }

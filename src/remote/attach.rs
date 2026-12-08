@@ -4590,8 +4590,18 @@ mod tests {
                 default
             );
             assert!(read_remote_confirmation(&mut "YES\n".as_bytes(), default).unwrap());
-            assert!(read_remote_confirmation(&mut "是\n".as_bytes(), default).unwrap());
             assert!(!read_remote_confirmation(&mut "no\n".as_bytes(), default).unwrap());
+            // The Chinese answers only apply to the Chinese UI language.
+            for input in ["是\n", "否\n"] {
+                assert_eq!(
+                    read_remote_confirmation(&mut input.as_bytes(), default)
+                        .unwrap_err()
+                        .kind(),
+                    io::ErrorKind::Interrupted
+                );
+            }
+            let _restore = crate::i18n::testing::RestoreLang::new(crate::i18n::Lang::Zh);
+            assert!(read_remote_confirmation(&mut "是\n".as_bytes(), default).unwrap());
             assert!(!read_remote_confirmation(&mut "否\n".as_bytes(), default).unwrap());
         }
     }
