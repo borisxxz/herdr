@@ -25,7 +25,7 @@
 
 > **本仓库是 herdr 的 fork，增加了中英双语界面与原生 GUI 模式（支持进程内 TUI ⇄ GUI 切换）。**
 >
-> - **Windows 下载（双仓同步）：**前往 [CNB Releases（国内直连）](https://cnb.cool/boris007/herdr/-/releases) 或 [GitHub Releases](https://github.com/borisxxz/herdr/releases) 下载 `herdr-v0.10.6-windows-x86_64.zip`（两处为同一份压缩包，含 `herdr.exe` 与微软 ConPTY 运行组件，SHA-256 见 [latest.json](latest.json)），或使用下方一键安装脚本。
+> - **Windows 下载（双仓同步）：**前往 [CNB Releases（国内直连）](https://cnb.cool/boris007/herdr/-/releases) 或 [GitHub Releases](https://github.com/borisxxz/herdr/releases) 下载 `herdr-v0.10.7-windows-x86_64.zip`（两处为同一份压缩包，含 `herdr.exe` 与微软 ConPTY 运行组件，SHA-256 见 [latest.json](latest.json)），或使用下方一键安装脚本。
 > - **语言：**首次启动时可以选择语言（简体中文或 English），之后可以在设置页的“语言”分区切换。环境变量 `HERDR_LANGUAGE`（取值 `en` 或 `zh`）只在还没有选择过语言时生效。
 > - **更新：**更新提示和 `herdr update` 都跟踪本仓库的 `stable` 清单（优先 CNB，不可达时自动回退至 GitHub 镜像；暂未发布 `preview` 通道）。
 > - **详细文档：**完整安装、便携模式、TUI ⇄ GUI 切换、快捷键、配置与排障说明见 [HMUX-USAGE.zh-CN.md](HMUX-USAGE.zh-CN.md)；版本变更见 [CHANGELOG.md](CHANGELOG.md)。
@@ -38,19 +38,19 @@
 使用本仓库的 [distribution/install.ps1](distribution/install.ps1) 安装（脚本默认优先读取本仓库 CNB `stable` 清单并在异常时自动回退至 GitHub 镜像；暂未发布 `preview` 通道，如传 `-Channel preview` 需同时提供 `-ManifestUrl`）：
 
 ```powershell
-# 方式 A：一行命令在线安装（默认读取本仓库 latest.json，当前为 v0.10.6）
+# 方式 A：一行命令在线安装（默认读取本仓库 latest.json，当前为 v0.10.7）
 powershell -NoProfile -ExecutionPolicy Bypass -c "irm https://cnb.cool/boris007/herdr/-/git/raw/hmux/distribution/install.ps1 | iex"
 ```
 
 ```powershell
 # 方式 B：离线安装本地压缩包或自行编译的 release\herdr.exe（若为裸 .exe 请改 -LocalPackageFormat exe）
-$pkg = "D:\path\to\herdr-v0.10.6-windows-x86_64.zip"
+$pkg = "D:\path\to\herdr-v0.10.7-windows-x86_64.zip"
 $sha = (Get-FileHash -Algorithm SHA256 $pkg).Hash.ToLower()
 powershell -NoProfile -ExecutionPolicy Bypass -File .\distribution\install.ps1 `
   -Channel stable `
   -LocalPackagePath $pkg `
   -LocalPackageFormat zip `
-  -LocalPackageIdentity "0.10.6" `
+  -LocalPackageIdentity "0.10.7" `
   -LocalPackageSha256 $sha
 ```
 
@@ -64,7 +64,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\distribution\install.ps1 `
 
 ### 2. 便携版（免安装、不修改 `PATH`）
 
-Windows 发布程序为静态 CRT 可执行文件（不依赖外部 VC++ 运行库）。从 [CNB Releases](https://cnb.cool/boris007/herdr/-/releases) 或 [GitHub Releases](https://github.com/borisxxz/herdr/releases) 下载 `herdr-v0.10.6-windows-x86_64.zip`，完整解压到任意目录（保留同级 `conpty/` 目录）即可直接运行：
+Windows 发布程序为静态 CRT 可执行文件（不依赖外部 VC++ 运行库）。从 [CNB Releases](https://cnb.cool/boris007/herdr/-/releases) 或 [GitHub Releases](https://github.com/borisxxz/herdr/releases) 下载 `herdr-v0.10.7-windows-x86_64.zip`，完整解压到任意目录（保留同级 `conpty/` 目录）即可直接运行：
 
 ```powershell
 .\herdr.exe          # 启动终端界面（TUI）
@@ -125,7 +125,7 @@ $env:XDG_STATE_HOME = "$PWD\data\state"
   - 热重载配置：`Ctrl+B` 后按 `Shift+R`（或外部执行 `herdr server reload-config`），`[ui.gui]` 的字体、字号与行高会立即生效；窗口位置与尺寸会自动保存到状态目录的 `gui-window.json` 并在下次启动时安全恢复。
 - **分离与退出服务：**
   - 关闭 GUI 窗口（点 `X`）或按 `Ctrl+B` 再按 `q` **只会分离客户端**，后台服务继续运行；再次执行 `herdr` 或 `herdr --gui` 即可重连。
-  - 真正停止后台服务：执行 `herdr server stop`（命名会话用 `herdr --session <名称> server stop`），或在全局菜单点击 **退出服务** 并在红色确认框回车确认。命令行交互式确认提问均同时支持 `y`/`yes`/`n`/`no` 与 `是`/`否`。
+  - 真正停止后台服务：执行 `herdr server stop`（命名会话用 `herdr --session <名称> server stop`），或在全局菜单点击 **退出服务** 并在红色确认框回车确认。命令行交互式确认提问支持 `y`/`yes`/`n`/`no`；中文模式下还支持 `是`/`否`。
 - **常用命令行维护：**
   - `herdr status server [--json]`：查看后台服务运行状态。
   - `herdr server reload-config`：热重载 `config.toml`（无需重启后台服务）。

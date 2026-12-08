@@ -26,7 +26,7 @@
 
 > **This repository is a fork of herdr with a bilingual (Chinese / English) UI and a native GUI mode with in-process TUI ⇄ GUI switching.**
 >
-> - **Windows downloads (synced on both repos):** download `herdr-v0.10.6-windows-x86_64.zip` from [CNB Releases](https://cnb.cool/boris007/herdr/-/releases) or [GitHub Releases](https://github.com/borisxxz/herdr/releases) (identical archive with `herdr.exe` and the bundled Microsoft ConPTY runtime; SHA-256 in [latest.json](latest.json)), or use the installer command below.
+> - **Windows downloads (synced on both repos):** download `herdr-v0.10.7-windows-x86_64.zip` from [CNB Releases](https://cnb.cool/boris007/herdr/-/releases) or [GitHub Releases](https://github.com/borisxxz/herdr/releases) (identical archive with `herdr.exe` and the bundled Microsoft ConPTY runtime; SHA-256 in [latest.json](latest.json)), or use the installer command below.
 > - **Language:** the first start asks for the language (简体中文 or English). Change it later in the language section of the settings page. `HERDR_LANGUAGE` (`en` or `zh`) is used only while no language has been chosen yet.
 > - **Updates:** the update notice and `herdr update` follow this fork's `stable` manifest (CNB primary with automatic GitHub mirror fallback; `preview` channel is not published yet).
 > - **Full usage guide:** see [HMUX-USAGE.zh-CN.md](HMUX-USAGE.zh-CN.md) (Chinese) for detailed workflows, shortcut tables, portable stop/upgrade steps, and troubleshooting; see [CHANGELOG.md](CHANGELOG.md) for release history.
@@ -39,19 +39,19 @@
 Use this repository's [distribution/install.ps1](distribution/install.ps1) (defaults to this fork's CNB `stable` manifest with automatic GitHub mirror fallback; `preview` requires an explicit `-ManifestUrl` until published):
 
 ```powershell
-# Option A: one-line online install (uses this fork's latest.json, currently v0.10.6)
+# Option A: one-line online install (uses this fork's latest.json, currently v0.10.7)
 powershell -NoProfile -ExecutionPolicy Bypass -c "irm https://cnb.cool/boris007/herdr/-/git/raw/hmux/distribution/install.ps1 | iex"
 ```
 
 ```powershell
 # Option B: install a local archive or source-built release\herdr.exe (use -LocalPackageFormat exe for a bare .exe)
-$pkg = "D:\path\to\herdr-v0.10.6-windows-x86_64.zip"
+$pkg = "D:\path\to\herdr-v0.10.7-windows-x86_64.zip"
 $sha = (Get-FileHash -Algorithm SHA256 $pkg).Hash.ToLower()
 powershell -NoProfile -ExecutionPolicy Bypass -File .\distribution\install.ps1 `
   -Channel stable `
   -LocalPackagePath $pkg `
   -LocalPackageFormat zip `
-  -LocalPackageIdentity "0.10.6" `
+  -LocalPackageIdentity "0.10.7" `
   -LocalPackageSha256 $sha
 ```
 
@@ -65,7 +65,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\distribution\install.ps1 `
 
 ### 2. portable (no install, no `PATH` changes)
 
-Windows builds use a static CRT (no external VC++ runtime DLL needed). Download `herdr-v0.10.6-windows-x86_64.zip` from [CNB Releases](https://cnb.cool/boris007/herdr/-/releases) or [GitHub Releases](https://github.com/borisxxz/herdr/releases), unzip the full archive into any folder (keeping `conpty/` alongside `herdr.exe`), and run it directly:
+Windows builds use a static CRT (no external VC++ runtime DLL needed). Download `herdr-v0.10.7-windows-x86_64.zip` from [CNB Releases](https://cnb.cool/boris007/herdr/-/releases) or [GitHub Releases](https://github.com/borisxxz/herdr/releases), unzip the full archive into any folder (keeping `conpty/` alongside `herdr.exe`), and run it directly:
 
 ```powershell
 .\herdr.exe          # terminal UI (TUI)
@@ -123,7 +123,7 @@ Run `herdr` for an installed setup, or replace with `.\herdr.exe` / `.\herdr-por
   - Reload config (applies `[ui.gui]` `font_family`, `font_size`, and `line_height` live): `Ctrl+B` then `Shift+R`, or `herdr server reload-config`. Window position and size are saved to `gui-window.json` in the state directory and restored safely on startup.
 - **Detach vs stop server:**
   - Closing the GUI window (`X`) or pressing `Ctrl+B` then `q` only **detaches**; the background server keeps running.
-  - To stop the server completely: run `herdr server stop` (or `herdr --session <name> server stop`), or choose **exit server** in the global menu and confirm. CLI confirmation prompts accept both `y`/`yes`/`n`/`no` and `是`/`否`.
+  - To stop the server completely: run `herdr server stop` (or `herdr --session <name> server stop`), or choose **exit server** in the global menu and confirm. CLI confirmation prompts accept `y`/`yes`/`n`/`no`; `是`/`否` additionally works while the Chinese UI language is active.
 - **Common CLI commands:**
   - `herdr status server [--json]`: inspect background server state.
   - `herdr server reload-config`: reload `config.toml` without restarting servers.

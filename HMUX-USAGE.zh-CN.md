@@ -37,13 +37,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -c "irm https://cnb.cool/boris007/
 离线安装本地压缩包（适合内网或预先下载的 Release 包）：
 
 ```powershell
-$pkg = "D:\path\to\herdr-v0.10.6-windows-x86_64.zip"
+$pkg = "D:\path\to\herdr-v0.10.7-windows-x86_64.zip"
 $sha = (Get-FileHash -Algorithm SHA256 $pkg).Hash.ToLower()
 powershell -NoProfile -ExecutionPolicy Bypass -File .\distribution\install.ps1 `
   -Channel stable `
   -LocalPackagePath $pkg `
   -LocalPackageFormat zip `
-  -LocalPackageIdentity "0.10.6" `
+  -LocalPackageIdentity "0.10.7" `
   -LocalPackageSha256 $sha
 ```
 
@@ -54,7 +54,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\distribution\install.ps1 `
 
 ### 2.2 Windows 便携版
 
-从 [CNB Releases](https://cnb.cool/boris007/herdr/-/releases) 或 [GitHub Releases](https://github.com/borisxxz/herdr/releases) 下载 `herdr-v0.10.6-windows-x86_64.zip`，完整解压（**务必保留同级 `conpty/` 目录**）。
+从 [CNB Releases](https://cnb.cool/boris007/herdr/-/releases) 或 [GitHub Releases](https://github.com/borisxxz/herdr/releases) 下载 `herdr-v0.10.7-windows-x86_64.zip`，完整解压（**务必保留同级 `conpty/` 目录**）。
 
 **方式 A（推荐）：`herdr.portable` 标记文件**
 

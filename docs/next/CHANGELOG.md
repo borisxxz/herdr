@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## [0.10.7] - 2026-12-08
+
+Fork release. Entries of fork releases are written in chinese, because these releases are made for chinese-speaking users.
+
+### Fixed
+- 命令行交互确认的提示与解析对齐：中文提示由 `[y/N]` 扩为 `[y/N/是/否]`（`[Y/n]` 同理），输错时的提示改为"请回答 y 或 n（也可回答 是 或 否）"，让用户在确认当下就知道可以回答中文；`是`/`否` 改为仅在中文界面语言下被接受（上游本就接受任意大小写的 `y`/`yes`/`n`/`no`，英文模式恢复与上游完全一致的确认行为），中英文 README 与《HMUX 使用说明》的对应说明同步更新。
+
 ## [0.10.6] - 2026-12-08
 
 Fork release. Entries of fork releases are written in chinese, because these releases are made for chinese-speaking users.

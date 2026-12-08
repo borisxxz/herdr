@@ -1,16 +1,27 @@
 {
-  "version": "0.10.6",
-  "notes": "v0.10.6 稳定修复版：细化 Windows 便携版升级停服指引（按 herdr.portable 与 herdr-portable.cmd/XDG 启动方式分别给出对应停服命令），并修复 TOML 内联表中多行数组带行末注释时被误判为尾注释导致拒绝保存的问题。",
+  "version": "0.10.7",
+  "notes": "v0.10.7 稳定修复版：命令行确认提问的中文提示标明可回答 是/否（[y/N/是/否]），输错提示同步说明；是/否 仅在中文界面语言下生效，英文模式恢复与上游完全一致的确认行为。",
   "assets": {
     "windows-x86_64": {
-      "url": "https://cnb.cool/boris007/herdr/-/releases/download/v0.10.6/herdr-v0.10.6-windows-x86_64.zip",
-      "fallback_url": "https://github.com/borisxxz/herdr/releases/download/v0.10.6/herdr-v0.10.6-windows-x86_64.zip"
+      "url": "https://cnb.cool/boris007/herdr/-/releases/download/v0.10.7/herdr-v0.10.7-windows-x86_64.zip",
+      "fallback_url": "https://github.com/borisxxz/herdr/releases/download/v0.10.7/herdr-v0.10.7-windows-x86_64.zip"
     }
   },
   "sha256": {
-    "windows-x86_64": "68650b539918eae3966354346e1611bd09c0cf4a83d8a6e142330d71f619de71"
+    "windows-x86_64": "02f473e100d689369f1c044e2fb382355555584723ac1e1fbe8733b4d5c343cf"
   },
   "releases": {
+    "0.10.6": {
+      "assets": {
+        "windows-x86_64": {
+          "url": "https://cnb.cool/boris007/herdr/-/releases/download/v0.10.6/herdr-v0.10.6-windows-x86_64.zip",
+          "fallback_url": "https://github.com/borisxxz/herdr/releases/download/v0.10.6/herdr-v0.10.6-windows-x86_64.zip"
+        }
+      },
+      "sha256": {
+        "windows-x86_64": "68650b539918eae3966354346e1611bd09c0cf4a83d8a6e142330d71f619de71"
+      }
+    },
     "0.10.5": {
       "assets": {
         "windows-x86_64": {
