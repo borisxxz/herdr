@@ -2124,7 +2124,7 @@ pub(crate) fn update_install_instruction(install_command: &str) -> String {
                 .to_string()
         }
         PORTABLE_UPDATE_COMMAND => crate::i18n::tr(
-            "detach, download the new portable zip and extract it over this folder (keeping herdr.portable and data/), then run Herdr again",
+            "save pane work, stop default and named servers started from this herdr.exe (detach alone keeps servers running), download the new portable zip and extract it over this folder (keeping herdr.portable and data/), then run Herdr again",
         )
         .to_string(),
         command => crate::i18n::trf(
@@ -2147,7 +2147,7 @@ fn is_windows_portable_install() -> bool {
 
 fn portable_self_update_disabled_message() -> String {
     crate::i18n::tr(
-        "self-update is disabled for Windows portable installs; download the new zip from https://cnb.cool/boris007/herdr/-/releases or https://github.com/borisxxz/herdr/releases and extract it over this folder while keeping `herdr.portable` and `data/`",
+        "self-update is disabled for Windows portable installs; save pane work, stop default and named servers started from this herdr.exe (for example `herdr server stop` and `herdr --session <name> server stop`; detach alone keeps herdr.exe locked), then download the new zip from https://cnb.cool/boris007/herdr/-/releases or https://github.com/borisxxz/herdr/releases and extract it over this folder while keeping `herdr.portable` and `data/`",
     )
     .to_string()
 }
@@ -4369,5 +4369,49 @@ mod channel_rejection_tests {
         }"#;
         let blank: super::AssetRef = serde_json::from_str(blank_json).unwrap();
         assert_eq!(blank.fallback_url, None);
+    }
+
+    #[test]
+    fn portable_update_notices_remind_to_stop_default_and_named_servers() {
+        let _lock = crate::i18n::testing::lock_lang();
+
+        {
+            let _restore = crate::i18n::testing::RestoreLang::new(crate::i18n::Lang::En);
+            let in_app = super::update_install_instruction(super::PORTABLE_UPDATE_COMMAND);
+            assert!(
+                in_app.contains("save pane work")
+                    && in_app.contains("stop default and named servers")
+                    && in_app.contains("detach alone keeps servers running"),
+                "unexpected EN in-app portable notice: {in_app}"
+            );
+            let cli = super::portable_self_update_disabled_message();
+            assert!(
+                cli.contains("save pane work")
+                    && cli.contains("stop default and named servers")
+                    && cli.contains("herdr server stop")
+                    && cli.contains("--session <name> server stop")
+                    && cli.contains("herdr.portable"),
+                "unexpected EN CLI portable notice: {cli}"
+            );
+        }
+
+        {
+            let _restore = crate::i18n::testing::RestoreLang::new(crate::i18n::Lang::Zh);
+            let in_app = super::update_install_instruction(super::PORTABLE_UPDATE_COMMAND);
+            assert!(
+                in_app.contains("先保存窗格中的工作")
+                    && in_app.contains("默认及命名后台服务")
+                    && in_app.contains("仅分离会话不会停止服务"),
+                "unexpected ZH in-app portable notice: {in_app}"
+            );
+            let cli = super::portable_self_update_disabled_message();
+            assert!(
+                cli.contains("先保存窗格中的工作")
+                    && cli.contains("默认及命名后台服务")
+                    && cli.contains("herdr server stop")
+                    && cli.contains("herdr.portable"),
+                "unexpected ZH CLI portable notice: {cli}"
+            );
+        }
     }
 }

@@ -226,13 +226,16 @@ fn channel_set(args: &[String]) -> std::io::Result<i32> {
 
     let path = crate::config::config_path();
     let content = crate::config::read_optional_config(&path)?.unwrap_or_default();
-    if let Err(err) = content.parse::<toml::Value>() {
-        eprintln!(
-            "{}",
-            invalid_config_before_channel_change_error(&path, &err)
-        );
-        return Ok(1);
-    }
+    let before = match content.parse::<toml::Table>() {
+        Ok(table) => table,
+        Err(err) => {
+            eprintln!(
+                "{}",
+                invalid_config_before_channel_change_error(&path, &err)
+            );
+            return Ok(1);
+        }
+    };
 
     let updated = crate::config::upsert_section_value(
         &content,
@@ -247,12 +250,13 @@ fn channel_set(args: &[String]) -> std::io::Result<i32> {
             return Ok(1);
         }
     };
-    let effective_channel = parsed
-        .get("update")
-        .and_then(toml::Value::as_table)
-        .and_then(|table| table.get("channel"))
-        .and_then(toml::Value::as_str);
-    if effective_channel != Some(channel) {
+    let mut expected = before;
+    let applied = crate::config::set_toml_table_path(
+        &mut expected,
+        &["update", "channel"],
+        toml::Value::String(channel.to_string()),
+    );
+    if !applied || !crate::config::toml_tables_semantically_equal(&parsed, &expected) {
         eprintln!(
             "{}",
             crate::i18n::trf(
@@ -483,10 +487,12 @@ fn config_reset_keys(args: &[String]) -> std::io::Result<i32> {
             return Ok(1);
         }
     };
-    if updated_parsed
-        .as_table()
-        .is_none_or(|updated_table| updated_table.contains_key("keys"))
-    {
+    let mut expected_table = table.clone();
+    expected_table.remove("keys");
+    if updated_parsed.as_table().is_none_or(|updated_table| {
+        updated_table.contains_key("keys")
+            || !crate::config::toml_tables_semantically_equal(updated_table, &expected_table)
+    }) {
         eprintln!(
             "{}",
             crate::i18n::trf(

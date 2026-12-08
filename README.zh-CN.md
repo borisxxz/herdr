@@ -92,7 +92,7 @@ set "XDG_STATE_HOME=%ROOT%\state"
 "%~dp0herdr.exe" %*
 ```
 
-- 两种方式共用相同的 `.\data\config\herdr\` 与 `.\data\state\herdr\` 目录结构，可无缝切换，且都会禁用 `herdr update` 自动写入用户目录与 `PATH`。若同时使用托管 worktree，请在 `.\data\config\herdr\config.toml` 中设置 `[worktrees] directory`。
+- 两种方式共用相同的 `.\data\config\herdr\` 与 `.\data\state\herdr\` 目录结构，可无缝切换，且都会禁用 `herdr update` 自动写入用户目录与 `PATH`。手动替换便携目录中的新版程序前，请先保存窗格中的工作，停止由此 `herdr.exe` 启动的默认及命名后台服务（如 `.\herdr.exe server stop`、`.\herdr.exe --session <名称> server stop`；仅分离会话仍会占用 `herdr.exe`），再覆盖解压并保留 `herdr.portable` 与 `data/`。若同时使用托管 worktree，请在 `.\data\config\herdr\config.toml` 中设置 `[worktrees] directory`。
 - PowerShell 临时便携启动等价写法：
 
 ```powershell

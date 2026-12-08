@@ -50,54 +50,52 @@ impl ConfigEdit<'_> {
         }
     }
 
-    fn matches_parsed(self, parsed: &toml::Table) -> bool {
-        match self {
-            Self::Theme(name) => parsed
-                .get("theme")
-                .and_then(toml::Value::as_table)
-                .is_some_and(|table| {
-                    table.get("name").and_then(toml::Value::as_str) == Some(name)
-                        && table.get("auto_switch").and_then(toml::Value::as_bool) == Some(false)
-                }),
-            Self::StatusIndicators(style) => {
-                parsed
-                    .get("ui")
-                    .and_then(toml::Value::as_table)
-                    .and_then(|table| table.get("status_indicators"))
-                    .and_then(toml::Value::as_str)
-                    == Some(style.as_str())
+    fn matches_expected_edit(self, before: &toml::Table, after: &toml::Table) -> bool {
+        let mut expected = before.clone();
+        let applied = match self {
+            Self::Theme(name) => {
+                super::set_toml_table_path(
+                    &mut expected,
+                    &["theme", "name"],
+                    toml::Value::String(name.to_string()),
+                ) && super::set_toml_table_path(
+                    &mut expected,
+                    &["theme", "auto_switch"],
+                    toml::Value::Boolean(false),
+                )
             }
-            Self::Sound(enabled) => {
-                parsed
-                    .get("ui")
-                    .and_then(toml::Value::as_table)
-                    .and_then(|table| table.get("sound"))
-                    .and_then(toml::Value::as_table)
-                    .and_then(|table| table.get("enabled"))
-                    .and_then(toml::Value::as_bool)
-                    == Some(enabled)
-            }
+            Self::StatusIndicators(style) => super::set_toml_table_path(
+                &mut expected,
+                &["ui", "status_indicators"],
+                toml::Value::String(style.as_str().to_string()),
+            ),
+            Self::Sound(enabled) => super::set_toml_table_path(
+                &mut expected,
+                &["ui", "sound", "enabled"],
+                toml::Value::Boolean(enabled),
+            ),
             Self::ToastDelivery(delivery) => {
-                let expected = match delivery {
+                let expected_val = match delivery {
                     super::ToastDelivery::Off => "off",
                     super::ToastDelivery::Herdr => "herdr",
                     super::ToastDelivery::Terminal => "terminal",
                     super::ToastDelivery::System => "system",
                 };
-                parsed
-                    .get("ui")
-                    .and_then(toml::Value::as_table)
-                    .and_then(|table| table.get("toast"))
-                    .and_then(toml::Value::as_table)
-                    .is_some_and(|table| {
-                        table.get("delivery").and_then(toml::Value::as_str) == Some(expected)
-                            && !table.contains_key("enabled")
-                    })
+                let ok = super::set_toml_table_path(
+                    &mut expected,
+                    &["ui", "toast", "delivery"],
+                    toml::Value::String(expected_val.to_string()),
+                );
+                super::remove_toml_table_path(&mut expected, &["ui", "toast", "enabled"]);
+                ok
             }
-            Self::Language(language) => {
-                parsed.get("language").and_then(toml::Value::as_str) == Some(language.as_str())
-            }
-        }
+            Self::Language(language) => super::set_toml_table_path(
+                &mut expected,
+                &["language"],
+                toml::Value::String(language.as_str().to_string()),
+            ),
+        };
+        applied && super::toml_tables_semantically_equal(after, &expected)
     }
 }
 
@@ -105,7 +103,7 @@ fn update_file_at_checked(
     path: &std::path::Path,
     description: &str,
     update: impl FnOnce(&str) -> String,
-    verify: Option<impl FnOnce(&toml::Table) -> bool>,
+    verify: Option<impl FnOnce(&toml::Table, &toml::Table) -> bool>,
 ) -> Result<(), String> {
     // A description names the setting inside a message shown by the settings
     // UI, so it follows the interface language. Callers pass the English
@@ -130,7 +128,7 @@ fn update_file_at_checked(
         }
     };
     let updated = update(&content);
-    if toml::from_str::<toml::Table>(&content).is_ok() {
+    if let Ok(before) = toml::from_str::<toml::Table>(&content) {
         let parsed = toml::from_str::<toml::Table>(&updated).map_err(|error| {
             crate::i18n::trf(
                 "failed to save {0}: {1}",
@@ -138,7 +136,7 @@ fn update_file_at_checked(
             )
         })?;
         if let Some(verify) = verify {
-            if !verify(&parsed) {
+            if !verify(&before, &parsed) {
                 return Err(crate::i18n::trf(
                     "failed to save {0}: {1}",
                     &[&description, "updated TOML did not contain expected value"],
@@ -159,7 +157,12 @@ pub(crate) fn update_file_at(
     description: &str,
     update: impl FnOnce(&str) -> String,
 ) -> Result<(), String> {
-    update_file_at_checked(path, description, update, None::<fn(&toml::Table) -> bool>)
+    update_file_at_checked(
+        path,
+        description,
+        update,
+        None::<fn(&toml::Table, &toml::Table) -> bool>,
+    )
 }
 
 pub(crate) fn write_edit(edit: ConfigEdit<'_>) -> Result<(), String> {
@@ -167,7 +170,7 @@ pub(crate) fn write_edit(edit: ConfigEdit<'_>) -> Result<(), String> {
         &super::config_path(),
         edit.description(),
         |content| edit.apply(content),
-        Some(|parsed: &toml::Table| edit.matches_parsed(parsed)),
+        Some(|before: &toml::Table, after: &toml::Table| edit.matches_expected_edit(before, after)),
     )
 }
 

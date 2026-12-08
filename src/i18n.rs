@@ -981,8 +981,8 @@ fn zh_lookup(en: &str) -> Option<&'static str> {
         "detach, update through Nix, then run Herdr again to reconnect" => {
             "分离会话，通过 Nix 更新，然后再次运行 Herdr 以重新连接"
         }
-        "detach, download the new portable zip and extract it over this folder (keeping herdr.portable and data/), then run Herdr again" => {
-            "分离会话，下载新版便携压缩包并解压覆盖当前目录（保留 herdr.portable 与 data/），然后重新运行 Herdr"
+        "save pane work, stop default and named servers started from this herdr.exe (detach alone keeps servers running), download the new portable zip and extract it over this folder (keeping herdr.portable and data/), then run Herdr again" => {
+            "先保存窗格中的工作，停止由此 herdr.exe 启动的默认及命名后台服务（仅分离会话不会停止服务），下载新版便携压缩包并解压覆盖当前目录（保留 herdr.portable 与 data/），然后重新运行 Herdr"
         }
         "detach, run `{0}`, then run Herdr again to reconnect" => {
             "分离会话，运行 `{0}`，然后再次运行 Herdr 以重新连接"
@@ -3227,8 +3227,8 @@ fn zh_lookup(en: &str) -> Option<&'static str> {
         "self-update is disabled for Nix installs; update with `nix profile upgrade` or update the flake input that provides Herdr" => {
             "self-update is disabled for Nix installs; update with `nix profile upgrade` or update the flake input that provides Herdr（通过 Nix 安装的版本不支持软件内更新；请用 `nix profile upgrade` 更新，或更新提供 Herdr 的 flake 输入）"
         }
-        "self-update is disabled for Windows portable installs; download the new zip from https://cnb.cool/boris007/herdr/-/releases or https://github.com/borisxxz/herdr/releases and extract it over this folder while keeping `herdr.portable` and `data/`" => {
-            "self-update is disabled for Windows portable installs; download the new zip from https://cnb.cool/boris007/herdr/-/releases or https://github.com/borisxxz/herdr/releases and extract it over this folder while keeping `herdr.portable` and `data/`（Windows 便携版已禁用自动更新，避免写入用户安装目录与 PATH；请前往 https://cnb.cool/boris007/herdr/-/releases 或 https://github.com/borisxxz/herdr/releases 下载新版压缩包，解压覆盖当前目录并保留 `herdr.portable` 与 `data/`）"
+        "self-update is disabled for Windows portable installs; save pane work, stop default and named servers started from this herdr.exe (for example `herdr server stop` and `herdr --session <name> server stop`; detach alone keeps herdr.exe locked), then download the new zip from https://cnb.cool/boris007/herdr/-/releases or https://github.com/borisxxz/herdr/releases and extract it over this folder while keeping `herdr.portable` and `data/`" => {
+            "self-update is disabled for Windows portable installs; save pane work, stop default and named servers started from this herdr.exe (for example `herdr server stop` and `herdr --session <name> server stop`; detach alone keeps herdr.exe locked), then download the new zip from https://cnb.cool/boris007/herdr/-/releases or https://github.com/borisxxz/herdr/releases and extract it over this folder while keeping `herdr.portable` and `data/`（Windows 便携版已禁用自动更新，避免写入用户安装目录与 PATH；请先保存窗格中的工作，停止由此 herdr.exe 启动的默认及命名后台服务（例如 `herdr server stop` 与 `herdr --session <名称> server stop`；仅分离会话仍会占用 herdr.exe），再前往 https://cnb.cool/boris007/herdr/-/releases 或 https://github.com/borisxxz/herdr/releases 下载新版压缩包，解压覆盖当前目录并保留 `herdr.portable` 与 `data/`）"
         }
         "preview channel is not published by this fork; use the stable channel instead." => {
             "preview channel is not published by this fork; use the stable channel instead.（本仓库未发布预览通道版本，请改用 stable 稳定通道。）"

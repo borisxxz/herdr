@@ -1023,100 +1023,174 @@ fn split_assignment_lhs_rhs(statement: &str) -> Option<(&str, &str)> {
     Some((&statement[..eq + 1 + lead_ws], &after_eq[lead_ws..]))
 }
 
-fn split_value_and_trailing_comment(rest: &str) -> (&str, &str) {
-    let mut in_double = false;
-    let mut in_single = false;
-    let mut escaped = false;
-    for (idx, ch) in rest.char_indices() {
-        if in_double {
-            if escaped {
-                escaped = false;
-            } else if ch == '\\' {
-                escaped = true;
-            } else if ch == '"' {
-                in_double = false;
-            }
-        } else if in_single {
-            if ch == '\'' {
-                in_single = false;
-            }
-        } else {
-            match ch {
-                '"' => in_double = true,
-                '\'' => in_single = true,
-                '#' => {
-                    let val = rest[..idx].trim_end();
-                    return (val, &rest[val.len()..]);
+fn advance_toml_string(bytes: &[u8], start: usize) -> Option<usize> {
+    if bytes[start..].starts_with(b"\"\"\"") {
+        let mut i = start + 3;
+        while i < bytes.len() {
+            if bytes[i] == b'\\' {
+                if i + 1 >= bytes.len() {
+                    return None;
                 }
-                _ => {}
+                i += 2;
+            } else if bytes[i] == b'"' {
+                let mut run = 0;
+                while i + run < bytes.len() && bytes[i + run] == b'"' {
+                    run += 1;
+                }
+                if run >= 3 {
+                    return (run <= 5).then_some(i + run);
+                }
+                i += run;
+            } else {
+                i += 1;
             }
+        }
+        return None;
+    }
+    if bytes[start..].starts_with(b"'''") {
+        let mut i = start + 3;
+        while i < bytes.len() {
+            if bytes[i] == b'\'' {
+                let mut run = 0;
+                while i + run < bytes.len() && bytes[i + run] == b'\'' {
+                    run += 1;
+                }
+                if run >= 3 {
+                    return (run <= 5).then_some(i + run);
+                }
+                i += run;
+            } else {
+                i += 1;
+            }
+        }
+        return None;
+    }
+    if bytes.get(start) == Some(&b'"') {
+        let mut i = start + 1;
+        while i < bytes.len() {
+            if bytes[i] == b'\\' {
+                if i + 1 >= bytes.len() {
+                    return None;
+                }
+                i += 2;
+            } else if bytes[i] == b'"' {
+                return Some(i + 1);
+            } else if bytes[i] == b'\n' {
+                return None;
+            } else {
+                i += 1;
+            }
+        }
+        return None;
+    }
+    if bytes.get(start) == Some(&b'\'') {
+        let mut i = start + 1;
+        while i < bytes.len() {
+            if bytes[i] == b'\'' {
+                return Some(i + 1);
+            } else if bytes[i] == b'\n' {
+                return None;
+            } else {
+                i += 1;
+            }
+        }
+        return None;
+    }
+    None
+}
+
+fn trim_subslice_span(src: &str, start: usize, end: usize) -> (usize, usize) {
+    let slice = &src[start..end];
+    let lead = slice.len() - slice.trim_start().len();
+    let trimmed = slice[lead..].trim_end();
+    let trimmed_start = start + lead;
+    (trimmed_start, trimmed_start + trimmed.len())
+}
+
+fn split_value_and_trailing_comment(rest: &str) -> (&str, &str) {
+    let bytes = rest.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'"' | b'\'' => {
+                if let Some(next) = advance_toml_string(bytes, i) {
+                    i = next;
+                } else {
+                    return (rest.trim_end(), "");
+                }
+            }
+            b'#' => {
+                let val = rest[..i].trim_end();
+                return (val, &rest[val.len()..]);
+            }
+            _ => i += 1,
         }
     }
     (rest.trim_end(), "")
 }
 
-fn split_inline_table_entries(inner: &str) -> Option<Vec<String>> {
-    if inner.trim().is_empty() {
+fn split_inline_table_entry_spans(inline_src: &str) -> Option<Vec<(usize, usize)>> {
+    let bytes = inline_src.as_bytes();
+    if bytes.len() < 2 || bytes[0] != b'{' || bytes[bytes.len() - 1] != b'}' {
+        return None;
+    }
+    let inner_end = bytes.len() - 1;
+    if inline_src[1..inner_end].trim().is_empty() {
         return Some(Vec::new());
     }
-    let mut entries = Vec::new();
-    let mut in_double = false;
-    let mut in_single = false;
-    let mut escaped = false;
+
+    let mut spans = Vec::new();
     let mut brace_depth = 0usize;
     let mut bracket_depth = 0usize;
-    let mut start = 0usize;
+    let mut seg_start = 1usize;
+    let mut i = 1usize;
 
-    for (idx, ch) in inner.char_indices() {
-        if in_double {
-            if escaped {
-                escaped = false;
-            } else if ch == '\\' {
-                escaped = true;
-            } else if ch == '"' {
-                in_double = false;
-            }
-        } else if in_single {
-            if ch == '\'' {
-                in_single = false;
-            }
-        } else {
-            match ch {
-                '"' => in_double = true,
-                '\'' => in_single = true,
-                '{' => brace_depth += 1,
-                '}' => brace_depth = brace_depth.checked_sub(1)?,
-                '[' => bracket_depth += 1,
-                ']' => bracket_depth = bracket_depth.checked_sub(1)?,
-                ',' if brace_depth == 0 && bracket_depth == 0 => {
-                    let seg = inner[start..idx].trim();
-                    if seg.is_empty() {
-                        return None;
-                    }
-                    entries.push(seg.to_string());
-                    start = idx + 1;
+    while i < inner_end {
+        match bytes[i] {
+            b'"' | b'\'' => {
+                let next = advance_toml_string(bytes, i)?;
+                if next > inner_end {
+                    return None;
                 }
-                _ => {}
+                i = next;
             }
+            b'{' => {
+                brace_depth += 1;
+                i += 1;
+            }
+            b'}' => {
+                brace_depth = brace_depth.checked_sub(1)?;
+                i += 1;
+            }
+            b'[' => {
+                bracket_depth += 1;
+                i += 1;
+            }
+            b']' => {
+                bracket_depth = bracket_depth.checked_sub(1)?;
+                i += 1;
+            }
+            b',' if brace_depth == 0 && bracket_depth == 0 => {
+                let (t_start, t_end) = trim_subslice_span(inline_src, seg_start, i);
+                if t_start == t_end {
+                    return None;
+                }
+                spans.push((t_start, t_end));
+                seg_start = i + 1;
+                i += 1;
+            }
+            _ => i += 1,
         }
     }
-    if in_double || in_single || brace_depth != 0 || bracket_depth != 0 {
+    if brace_depth != 0 || bracket_depth != 0 {
         return None;
     }
-    let last = inner[start..].trim();
-    if last.is_empty() {
+    let (t_start, t_end) = trim_subslice_span(inline_src, seg_start, inner_end);
+    if t_start == t_end {
         return None;
     }
-    entries.push(last.to_string());
-    Some(entries)
-}
-
-fn format_inline_table_entries(entries: &[String]) -> String {
-    if entries.is_empty() {
-        "{}".to_string()
-    } else {
-        format!("{{ {} }}", entries.join(", "))
-    }
+    spans.push((t_start, t_end));
+    Some(spans)
 }
 
 fn upsert_inline_table_path(
@@ -1124,43 +1198,66 @@ fn upsert_inline_table_path(
     remaining_path: &[&str],
     value: &str,
 ) -> Option<String> {
-    if remaining_path.is_empty() || !inline_src.starts_with('{') || !inline_src.ends_with('}') {
+    if remaining_path.is_empty() {
         return None;
     }
-    let mut entries = split_inline_table_entries(&inline_src[1..inline_src.len() - 1])?;
+    let spans = split_inline_table_entry_spans(inline_src)?;
 
     if remaining_path.len() == 1 {
         let target = remaining_path[0];
-        let mut replaced = false;
-        for entry in &mut entries {
+        for &(start, end) in &spans {
+            let entry = &inline_src[start..end];
             if toml_assignment_matches_path(entry, &[target]) {
-                *entry = format!("{target} = {value}");
-                replaced = true;
-                break;
+                let (lhs_prefix, _) = split_assignment_lhs_rhs(entry)?;
+                return Some(format!(
+                    "{}{lhs_prefix}{value}{}",
+                    &inline_src[..start],
+                    &inline_src[end..]
+                ));
             }
         }
-        if !replaced {
-            entries.push(format!("{target} = {value}"));
-        }
-        return Some(format_inline_table_entries(&entries));
+        let new_entry = format!("{target} = {value}");
+        return match spans.last() {
+            None => Some(format!("{{ {new_entry} }}")),
+            Some(&(_, last_end)) => Some(format!(
+                "{}, {new_entry}{}",
+                &inline_src[..last_end],
+                &inline_src[last_end..]
+            )),
+        };
     }
 
     let head = remaining_path[0];
     let tail = &remaining_path[1..];
-    for entry in &mut entries {
+    for &(start, end) in &spans {
+        let entry = &inline_src[start..end];
         if toml_assignment_matches_path(entry, remaining_path) {
-            *entry = format!("{} = {value}", remaining_path.join("."));
-            return Some(format_inline_table_entries(&entries));
+            let (lhs_prefix, _) = split_assignment_lhs_rhs(entry)?;
+            return Some(format!(
+                "{}{lhs_prefix}{value}{}",
+                &inline_src[..start],
+                &inline_src[end..]
+            ));
         }
         if toml_assignment_matches_path(entry, &[head]) {
             let (lhs_prefix, rhs) = split_assignment_lhs_rhs(entry)?;
             let updated_sub = upsert_inline_table_path(rhs.trim(), tail, value)?;
-            *entry = format!("{lhs_prefix}{updated_sub}");
-            return Some(format_inline_table_entries(&entries));
+            return Some(format!(
+                "{}{lhs_prefix}{updated_sub}{}",
+                &inline_src[..start],
+                &inline_src[end..]
+            ));
         }
     }
-    entries.push(format!("{} = {value}", remaining_path.join(".")));
-    Some(format_inline_table_entries(&entries))
+    let new_entry = format!("{} = {value}", remaining_path.join("."));
+    match spans.last() {
+        None => Some(format!("{{ {new_entry} }}")),
+        Some(&(_, last_end)) => Some(format!(
+            "{}, {new_entry}{}",
+            &inline_src[..last_end],
+            &inline_src[last_end..]
+        )),
+    }
 }
 
 fn try_upsert_inline_table_assignment(
@@ -1179,30 +1276,58 @@ fn try_upsert_inline_table_assignment(
     Some(candidate)
 }
 
+fn remove_inline_table_span(
+    inline_src: &str,
+    spans: &[(usize, usize)],
+    remove_idx: usize,
+) -> String {
+    if spans.len() <= 1 {
+        return "{}".to_string();
+    }
+    if remove_idx + 1 < spans.len() {
+        format!(
+            "{}{}",
+            &inline_src[..spans[remove_idx].0],
+            &inline_src[spans[remove_idx + 1].0..]
+        )
+    } else {
+        format!(
+            "{}{}",
+            &inline_src[..spans[remove_idx - 1].1],
+            &inline_src[spans[remove_idx].1..]
+        )
+    }
+}
+
 fn remove_inline_table_path(inline_src: &str, remaining_path: &[&str]) -> Option<String> {
-    if remaining_path.is_empty() || !inline_src.starts_with('{') || !inline_src.ends_with('}') {
+    if remaining_path.is_empty() {
         return None;
     }
-    let mut entries = split_inline_table_entries(&inline_src[1..inline_src.len() - 1])?;
+    let spans = split_inline_table_entry_spans(inline_src)?;
     if remaining_path.len() == 1 {
         let target = remaining_path[0];
-        let before = entries.len();
-        entries.retain(|entry| !toml_assignment_matches_path(entry, &[target]));
-        return (entries.len() != before).then(|| format_inline_table_entries(&entries));
+        let idx = spans.iter().position(|&(start, end)| {
+            toml_assignment_matches_path(&inline_src[start..end], &[target])
+        })?;
+        return Some(remove_inline_table_span(inline_src, &spans, idx));
     }
     let head = remaining_path[0];
     let tail = &remaining_path[1..];
-    let before = entries.len();
-    entries.retain(|entry| !toml_assignment_matches_path(entry, remaining_path));
-    if entries.len() != before {
-        return Some(format_inline_table_entries(&entries));
+    if let Some(idx) = spans.iter().position(|&(start, end)| {
+        toml_assignment_matches_path(&inline_src[start..end], remaining_path)
+    }) {
+        return Some(remove_inline_table_span(inline_src, &spans, idx));
     }
-    for entry in &mut entries {
+    for &(start, end) in &spans {
+        let entry = &inline_src[start..end];
         if toml_assignment_matches_path(entry, &[head]) {
             let (lhs_prefix, rhs) = split_assignment_lhs_rhs(entry)?;
             let updated_sub = remove_inline_table_path(rhs.trim(), tail)?;
-            *entry = format!("{lhs_prefix}{updated_sub}");
-            return Some(format_inline_table_entries(&entries));
+            return Some(format!(
+                "{}{lhs_prefix}{updated_sub}{}",
+                &inline_src[..start],
+                &inline_src[end..]
+            ));
         }
     }
     None
@@ -1218,6 +1343,63 @@ fn try_remove_inline_table_assignment(statement: &str, remaining_path: &[&str]) 
     let candidate = format!("{lhs_prefix}{updated_inline}{trailing_comment}");
     toml::from_str::<toml::Table>(&candidate).ok()?;
     Some(candidate)
+}
+
+fn toml_values_semantically_equal(left: &toml::Value, right: &toml::Value) -> bool {
+    match (left, right) {
+        (toml::Value::Float(a), toml::Value::Float(b)) => (a.is_nan() && b.is_nan()) || (a == b),
+        (toml::Value::Array(a), toml::Value::Array(b)) => {
+            a.len() == b.len()
+                && a.iter()
+                    .zip(b.iter())
+                    .all(|(x, y)| toml_values_semantically_equal(x, y))
+        }
+        (toml::Value::Table(a), toml::Value::Table(b)) => toml_tables_semantically_equal(a, b),
+        _ => left == right,
+    }
+}
+
+pub(crate) fn toml_tables_semantically_equal(left: &toml::Table, right: &toml::Table) -> bool {
+    left.len() == right.len()
+        && left.iter().all(|(key, left_val)| {
+            right
+                .get(key)
+                .is_some_and(|right_val| toml_values_semantically_equal(left_val, right_val))
+        })
+}
+
+pub(crate) fn set_toml_table_path(
+    table: &mut toml::Table,
+    path: &[&str],
+    value: toml::Value,
+) -> bool {
+    let Some((first, rest)) = path.split_first() else {
+        return false;
+    };
+    if rest.is_empty() {
+        table.insert((*first).to_string(), value);
+        return true;
+    }
+    let entry = table
+        .entry((*first).to_string())
+        .or_insert_with(|| toml::Value::Table(toml::Table::new()));
+    let Some(sub) = entry.as_table_mut() else {
+        return false;
+    };
+    set_toml_table_path(sub, rest, value)
+}
+
+pub(crate) fn remove_toml_table_path(table: &mut toml::Table, path: &[&str]) {
+    let Some((first, rest)) = path.split_first() else {
+        return;
+    };
+    if rest.is_empty() {
+        table.remove(*first);
+        return;
+    }
+    if let Some(toml::Value::Table(sub)) = table.get_mut(*first) {
+        remove_toml_table_path(sub, rest);
+    }
 }
 
 fn upsert_top_level_raw(content: &str, key: &str, replacement: &str) -> String {
@@ -2266,6 +2448,50 @@ mouse_capture = false
             .unwrap_or_else(|err| panic!("invalid TOML: {updated:?}: {err}"));
         assert_eq!(parsed["ui"]["toast"]["enabled"].as_bool(), Some(false));
         assert_eq!(parsed["ui"]["toast"]["delivery"].as_str(), Some("herdr"));
+
+        // 6. Inline tables containing triple-quoted strings with embedded quotes, commas, and `#`
+        // must preserve every sibling value bit-for-bit identically.
+        let tricky_inline = concat!(
+            "update = { channel = \"preview\", ",
+            "note = \"\"\"CSV \"left,right\" example\"\"\", ",
+            "lit = '''a'b,c''', ",
+            "endq = \"\"\"say \"hi,there\"\"\"\"\", ",
+            "hash = \"\"\"a # b,c\"\"\" } # trailing\n",
+        );
+        let before: toml::Table = toml::from_str(tricky_inline).unwrap();
+        let updated = upsert_section_value(tricky_inline, "update", "channel", "\"stable\"");
+        assert!(updated.contains("# trailing"), "comment lost: {updated:?}");
+        assert!(
+            updated.contains("note = \"\"\"CSV \"left,right\" example\"\"\""),
+            "sibling triple-quoted string was altered: {updated:?}"
+        );
+        let after: toml::Table = toml::from_str(&updated)
+            .unwrap_or_else(|err| panic!("invalid TOML: {updated:?}: {err}"));
+        let mut expected = before.clone();
+        assert!(set_toml_table_path(
+            &mut expected,
+            &["update", "channel"],
+            toml::Value::String("stable".to_string()),
+        ));
+        assert!(
+            toml_tables_semantically_equal(&after, &expected),
+            "unrelated keys changed!\nexpected: {expected:#?}\nafter: {after:#?}"
+        );
+
+        // 7. Inserting a missing key into an inline table with a triple-quoted sibling also
+        // leaves all existing siblings untouched.
+        let tricky_missing =
+            "update = { note = \"\"\"CSV \"left,right\" example\"\"\", version_check = false }\n";
+        let before_m: toml::Table = toml::from_str(tricky_missing).unwrap();
+        let updated_m = upsert_section_value(tricky_missing, "update", "channel", "\"stable\"");
+        let after_m: toml::Table = toml::from_str(&updated_m).unwrap();
+        let mut expected_m = before_m;
+        assert!(set_toml_table_path(
+            &mut expected_m,
+            &["update", "channel"],
+            toml::Value::String("stable".to_string()),
+        ));
+        assert!(toml_tables_semantically_equal(&after_m, &expected_m));
     }
 
     #[test]

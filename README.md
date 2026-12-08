@@ -93,7 +93,7 @@ set "XDG_STATE_HOME=%ROOT%\state"
 "%~dp0herdr.exe" %*
 ```
 
-- Both methods use the exact same `.\data\config\herdr\` and `.\data\state\herdr\` layout and keep `herdr update` from installing into the user profile or modifying `PATH`. If you also use managed worktrees, set `[worktrees] directory` in `.\data\config\herdr\config.toml`.
+- Both methods use the exact same `.\data\config\herdr\` and `.\data\state\herdr\` layout and keep `herdr update` from installing into the user profile or modifying `PATH`. Before extracting a new zip over a portable folder, save pane work and stop default and named servers started from this `herdr.exe` (for example `.\herdr.exe server stop` and `.\herdr.exe --session <name> server stop`; detaching alone keeps `herdr.exe` locked), then overwrite the binaries while keeping `herdr.portable` and `data/`. If you also use managed worktrees, set `[worktrees] directory` in `.\data\config\herdr\config.toml`.
 - PowerShell equivalent:
 
 ```powershell

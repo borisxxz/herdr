@@ -477,7 +477,9 @@ fn windows_portable_install_refuses_self_update_in_both_languages() {
         assert_eq!(out.status.code(), Some(1), "{lang}: {}", stderr(&out));
         let err = stderr(&out);
         assert!(
-            err.contains(expected) && err.contains("herdr.portable"),
+            err.contains(expected)
+                && err.contains("herdr.portable")
+                && err.contains("herdr server stop"),
             "{lang} unexpected stderr:\n{err}"
         );
     }
@@ -560,13 +562,14 @@ fn channel_set_stable_preserves_multiline_strings_and_updates_quoted_update_tabl
     );
     assert_eq!(dotted_parsed["update"]["channel"].as_str(), Some("stable"));
 
-    // Inline table representation.
+    // Inline table representation including triple-quoted strings with embedded quotes/commas.
     let inline_path = dir.root.join("inline-config.toml");
-    std::fs::write(
-        &inline_path,
-        "update = { channel = \"preview\", version_check = false }\n",
-    )
-    .expect("write inline toml");
+    let inline_src = concat!(
+        "update = { channel = \"preview\", version_check = false, ",
+        "note = \"\"\"CSV \"left,right\" example\"\"\" }\n",
+    );
+    let inline_before: toml::Table = toml::from_str(inline_src).expect("valid initial inline TOML");
+    std::fs::write(&inline_path, inline_src).expect("write inline toml");
     let out4 = Command::new(&portable_exe)
         .args(["channel", "set", "stable"])
         .env("HERDR_LANGUAGE", "en")
@@ -586,6 +589,11 @@ fn channel_set_stable_preserves_multiline_strings_and_updates_quoted_update_tabl
     assert_eq!(
         inline_parsed["update"]["version_check"].as_bool(),
         Some(false)
+    );
+    assert_eq!(
+        inline_parsed["update"]["note"].as_str(),
+        inline_before["update"]["note"].as_str(),
+        "unrelated triple-quoted string in inline table must remain identical"
     );
 }
 
