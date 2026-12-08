@@ -1,0 +1,241 @@
+# herdr（`hmux` 分支）完整使用说明
+
+本分支基于上游 `herdr`，重点面向中文与 Windows 用户提供：
+
+- **中英双语界面**（首次启动选择、设置页切换、全量 `--help` 与简体中文注释 `--default-config`、交互确认支持 `是`/`否`）
+- **跨平台原生 GUI 模式**与**进程内 TUI ⇄ GUI 往返切换**（后台 `herdr server` 常驻，不中断窗格与 AI 编程助手）
+- **Windows 便携模式**（`herdr.portable` 标记文件或 `XDG_*` + `HERDR_PORTABLE=1`，自包含不污染系统目录与 `PATH`）
+- **CNB（国内直连）→ GitHub 自动镜像回退**（安装、更新与 Windows 远端部署共享同一 SHA-256 强校验）
+
+---
+
+## 1. 部署方式选型对比
+
+| 维度 | 安装版（`install.ps1`） | 便携版：标记文件（推荐） | 便携版：包装脚本 / XDG |
+|---|---|---|---|
+| **是否写入 `PATH`** | 是（重开终端直接敲 `herdr`） | 否 | 否 |
+| **数据目录** | `%APPDATA%\herdr` + `%LOCALAPPDATA%\herdr` | `.\data\config\herdr` + `.\data\state\herdr` | `.\data\config\herdr` + `.\data\state\herdr` |
+| **启用方式** | 运行 `install.ps1` | 在 `herdr.exe` 同级建空文件 `herdr.portable` | 通过 `herdr-portable.cmd` 或设置 `XDG_*` + `HERDR_PORTABLE=1` |
+| **双击 / 桌面快捷方式** | `%LOCALAPPDATA%\Programs\Herdr\bin\herdr.exe --gui` | 直接指向 `herdr.exe --gui` 即可落盘到 `.\data\` | 需通过 `herdr-portable.cmd --gui` 启动 |
+| **升级方式** | 执行 `herdr update` 自动升级（保留最近 3 个版本） | 保存工作 → 停服 → 解压覆盖（保留 `herdr.portable` 与 `data/`） | 保存工作 → **用同脚本停服** → 解压覆盖（保留 `data/` 与脚本） |
+| **`herdr update` 行为** | 正常在线升级（CNB 优先，自动回退 GitHub） | 安全拦截并提示手动替换（不污染系统目录/PATH） | 安全拦截并提示手动替换（不污染系统目录/PATH） |
+
+> 提示：如果直接解压运行裸 `herdr.exe`（既没有 `herdr.portable`，也未设置 `HERDR_PORTABLE=1` 或程序目录内 `XDG_*`），数据仍写入系统用户目录，且 `herdr update` 会走系统安装流程。需要严格便携隔离时，请优先使用 `herdr.portable` 标记文件。
+
+---
+
+## 2. 安装与初始化
+
+### 2.1 Windows 安装版
+
+在线一键安装（默认优先读 CNB `latest.json`，异常时自动回退 GitHub 镜像）：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -c "irm https://cnb.cool/boris007/herdr/-/git/raw/hmux/distribution/install.ps1 | iex"
+```
+
+离线安装本地压缩包（适合内网或预先下载的 Release 包）：
+
+```powershell
+$pkg = "D:\path\to\herdr-v0.10.6-windows-x86_64.zip"
+$sha = (Get-FileHash -Algorithm SHA256 $pkg).Hash.ToLower()
+powershell -NoProfile -ExecutionPolicy Bypass -File .\distribution\install.ps1 `
+  -Channel stable `
+  -LocalPackagePath $pkg `
+  -LocalPackageFormat zip `
+  -LocalPackageIdentity "0.10.6" `
+  -LocalPackageSha256 $sha
+```
+
+安装完成后重开终端即可运行 `herdr`。目录结构：
+
+- 版本目录：`%USERPROFILE%\.herdr\packages\standalone\releases\<版本>-x86_64-pc-windows-msvc\`（默认保留最近 3 个版本，可用 `-Retain` 调整；可用 `HERDR_HOME` 改根目录）
+- 入口联接：`%USERPROFILE%\.herdr\packages\standalone\current` 与 `%LOCALAPPDATA%\Programs\Herdr\bin`（可用 `-InstallDir` 或 `HERDR_INSTALL_DIR` 覆盖）
+
+### 2.2 Windows 便携版
+
+从 [CNB Releases](https://cnb.cool/boris007/herdr/-/releases) 或 [GitHub Releases](https://github.com/borisxxz/herdr/releases) 下载 `herdr-v0.10.6-windows-x86_64.zip`，完整解压（**务必保留同级 `conpty/` 目录**）。
+
+**方式 A（推荐）：`herdr.portable` 标记文件**
+
+```powershell
+New-Item -ItemType File -Path .\herdr.portable -Force | Out-Null
+.\herdr.exe          # TUI
+.\herdr.exe --gui    # 原生 GUI
+```
+
+**方式 B：包装脚本 `herdr-portable.cmd`（XDG 环境变量优先级高于 `herdr.portable`）**
+
+```bat
+@echo off
+setlocal
+set "ROOT=%~dp0data"
+set "HERDR_PORTABLE=1"
+set "XDG_CONFIG_HOME=%ROOT%\config"
+set "XDG_STATE_HOME=%ROOT%\state"
+"%~dp0herdr.exe" %*
+```
+
+或 PowerShell 当前窗口临时启动：
+
+```powershell
+$env:HERDR_PORTABLE = "1"
+$env:XDG_CONFIG_HOME = "$PWD\data\config"
+$env:XDG_STATE_HOME = "$PWD\data\state"
+.\herdr.exe
+```
+
+### 2.3 首次启动与语言设置
+
+- 首次运行会弹出语言选择（`简体中文` / `English`），确认后写入 `config.toml` 的顶层 `language`。
+- 后续可在应用内设置页的 **语言** 分区切换，或在 `config.toml` 中设置 `language = "zh"` / `language = "en"`。
+- `HERDR_LANGUAGE=zh` 或 `HERDR_LANGUAGE=en` 仅在配置文件尚未写入 `language` 时生效。
+
+---
+
+## 3. 日常使用：TUI、GUI 与进程内切换
+
+> 以下示例以安装版命令 `herdr` 为例；便携版请对应替换为 `.\herdr.exe`（标记方式）或 `.\herdr-portable.cmd`（脚本方式）。
+
+### 3.1 启动与多会话
+
+```powershell
+herdr                           # 默认启动 TUI（或跟随 config.toml 中 ui.mode）
+herdr --gui                     # 强制以原生 GUI 窗口启动
+herdr --tui                     # 强制以终端 TUI 启动
+herdr --session work            # 启动/连接到独立命名会话 "work"
+herdr --session work --gui      # 以 GUI 方式连接命名会话 "work"
+```
+
+- **Windows 桌面 / 开始菜单 GUI 快捷方式**：目标填 `%LOCALAPPDATA%\Programs\Herdr\bin\herdr.exe --gui`（便携标记版填 `...\herdr.exe --gui`）。双击无父终端启动时，`herdr.exe` 会自动隐藏独占空黑框，退出或切回 TUI 时自动恢复；从 Windows Terminal / PowerShell / cmd 启动时不会隐藏父终端。
+
+### 3.2 进程内 TUI ⇄ GUI 无缝切换
+
+切换过程**复用同一个后台 `herdr server`**，不会关闭任何窗格或正在运行的 AI 编程助手：
+
+- **全局菜单**（含窄屏/移动端菜单）：点击 **切换到图形界面** / **切换到终端界面**。
+- **快捷键**：默认先按 `Ctrl+B`，再按 `Shift+U`（可通过 `[keys] switch_display_mode` 修改，设为 `""` 可禁用）。
+
+安全回退策略：
+
+- 无图形环境（SSH、无头会话或 `HERDR_DISABLE_GUI=1`）下直接执行 `herdr --gui` 或配置 `ui.mode = "gui"`，会在创建目录与拉起服务前以退出码 `1` 报错退出。
+- 在 TUI 中触发切 GUI 但无图形环境或创窗失败时，自动留在/回退到 TUI 并弹出 **无法切换界面模式** 通知。
+- 在 GUI 中触发切 TUI 但未附着交互式 TTY 时，自动留在 GUI 并弹出同一提示。
+- `--gui --tui` 同时传入或 `--remote <主机> --gui` 会以退出码 `2` 拒绝。
+
+### 3.3 GUI 窗口快捷键与桌面交互
+
+| 操作 | Windows / Linux | macOS | 说明 |
+|---|---|---|---|
+| 切换 TUI / GUI | `Ctrl+B` → `Shift+U` | `Ctrl+B` → `Shift+U` | 可在 `[keys] switch_display_mode` 自定义 |
+| 分离客户端（不关服务） | `Ctrl+B` → `q` 或点窗口 `X` | `Ctrl+B` → `q` 或点窗口 `X` | 后台服务继续运行，重新执行 `herdr` 即可重连 |
+| 粘贴文本 | `Ctrl+Shift+V` / `Shift+Insert` | `Cmd+V` / `Ctrl+Shift+V` | 远程会话无纯文本时会桥接剪贴板图片 |
+| 拖拽文件 / 图片 | 从资源管理器拖入窗口 | 从 Finder 拖入窗口 | 自动粘贴路径（含空格自动加引号）；远程会话支持图片拖拽桥接 |
+| 临时缩放字号 | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | `Cmd+=` / `Cmd+-` / `Cmd+0` | 放大 / 缩小 / 重置，同步触发窗格重排 |
+| 热重载配置 | `Ctrl+B` → `Shift+R` | `Ctrl+B` → `Shift+R` | 立即应用 `[ui.gui]` 字体、字号与行高变更 |
+| 链接悬停点击 | 按住 `Ctrl` 悬停 OSC 8 链接 | 按住 `Ctrl` 悬停 OSC 8 链接 | 即时切换手型光标并高亮链接 |
+| 复制模式搜索中文 IME | 复制模式下按 `/` 或 `?` | 复制模式下按 `/` 或 `?` | IME 组合串与候选框自动锚定至搜索栏插入点 |
+
+- 窗口位置与尺寸会在关闭或切换时保存到状态目录的 `gui-window.json`，下次启动前按当前可用显示器边界校验后恢复（忽略最小化/最大化状态）。
+- 窗口失焦时若终端触发响铃（`BEL`），会自动触发系统任务栏提醒。
+
+---
+
+## 4. 后台服务生命周期与升级操作
+
+### 4.1 分离 vs 真正停止服务
+
+- **分离（Detach）**：关窗口或按 `Ctrl+B` → `q` 仅断开前端界面，后台 `herdr server` 继续保持终端与智能体运行。
+- **彻底停止服务**：
+  - 在界面内：打开全局菜单 → **退出服务** → 红色确认弹窗回车确认。
+  - 在命令行：按启动方式执行对应停服命令：
+
+| 启动方式 | 停止默认服务 | 停止命名服务（如 `work`） |
+|---|---|---|
+| 安装版 | `herdr server stop` | `herdr --session work server stop` |
+| 便携版（`herdr.portable` 标记） | `.\herdr.exe server stop` | `.\herdr.exe --session work server stop` |
+| 便携版（`herdr-portable.cmd`） | `.\herdr-portable.cmd server stop` | `.\herdr-portable.cmd --session work server stop` |
+| 便携版（PowerShell `XDG_*`） | 在**相同 `XDG_*` 环境**执行 `.\herdr.exe server stop` | 在**相同 `XDG_*` 环境**执行 `.\herdr.exe --session work server stop` |
+
+> **关键注意事项**：`herdr-portable.cmd` 使用 `setlocal` 设置 `XDG_*`，脚本退出后在普通 PowerShell 中直接运行裸 `.\herdr.exe server stop` 会去查找 `%APPDATA%\herdr\`，无法停止脚本启动的便携服务。务必使用同一种启动方式或环境停服。
+
+### 4.2 升级方式
+
+- **安装版**：运行 `herdr update`。默认优先 CNB、异常时自动回退 GitHub 并校验 SHA-256。升级后重开终端使用新客户端，运行中的后台服务不受影响。
+- **便携版**（Windows 覆盖 `herdr.exe` 前必须释放进程锁）：
+  1. 先保存各窗格内未保存的工作。
+  2. 按上表停止由此目录启动的**默认服务及全部命名服务**（可通过 `status server --json` 核验）。
+  3. 下载新版 `herdr-vX.Y.Z-windows-x86_64.zip` 解压覆盖当前目录，**保留 `herdr.portable`、`data/` 与自定义启动脚本**。
+  4. 重新运行 `herdr`。
+
+### 4.3 远程连接（`herdr --remote`）
+
+```powershell
+herdr --remote user@host
+```
+
+- 即使本地配置了 `ui.mode = "gui"`，远程连接子进程也始终强制使用 `--tui` 客户端，不会误弹 GUI 或在无头环境下异常退出。
+- 为新 Windows 远端自动部署时，清单拉取与解析会先尝试 CNB，若网络失败或返回非 JSON 错误页会自动回退至 GitHub 镜像；`latest.json` 同时保留历史版本条目以便不同版本客户端匹配对应远端包。
+
+---
+
+## 5. 配置项与环境变量速查
+
+执行 `herdr --default-config` 可打印完整默认配置模板（中文模式输出简体中文注释，英文模式输出英文注释）。常用配置片段：
+
+```toml
+language = "zh" # "zh" 或 "en"
+
+[ui]
+mode = "tui"    # 默认启动模式："tui" 或 "gui"；命令行 --gui / --tui 优先
+
+[ui.gui]
+font_family = ""      # 留空使用内置等宽字体回退列表
+font_size = 14.0      # 逻辑字号（8.0–48.0），支持热重载
+line_height = 1.25    # 行高倍率（1.0–2.0），支持热重载
+window_width = 1280   # 初始窗口逻辑宽度
+window_height = 800   # 初始窗口逻辑高度
+
+[keys]
+switch_display_mode = "prefix+shift+u" # 置空 "" 可禁用快捷键
+
+[update]
+channel = "stable" # 本仓库当前仅发布 stable 稳定通道
+```
+
+常用配置维护命令：
+
+- `herdr server reload-config`：热重载配置文件，不重启后台服务。
+- `herdr channel set stable`：切换更新通道（写入前会自动进行完整 TOML 解析与语义一致性校验，保留原有注释、UTF-8 BOM 归一化处理，并兼容引号表头、多行字符串、点分键及内联表）。
+- `herdr config reset-keys`：自动备份原 `config.toml` 并移除全部 `[keys]` 配置恢复默认按键。
+
+常用环境变量一览：
+
+| 变量 | 取值示例 | 作用 |
+|---|---|---|
+| `HERDR_LANGUAGE` | `zh` / `en` | 配置文件未设置 `language` 时的界面语言 |
+| `HERDR_CONFIG_PATH` | `D:\cfg\herdr.toml` | 指定单个配置文件路径 |
+| `HERDR_PORTABLE` | `1` / `true` | 显式开启 Windows 便携自更新保护 |
+| `XDG_CONFIG_HOME` | `.\data\config` | 覆盖配置/会话/socket/日志根目录（优先级高于 `herdr.portable`） |
+| `XDG_STATE_HOME` | `.\data\state` | 覆盖状态/缓存/`gui-window.json` 根目录（优先级高于 `herdr.portable`） |
+| `HERDR_SESSION` | `work` | 默认命名会话（等价于 `--session`） |
+| `HERDR_DISABLE_GUI` | `1` | 强制禁用 GUI 模式（无头/自动化测试） |
+| `HERDR_HOME` | `D:\herdr-home` | 覆盖 `install.ps1` 安装根目录（默认 `%USERPROFILE%\.herdr`） |
+| `HERDR_INSTALL_DIR` | `D:\bin\herdr` | 覆盖 `install.ps1` 的 `bin` 联接目录（默认 `%LOCALAPPDATA%\Programs\Herdr\bin`） |
+
+---
+
+## 6. 常见排障 FAQ
+
+1. **覆盖解压便携版时 Windows 提示 `herdr.exe` 被占用、拒绝访问**
+   - 原因：仍有默认或命名后台 `herdr server` 在运行（关闭窗口只是 `detach`，不会停服）。
+   - 解决：按第 4.1 节表格，用与启动时**完全相同的便携方式/环境**执行 `server stop`（以及每个命名会话的 `--session <名称> server stop`），等待进程退出后再覆盖。
+2. **便携版执行 `herdr update` 报错退出**
+   - 原因：检测到 `herdr.portable`、`HERDR_PORTABLE=1` 或位于程序目录内的 `XDG_*`，为防止自更新器写入 `%USERPROFILE%` 与用户 `PATH` 而主动拦截。
+   - 解决：按提示保存工作、停服后下载新版压缩包覆盖解压，保留 `herdr.portable` 与 `data/`。
+3. **执行 `herdr --gui` 直接以退出码 `1` 退出**
+   - 原因：当前处于 SSH 会话、无交互式桌面（如 Session 0 / 无 `DISPLAY` 与 `WAYLAND_DISPLAY`）或设置了 `HERDR_DISABLE_GUI=1`。
+   - 解决：在本地桌面会话运行，或改用 `herdr --tui`；检查环境变量中是否残留 `HERDR_DISABLE_GUI=1` 或 `SSH_CONNECTION`。
+4. **修改 `config.toml` 后界面提示配置诊断或设置回退默认值**
+   - 原因：TOML 语法错误（如重复表、未闭合引号）或未知键名。
+   - 解决：根据日志（`herdr.log` / `herdr-client.log` / `herdr-server.log`）或提示行号修正 `config.toml`，然后执行 `herdr server reload-config`（无需重启服务）。

@@ -29,7 +29,7 @@
 > - **Windows downloads (synced on both repos):** download `herdr-v0.10.6-windows-x86_64.zip` from [CNB Releases](https://cnb.cool/boris007/herdr/-/releases) or [GitHub Releases](https://github.com/borisxxz/herdr/releases) (identical archive with `herdr.exe` and the bundled Microsoft ConPTY runtime; SHA-256 in [latest.json](latest.json)), or use the installer command below.
 > - **Language:** the first start asks for the language (简体中文 or English). Change it later in the language section of the settings page. `HERDR_LANGUAGE` (`en` or `zh`) is used only while no language has been chosen yet.
 > - **Updates:** the update notice and `herdr update` follow this fork's `stable` manifest (CNB primary with automatic GitHub mirror fallback; `preview` channel is not published yet).
-> - **Full usage guide:** see [docs/HMUX-USAGE.zh-CN.md](docs/HMUX-USAGE.zh-CN.md) (Chinese) for detailed workflows, shortcut tables, portable stop/upgrade steps, and troubleshooting; see [CHANGELOG.md](CHANGELOG.md) for release history.
+> - **Full usage guide:** see [HMUX-USAGE.zh-CN.md](HMUX-USAGE.zh-CN.md) (Chinese) for detailed workflows, shortcut tables, portable stop/upgrade steps, and troubleshooting; see [CHANGELOG.md](CHANGELOG.md) for release history.
 > - **Apart from the changes listed above and in the fork usage section below, this is upstream herdr.** The installation commands further down come from the upstream README and install the official English-only version.
 
 ## fork usage (Windows installed / portable / GUI)
