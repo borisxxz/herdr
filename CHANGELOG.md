@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [0.10.6] - 2026-12-08
+
+Fork release. Entries of fork releases are written in chinese, because these releases are made for chinese-speaking users.
+
+### Fixed
+- 细化 Windows 便携版升级时的停服指引（应用内提示、`herdr update` 命令行提示及中英文 README）：明确区分按启动方式/环境执行停服命令——使用 `herdr.portable` 标记时运行 `.\herdr.exe server stop` / `.\herdr.exe --session <名称> server stop`，使用 `herdr-portable.cmd` 或 XDG 环境变量启动时运行 `.\herdr-portable.cmd server stop` / `.\herdr-portable.cmd --session <名称> server stop`（避免裸 `.\herdr.exe` 回落到默认用户目录导致停不掉便携服务）。
+- 修复 TOML 内联表中包含带行末 `#` 注释的多行数组（如 `update = { channel = "preview", tags = [ "a", # comment\n "b" ] }`）时 `split_value_and_trailing_comment` 将数组内部注释误判为整条赋值尾注释导致 `channel set stable` 拒绝保存的问题：改为跟踪 `{}`/`[]` 嵌套深度以区分数组内部注释与内联表闭合后的尾注释，并在内联表条目扫描中跳过数组内 `#` 注释。
+
 ## [0.10.5] - 2026-12-08
 
 Fork release. Entries of fork releases are written in chinese, because these releases are made for chinese-speaking users.
