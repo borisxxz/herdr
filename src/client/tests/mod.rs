@@ -966,3 +966,33 @@ fn terminal_control_scroll_command_maps_to_attach_scroll() {
     assert_eq!(direction, AttachScrollDirection::Up);
     assert_eq!(lines, 3);
 }
+
+#[test]
+fn session_thread_guard_cancels_wakes_and_joins_background_threads_promptly() {
+    let should_quit = Arc::new(AtomicBool::new(false));
+    let exited = Arc::new(AtomicBool::new(false));
+    let start = std::time::Instant::now();
+    {
+        let mut guard = SessionThreadGuard::new(should_quit.clone());
+        let (tx, _rx) = tokio::sync::mpsc::channel::<ClientLoopEvent>(1);
+        let worker_quit = should_quit.clone();
+        let worker_wake = guard.wake_signal();
+        let worker_exited = exited.clone();
+        guard.register(std::thread::spawn(move || {
+            let _tx = tx;
+            while !worker_quit.load(Ordering::Acquire) {
+                if worker_wake.wait_for(Duration::from_secs(30)) {
+                    break;
+                }
+            }
+            worker_exited.store(true, Ordering::Release);
+        }));
+    }
+    assert!(should_quit.load(Ordering::Acquire));
+    assert!(exited.load(Ordering::Acquire));
+    assert!(
+        start.elapsed() < Duration::from_secs(2),
+        "session thread guard should wake and join immediately, took {:?}",
+        start.elapsed()
+    );
+}

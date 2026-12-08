@@ -42,6 +42,84 @@ pub(crate) fn poll_fd_readable(fd: std::os::fd::RawFd, timeout_ms: i32) -> std::
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PollWakeOutcome {
+    Ready,
+    Woken,
+    Timeout,
+}
+
+pub(crate) fn create_wake_pipe() -> std::io::Result<(std::os::fd::OwnedFd, std::os::fd::OwnedFd)> {
+    use std::os::fd::FromRawFd as _;
+
+    let mut fds = [0 as libc::c_int; 2];
+    if unsafe { libc::pipe(fds.as_mut_ptr()) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    // SAFETY: `pipe()` succeeded and initialized both file descriptors exclusively for us.
+    let read_fd = unsafe { std::os::fd::OwnedFd::from_raw_fd(fds[0]) };
+    let write_fd = unsafe { std::os::fd::OwnedFd::from_raw_fd(fds[1]) };
+    for fd in [fds[0], fds[1]] {
+        let fd_flags = unsafe { libc::fcntl(fd, libc::F_GETFD) };
+        if fd_flags >= 0 {
+            let _ = unsafe { libc::fcntl(fd, libc::F_SETFD, fd_flags | libc::FD_CLOEXEC) };
+        }
+        let status_flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
+        if status_flags >= 0 {
+            let _ = unsafe { libc::fcntl(fd, libc::F_SETFL, status_flags | libc::O_NONBLOCK) };
+        }
+    }
+    Ok((read_fd, write_fd))
+}
+
+pub(crate) fn signal_wake_pipe(write_fd: &std::os::fd::OwnedFd) {
+    use std::os::fd::AsRawFd as _;
+
+    let byte = [1u8];
+    // SAFETY: valid owned fd and 1-byte buffer; non-blocking write ignores EAGAIN/EPIPE.
+    let _ = unsafe { libc::write(write_fd.as_raw_fd(), byte.as_ptr().cast(), 1) };
+}
+
+pub(crate) fn poll_fd_or_wake(
+    fd: std::os::fd::RawFd,
+    wake_fd: Option<std::os::fd::RawFd>,
+    timeout_ms: i32,
+) -> std::io::Result<PollWakeOutcome> {
+    if let Some(wake_fd) = wake_fd {
+        let mut descriptors = [
+            libc::pollfd {
+                fd,
+                events: libc::POLLIN,
+                revents: 0,
+            },
+            libc::pollfd {
+                fd: wake_fd,
+                events: libc::POLLIN,
+                revents: 0,
+            },
+        ];
+        let result = unsafe { libc::poll(descriptors.as_mut_ptr(), 2, timeout_ms) };
+        if result < 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        if result == 0 {
+            return Ok(PollWakeOutcome::Timeout);
+        }
+        if descriptors[1].revents != 0 {
+            return Ok(PollWakeOutcome::Woken);
+        }
+        return Ok(PollWakeOutcome::Ready);
+    }
+
+    // Fallback if pipe creation failed: cap infinite waits so `should_quit` is polled regularly.
+    let bounded_timeout = if timeout_ms < 0 { 50 } else { timeout_ms };
+    if poll_fd_readable(fd, bounded_timeout)? {
+        Ok(PollWakeOutcome::Ready)
+    } else {
+        Ok(PollWakeOutcome::Timeout)
+    }
+}
+
 pub(crate) fn shutdown_client_stream(stream: &crate::ipc::LocalStream) -> std::io::Result<()> {
     let crate::ipc::LocalStream::UdSocket(stream) = stream;
     stream.inner().shutdown(std::net::Shutdown::Both)

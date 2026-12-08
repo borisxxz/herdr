@@ -597,6 +597,7 @@ impl ClientState {
             }
             let frame_output::ComposedFrame {
                 frame: mut frame_data,
+                ime_cursor,
                 ..
             } = frame_data.into();
             if self.shell_mouse_capture_preference {
@@ -606,7 +607,7 @@ impl ClientState {
                 .shell
                 .as_ref()
                 .and_then(shell::ClientShellState::gui_surface_colors);
-            let presented = sink.present(frame_data, surface_colors);
+            let presented = sink.present(frame_data, surface_colors, ime_cursor);
             self.sync_gui_cursor();
             self.repaint_pending = !presented;
             return presented;
@@ -625,6 +626,7 @@ impl ClientState {
         let frame_output::ComposedFrame {
             frame: mut frame_data,
             graphics,
+            ..
         } = frame_data.into();
         // With capture enabled, host OSC 8 can intercept Ctrl-click before plugins.
         // Keep semantic links internally and restore native links when capture is off.

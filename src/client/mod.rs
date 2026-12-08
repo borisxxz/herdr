@@ -68,6 +68,88 @@ pub(super) enum ClientSessionExit {
     SwitchDisplayMode(DisplayMode),
 }
 
+/// Condvar-backed cancellation signal used to wake polling threads immediately on session exit.
+#[derive(Clone, Default)]
+pub(super) struct SessionWakeSignal {
+    inner: Arc<(std::sync::Mutex<bool>, std::sync::Condvar)>,
+}
+
+impl SessionWakeSignal {
+    pub(super) fn wake(&self) {
+        let (lock, cvar) = &*self.inner;
+        let mut stopped = lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *stopped = true;
+        cvar.notify_all();
+    }
+
+    /// Waits up to `duration` or until woken. Returns `true` when stopped.
+    pub(super) fn wait_for(&self, duration: Duration) -> bool {
+        let (lock, cvar) = &*self.inner;
+        let guard = lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if *guard {
+            return true;
+        }
+        let (guard, _) = cvar
+            .wait_timeout(guard, duration)
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *guard
+    }
+}
+
+/// Cancels, wakes, and joins all per-session background threads before returning from
+/// `run_client_loop` (and therefore strictly before `terminal_guard.restore()`).
+struct SessionThreadGuard {
+    should_quit: Arc<AtomicBool>,
+    wake: SessionWakeSignal,
+    #[cfg(unix)]
+    stdin_wake_fd: Option<std::os::fd::OwnedFd>,
+    handles: Vec<std::thread::JoinHandle<()>>,
+}
+
+impl SessionThreadGuard {
+    fn new(should_quit: Arc<AtomicBool>) -> Self {
+        Self {
+            should_quit,
+            wake: SessionWakeSignal::default(),
+            #[cfg(unix)]
+            stdin_wake_fd: None,
+            handles: Vec::new(),
+        }
+    }
+
+    fn wake_signal(&self) -> SessionWakeSignal {
+        self.wake.clone()
+    }
+
+    fn register(&mut self, handle: std::thread::JoinHandle<()>) {
+        self.handles.push(handle);
+    }
+
+    #[cfg(unix)]
+    fn set_stdin_wake_fd(&mut self, write_fd: std::os::fd::OwnedFd) {
+        self.stdin_wake_fd = Some(write_fd);
+    }
+}
+
+impl Drop for SessionThreadGuard {
+    fn drop(&mut self) {
+        self.should_quit.store(true, Ordering::Release);
+        self.wake.wake();
+        #[cfg(unix)]
+        if let Some(write_fd) = self.stdin_wake_fd.take() {
+            crate::platform::signal_wake_pipe(&write_fd);
+            drop(write_fd);
+        }
+        for handle in self.handles.drain(..) {
+            let _ = handle.join();
+        }
+    }
+}
+
 fn install_termination_flag(should_quit: &Arc<AtomicBool>) {
     static ACTIVE_QUIT: std::sync::OnceLock<std::sync::Mutex<std::sync::Weak<AtomicBool>>> =
         std::sync::OnceLock::new();
@@ -790,6 +872,11 @@ async fn run_client_loop(
     let reported_cell_size = Arc::new(AtomicU64::new(0));
     let host_sgr_pixels_active = Arc::new(AtomicBool::new(false));
 
+    // Declared BEFORE `event_rx` / `stdin_rx` so channel receivers drop first (unblocking any
+    // `blocking_send`), then `SessionThreadGuard::drop` cancels, wakes, and joins every
+    // per-session thread strictly before `run_client_loop` returns to `terminal_guard.restore()`.
+    let mut session_threads = SessionThreadGuard::new(should_quit.clone());
+
     // Channel for events from the resize and server reader threads.
     let (event_tx, mut event_rx) = tokio::sync::mpsc::channel::<ClientLoopEvent>(256);
     let (supervisor_tx, mut supervisor_rx) =
@@ -824,7 +911,18 @@ async fn run_client_loop(
             .lock()
             .map(|matcher| matcher.active_handle())
             .unwrap_or_default();
-        std::thread::spawn(move || {
+        #[cfg(unix)]
+        let stdin_wake_read_fd = match crate::platform::create_wake_pipe() {
+            Ok((read_fd, write_fd)) => {
+                session_threads.set_stdin_wake_fd(write_fd);
+                Some(read_fd)
+            }
+            Err(err) => {
+                warn!(%err, "failed to create Unix stdin wake pipe; falling back to bounded poll");
+                None
+            }
+        };
+        session_threads.register(std::thread::spawn(move || {
             input::stdin_reader_loop(
                 stdin_tx,
                 &stdin_quit,
@@ -839,8 +937,10 @@ async fn run_client_loop(
                 stdin_direct_response,
                 #[cfg(unix)]
                 stdin_direct_response_active,
+                #[cfg(unix)]
+                stdin_wake_read_fd,
             );
-        });
+        }));
     } else {
         drop(stdin_tx);
     }
@@ -860,11 +960,12 @@ async fn run_client_loop(
     // Spawn the resize poller thread only in terminal (TUI) mode.
     if !in_gui {
         let resize_quit = should_quit.clone();
+        let resize_wake = session_threads.wake_signal();
         let resize_tx = event_tx.clone();
         let resize_cell_size = reported_cell_size.clone();
         let pixel_geometry_enabled = state.pixel_geometry_enabled;
         let pixel_geometry_fallback = config.pixel_geometry_fallback;
-        std::thread::spawn(move || {
+        session_threads.register(std::thread::spawn(move || {
             resize_poll_loop(
                 resize_tx,
                 cols,
@@ -876,8 +977,9 @@ async fn run_client_loop(
                 pixel_geometry_fallback,
                 &resize_cell_size,
                 &resize_quit,
+                &resize_wake,
             );
-        });
+        }));
     }
 
     let mut write_stream = if let Some((stream, handshake)) = initial {
@@ -933,7 +1035,11 @@ async fn run_client_loop(
     let mut scheduled_activation = None;
     let mut pending_catalog: Option<Result<Vec<endpoint::SavedSshEndpoint>, String>> = None;
     if state.shell.is_some() && !is_remote_client && state.attach_escape.is_none() {
-        catalog_reload::watch_profiles(event_tx.clone(), should_quit.clone());
+        session_threads.register(catalog_reload::watch_profiles(
+            event_tx.clone(),
+            should_quit.clone(),
+            session_threads.wake_signal(),
+        ));
     }
 
     // This (foreground) client owns the prefix ASCII input-source switch
@@ -1172,15 +1278,17 @@ async fn run_client_loop(
                     }
                     let events = crate::raw_input::parse_framed_input(&data);
                     if crate::raw_input::events_require_host_mode_refresh(&events) {
-                        refresh_host_mouse_capture(
-                            state.mouse_capture_active,
-                            host_sgr_pixels_active.load(Ordering::Acquire),
-                        );
-                        refresh_host_keyboard_protocol(
-                            _terminal_guard,
-                            state.keyboard_report_all_active,
-                            false,
-                        );
+                        if let Some(guard) = terminal_guard {
+                            refresh_host_mouse_capture(
+                                state.mouse_capture_active,
+                                host_sgr_pixels_active.load(Ordering::Acquire),
+                            );
+                            refresh_host_keyboard_protocol(
+                                guard,
+                                state.keyboard_report_all_active,
+                                false,
+                            );
+                        }
                     }
                     let (outcome, frame) = {
                         let shell = state.shell.as_mut().expect("checked shell mode");

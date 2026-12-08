@@ -16,8 +16,26 @@ use super::ClientLoopEvent;
 use crate::input::WindowsKeyRecord;
 
 #[cfg(windows)]
+pub(super) struct ConsoleInputHandle {
+    raw: windows_sys::Win32::Foundation::HANDLE,
+    owned: bool,
+}
+
+#[cfg(windows)]
+impl Drop for ConsoleInputHandle {
+    fn drop(&mut self) {
+        if self.owned {
+            // SAFETY: `raw` was opened exclusively via `CreateFileW("CONIN$", ...)`.
+            unsafe {
+                windows_sys::Win32::Foundation::CloseHandle(self.raw);
+            }
+        }
+    }
+}
+
+#[cfg(windows)]
 pub(super) fn raw_console_reader_loop(
-    handle: windows_sys::Win32::Foundation::HANDLE,
+    handle: ConsoleInputHandle,
     event_tx: mpsc::Sender<ClientLoopEvent>,
     should_quit: &Arc<AtomicBool>,
     host_color_query_sent: bool,
@@ -34,7 +52,7 @@ pub(super) fn raw_console_reader_loop(
 
     while !should_quit.load(Ordering::Acquire) {
         let mut trace = windows_input_trace_enabled().then(WindowsInputTraceBatch::default);
-        match windows_console_input_items(handle, &mut mapper, trace.as_mut()) {
+        match windows_console_input_items(handle.raw, should_quit, &mut mapper, trace.as_mut()) {
             WindowsInputItems::Items(items) => {
                 process_platform_input_items(items, &mut pump, &mut handoff, trace.as_mut());
             }
@@ -108,9 +126,9 @@ fn push_platform_input_events(
 #[cfg(windows)]
 /// The console input buffer: standard input when it is the console, otherwise
 /// the attached console's `CONIN$` (stdin redirected, e.g. mintty).
-pub(super) fn console_input_handle() -> std::io::Result<windows_sys::Win32::Foundation::HANDLE> {
+pub(super) fn console_input_handle() -> std::io::Result<ConsoleInputHandle> {
     use windows_sys::Win32::Foundation::{
-        GENERIC_READ, GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE,
+        CloseHandle, GENERIC_READ, GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE,
     };
     use windows_sys::Win32::Storage::FileSystem::{
         CreateFileW, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
@@ -127,11 +145,13 @@ pub(super) fn console_input_handle() -> std::io::Result<windows_sys::Win32::Foun
     // SAFETY: querying the process standard input handle has no preconditions.
     let stdin: HANDLE = unsafe { GetStdHandle(STD_INPUT_HANDLE) };
     if is_console(stdin) {
-        return Ok(stdin);
+        return Ok(ConsoleInputHandle {
+            raw: stdin,
+            owned: false,
+        });
     }
     let name: Vec<u16> = "CONIN$".encode_utf16().chain(Some(0)).collect();
-    // SAFETY: `name` is NUL-terminated and outlives the call; the handle is owned
-    // by the reader for the rest of the process.
+    // SAFETY: `name` is NUL-terminated and outlives the call; closed on drop via `ConsoleInputHandle`.
     let conin = unsafe {
         CreateFileW(
             name.as_ptr(),
@@ -144,9 +164,19 @@ pub(super) fn console_input_handle() -> std::io::Result<windows_sys::Win32::Foun
         )
     };
     if is_console(conin) {
-        Ok(conin)
+        Ok(ConsoleInputHandle {
+            raw: conin,
+            owned: true,
+        })
     } else {
-        Err(std::io::Error::last_os_error())
+        let err = std::io::Error::last_os_error();
+        if !conin.is_null() && conin != INVALID_HANDLE_VALUE {
+            // SAFETY: valid non-console handle opened above.
+            unsafe {
+                CloseHandle(conin);
+            }
+        }
+        Err(err)
     }
 }
 
@@ -264,16 +294,27 @@ fn windows_mouse_motion_can_replace(
 #[cfg(windows)]
 fn windows_console_input_items(
     handle: windows_sys::Win32::Foundation::HANDLE,
+    should_quit: &AtomicBool,
     mapper: &mut WindowsInputMapper,
     mut trace: Option<&mut WindowsInputTraceBatch>,
 ) -> WindowsInputItems {
     const WAIT_OBJECT_0: u32 = 0;
     const WAIT_TIMEOUT: u32 = 258;
 
+    if should_quit.load(Ordering::Acquire) {
+        return WindowsInputItems::Closed;
+    }
+
     match unsafe { windows_sys::Win32::System::Threading::WaitForSingleObject(handle, 10) } {
         WAIT_OBJECT_0 => {}
         WAIT_TIMEOUT => return WindowsInputItems::Idle,
         _ => return WindowsInputItems::Closed,
+    }
+
+    // Re-check before consuming records so a cancelled TUI session never steals keys
+    // meant for the next terminal session or host shell.
+    if should_quit.load(Ordering::Acquire) {
+        return WindowsInputItems::Closed;
     }
 
     let mut records = [windows_sys::Win32::System::Console::INPUT_RECORD::default(); 64];

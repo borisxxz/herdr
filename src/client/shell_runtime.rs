@@ -723,11 +723,6 @@ pub(super) fn finish_client_shell_input(
     if let Some(next_mode) = outcome.switch_display_mode {
         state.pending_switch_mode = Some(next_mode);
         let _ = write_to_server(endpoints, &ClientMessage::Detach);
-        if let Some(sink) = state.gui_sink.as_ref() {
-            if next_mode == DisplayMode::Tui {
-                sink.request_switch_to_tui();
-            }
-        }
         return Ok(true);
     }
     if outcome.detach {

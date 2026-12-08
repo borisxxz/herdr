@@ -327,7 +327,7 @@ impl ClientShellState {
         let mobile_navigate_panel = !layout.mobile_header.is_empty()
             && self.mode == ClientShellMode::Navigate
             && self.endpoint_error.is_none();
-        let mode_bar = if mobile_navigate_panel || self.overlay.is_some() {
+        let rendered_mode_bar = if mobile_navigate_panel || self.overlay.is_some() {
             None
         } else {
             render::render_mode_bar(
@@ -341,6 +341,8 @@ impl ClientShellState {
                 &self.config.palette,
             )
         };
+        let mode_bar = rendered_mode_bar.map(|bar| bar.area);
+        let mut ime_cursor = rendered_mode_bar.and_then(|bar| bar.ime_cursor);
         if mode_bar == Some(layout.tab_bar) {
             self.hits.tabs.clear();
             self.hits.new_tab = Rect::default();
@@ -735,12 +737,20 @@ impl ClientShellState {
         }
         if self.endpoint_status(&self.active_endpoint_id) != Some(ClientEndpointStatus::Online) {
             frame.cursor = None;
+            ime_cursor = None;
             self.hits.panes.clear();
             self.hits.pane_splits.clear();
             self.hits.popup = None;
         }
+        if self.overlay.is_some() {
+            ime_cursor = None;
+        }
         let graphics = self.compose_graphics(layout, &occlusion);
-        Some(crate::client::frame_output::ComposedFrame { frame, graphics })
+        Some(crate::client::frame_output::ComposedFrame {
+            frame,
+            graphics,
+            ime_cursor,
+        })
     }
 }
 

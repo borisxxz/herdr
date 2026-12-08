@@ -11,12 +11,19 @@ use base64::Engine as _;
 pub(crate) struct ComposedFrame {
     pub(crate) frame: FrameData,
     pub(crate) graphics: GraphicsOutput,
+    /// Optional GUI IME insertion anchor (col, row) when the active input bar
+    /// renders its own caret while `frame.cursor` is hidden (e.g. copy-mode search).
+    pub(crate) ime_cursor: Option<(u16, u16)>,
 }
 
 impl From<FrameData> for ComposedFrame {
     fn from(mut frame: FrameData) -> Self {
         let graphics = GraphicsOutput::from_bytes(std::mem::take(&mut frame.graphics));
-        Self { frame, graphics }
+        Self {
+            frame,
+            graphics,
+            ime_cursor: None,
+        }
     }
 }
 

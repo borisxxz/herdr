@@ -321,6 +321,7 @@ impl GridRenderer {
     pub(super) fn render(
         &mut self,
         frame: &FrameData,
+        ime_cursor: Option<(u16, u16)>,
         preedit: &ImePreedit,
         width_px: u32,
         height_px: u32,
@@ -359,12 +360,10 @@ impl GridRenderer {
 
         let prev_cursor = self.prev_frame.as_ref().and_then(|f| f.cursor.clone());
         let cursor = frame.cursor.clone();
+        let ime_anchor = ime_cursor.or_else(|| cursor.as_ref().map(|c| (c.x, c.y)));
         let preedit_changed = *preedit != self.prev_preedit;
-        let cur_preedit_row = (!preedit.text.is_empty()).then(|| {
-            cursor
-                .as_ref()
-                .map_or(0, |c| c.y.min(frame.height.saturating_sub(1)))
-        });
+        let cur_preedit_row = (!preedit.text.is_empty())
+            .then(|| ime_anchor.map_or(0, |(_, y)| y.min(frame.height.saturating_sub(1))));
 
         let cw = self.cell_width;
         let ch = self.cell_height;
@@ -383,7 +382,7 @@ impl GridRenderer {
                 let cursor_touched = (prev_cursor != cursor)
                     && (prev_cursor.as_ref().is_some_and(|c| c.y == row_u16)
                         || cursor.as_ref().is_some_and(|c| c.y == row_u16));
-                let preedit_touched = preedit_changed
+                let preedit_touched = (preedit_changed || self.prev_preedit_row != cur_preedit_row)
                     && (self.prev_preedit_row == Some(row_u16) || cur_preedit_row == Some(row_u16));
                 let preedit_active_here = cur_preedit_row == Some(row_u16);
                 cells_changed || cursor_touched || preedit_touched || preedit_active_here
@@ -501,15 +500,13 @@ impl GridRenderer {
         }
 
         let ime_rect = if !preedit.text.is_empty() {
-            let anchor_col = cursor
-                .as_ref()
-                .map_or(0, |c| c.x.min(frame.width.saturating_sub(1)));
+            let anchor_col = ime_anchor.map_or(0, |(x, _)| x.min(frame.width.saturating_sub(1)));
             let anchor_row = cur_preedit_row.unwrap_or(0);
             self.draw_ime_preedit(preedit, anchor_col, anchor_row, default_fg)
         } else {
-            cursor.as_ref().map(|c| {
-                let cx = u32::from(c.x.min(frame.width.saturating_sub(1))).saturating_mul(cw);
-                let cy = u32::from(c.y.min(frame.height.saturating_sub(1))).saturating_mul(ch);
+            ime_anchor.map(|(x, y)| {
+                let cx = u32::from(x.min(frame.width.saturating_sub(1))).saturating_mul(cw);
+                let cy = u32::from(y.min(frame.height.saturating_sub(1))).saturating_mul(ch);
                 PixelRect {
                     x: cx as i32,
                     y: cy as i32,
@@ -1651,5 +1648,49 @@ mod tests {
             };
             assert_eq!(buf[outer_idx], 0, "outer corner of {ch} should be rounded");
         }
+    }
+
+    #[test]
+    fn ime_cursor_override_anchors_ime_when_frame_cursor_is_hidden() {
+        let mut renderer = GridRenderer::new(&crate::config::GuiConfig::default(), 1.0, true);
+        let (cw, ch) = renderer.cell_size();
+        let cols = 40u16;
+        let rows = 10u16;
+        let width_px = u32::from(cols) * cw;
+        let height_px = u32::from(rows) * ch;
+        let mut target = vec![0u32; (width_px * height_px) as usize];
+        let buf = ratatui::buffer::Buffer::empty(ratatui::layout::Rect::new(0, 0, cols, rows));
+        let frame = FrameData::from_ratatui_buffer_with_hyperlinks(&buf, None, &[]);
+
+        let anchor = (12u16, 9u16);
+        let rect = renderer
+            .render(
+                &frame,
+                Some(anchor),
+                &ImePreedit::default(),
+                width_px,
+                height_px,
+                &mut target,
+            )
+            .expect("ime rect should be reported from ime_cursor");
+        assert_eq!(rect.x, (u32::from(anchor.0) * cw) as i32);
+        assert_eq!(rect.y, (u32::from(anchor.1) * ch) as i32);
+
+        let preedit = ImePreedit {
+            text: "搜索".to_string(),
+            cursor_bytes: None,
+        };
+        let preedit_rect = renderer
+            .render(
+                &frame,
+                Some(anchor),
+                &preedit,
+                width_px,
+                height_px,
+                &mut target,
+            )
+            .expect("preedit rect should be reported at search bar anchor");
+        assert_eq!(preedit_rect.y, (u32::from(anchor.1) * ch) as i32);
+        assert!(preedit_rect.x >= (u32::from(anchor.0) * cw) as i32);
     }
 }

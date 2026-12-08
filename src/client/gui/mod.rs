@@ -22,9 +22,26 @@ pub(crate) enum GuiWake {
     Config,
     Cursor,
     Bell,
+    #[cfg(feature = "gui")]
     SwitchToTui,
     #[cfg(feature = "gui")]
     WorkerExited(Option<String>),
+}
+
+/// Session-tagged wake event posted to the reused `winit` `EventLoop`.
+///
+/// Tagging each wake with the active GUI session ID guarantees that any late event
+/// posted by a finishing worker can never leak into a subsequent GUI session.
+#[cfg(feature = "gui")]
+#[derive(Debug, Clone)]
+struct GuiWakeEvent {
+    session_id: u64,
+    kind: GuiWake,
+}
+
+#[cfg(feature = "gui")]
+fn wake_belongs_to_session(active_session_id: u64, event: &GuiWakeEvent) -> bool {
+    event.session_id == active_session_id
 }
 
 /// OS mouse cursor shape requested by the client shell for the GUI window.
@@ -78,6 +95,7 @@ pub(crate) struct GuiSurfaceColors {
 struct PendingGuiFrame {
     frame: FrameData,
     colors: Option<GuiSurfaceColors>,
+    ime_cursor: Option<(u16, u16)>,
 }
 
 /// Non-blocking sink owned by `ClientState` when rendering into a GUI window.
@@ -106,12 +124,21 @@ impl GuiSink {
         }
     }
 
-    pub(crate) fn present(&self, frame: FrameData, colors: Option<GuiSurfaceColors>) -> bool {
+    pub(crate) fn present(
+        &self,
+        frame: FrameData,
+        colors: Option<GuiSurfaceColors>,
+        ime_cursor: Option<(u16, u16)>,
+    ) -> bool {
         let mut guard = self
             .latest_frame
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        *guard = Some(PendingGuiFrame { frame, colors });
+        *guard = Some(PendingGuiFrame {
+            frame,
+            colors,
+            ime_cursor,
+        });
         drop(guard);
         (self.wake)(GuiWake::Frame);
         true
@@ -157,6 +184,7 @@ impl GuiSink {
         (self.wake)(GuiWake::Bell);
     }
 
+    #[cfg(feature = "gui")]
     pub(crate) fn request_switch_to_tui(&self) {
         (self.wake)(GuiWake::SwitchToTui);
     }
@@ -230,7 +258,9 @@ pub(crate) enum GuiExit {
 #[derive(Default)]
 pub(crate) struct GuiSessionHost {
     #[cfg(feature = "gui")]
-    event_loop: Option<winit::event_loop::EventLoop<GuiWake>>,
+    event_loop: Option<winit::event_loop::EventLoop<GuiWakeEvent>>,
+    #[cfg(feature = "gui")]
+    next_session_id: u64,
 }
 
 #[cfg(not(feature = "gui"))]
@@ -269,7 +299,7 @@ impl GuiSessionHost {
         }
 
         if self.event_loop.is_none() {
-            match EventLoop::<GuiWake>::with_user_event().build() {
+            match EventLoop::<GuiWakeEvent>::with_user_event().build() {
                 Ok(created) => self.event_loop = Some(created),
                 Err(err) => {
                     return GuiExit::InitFailed(format!(
@@ -285,14 +315,17 @@ impl GuiSessionHost {
             );
         };
 
+        self.next_session_id = self.next_session_id.saturating_add(1);
+        let session_id = self.next_session_id;
         let proxy = event_loop.create_proxy();
-        let sink = GuiSink::new(move |wake| {
-            let _ = proxy.send_event(wake);
+        let sink = GuiSink::new(move |kind| {
+            let _ = proxy.send_event(GuiWakeEvent { session_id, kind });
         });
         let (input_tx, input_rx) = tokio::sync::mpsc::unbounded_channel();
         let should_quit = Arc::new(AtomicBool::new(false));
 
         let mut app = GuiApp {
+            session_id,
             gui_config: gui_config.clone(),
             default_title,
             sink: sink.clone(),
@@ -307,6 +340,7 @@ impl GuiSessionHost {
             surface_size: (0, 0),
             renderer: None,
             current_frame: None,
+            current_ime_cursor: None,
             grid_size: (80, 24),
             modifiers: winit::keyboard::ModifiersState::empty(),
             last_mouse_cell: (0, 0),
@@ -358,6 +392,7 @@ impl GuiSessionHost {
 
 #[cfg(feature = "gui")]
 struct GuiApp<F> {
+    session_id: u64,
     gui_config: crate::config::GuiConfig,
     default_title: String,
     sink: GuiSink,
@@ -375,6 +410,7 @@ struct GuiApp<F> {
     surface_size: (u32, u32),
     renderer: Option<renderer::GridRenderer>,
     current_frame: Option<FrameData>,
+    current_ime_cursor: Option<(u16, u16)>,
     grid_size: (u16, u16),
     modifiers: winit::keyboard::ModifiersState,
     last_mouse_cell: (u16, u16),
@@ -421,7 +457,12 @@ impl<F> GuiApp<F> {
     }
 
     fn render_now(&mut self) {
-        if let Some(PendingGuiFrame { frame, colors }) = self.sink.take_latest_frame() {
+        if let Some(PendingGuiFrame {
+            frame,
+            colors,
+            ime_cursor,
+        }) = self.sink.take_latest_frame()
+        {
             if let Some(renderer) = self.renderer.as_mut() {
                 renderer.set_theme_colors(colors);
             }
@@ -439,6 +480,7 @@ impl<F> GuiApp<F> {
                 }
             }
             self.current_frame = Some(frame);
+            self.current_ime_cursor = ime_cursor;
         }
         let (Some(window), Some(surface), Some(renderer)) = (
             self.window.as_ref(),
@@ -470,7 +512,14 @@ impl<F> GuiApp<F> {
             }
         };
         let ime_rect = if let Some(frame) = self.current_frame.as_ref() {
-            renderer.render(frame, &self.preedit, size.width, size.height, &mut buffer)
+            renderer.render(
+                frame,
+                self.current_ime_cursor,
+                &self.preedit,
+                size.width,
+                size.height,
+                &mut buffer,
+            )
         } else {
             renderer.render_blank(size.width, size.height, &mut buffer);
             None
@@ -491,7 +540,7 @@ impl<F> GuiApp<F> {
 }
 
 #[cfg(feature = "gui")]
-impl<F> winit::application::ApplicationHandler<GuiWake> for GuiApp<F>
+impl<F> winit::application::ApplicationHandler<GuiWakeEvent> for GuiApp<F>
 where
     F: FnOnce(GuiWorkerBootstrap) -> std::thread::JoinHandle<()>,
 {
@@ -596,8 +645,11 @@ where
         window.request_redraw();
     }
 
-    fn user_event(&mut self, event_loop: &winit::event_loop::ActiveEventLoop, event: GuiWake) {
-        match event {
+    fn user_event(&mut self, event_loop: &winit::event_loop::ActiveEventLoop, event: GuiWakeEvent) {
+        if !wake_belongs_to_session(self.session_id, &event) {
+            return;
+        }
+        match event.kind {
             GuiWake::Frame => {
                 if let Some(window) = self.window.as_ref() {
                     window.request_redraw();
@@ -651,14 +703,18 @@ where
                 }
             }
             GuiWake::SwitchToTui => {
-                self.exit_reason = Some(GuiExit::SwitchToTui);
+                if self.exit_reason.is_none() {
+                    self.exit_reason = Some(GuiExit::SwitchToTui);
+                }
                 event_loop.exit();
             }
             GuiWake::WorkerExited(error) => {
-                self.exit_reason = Some(match error {
-                    Some(msg) => GuiExit::WorkerError(msg),
-                    None => GuiExit::Detached,
-                });
+                if self.exit_reason.is_none() {
+                    self.exit_reason = Some(match error {
+                        Some(msg) => GuiExit::WorkerError(msg),
+                        None => GuiExit::Detached,
+                    });
+                }
                 event_loop.exit();
             }
         }
@@ -1199,5 +1255,24 @@ mod tests {
                 y: None,
             })
         );
+    }
+
+    #[test]
+    fn stale_session_wake_events_are_ignored() {
+        let stale_switch = GuiWakeEvent {
+            session_id: 1,
+            kind: GuiWake::SwitchToTui,
+        };
+        let stale_exit = GuiWakeEvent {
+            session_id: 1,
+            kind: GuiWake::WorkerExited(None),
+        };
+        let current_switch = GuiWakeEvent {
+            session_id: 2,
+            kind: GuiWake::SwitchToTui,
+        };
+        assert!(!wake_belongs_to_session(2, &stale_switch));
+        assert!(!wake_belongs_to_session(2, &stale_exit));
+        assert!(wake_belongs_to_session(2, &current_switch));
     }
 }

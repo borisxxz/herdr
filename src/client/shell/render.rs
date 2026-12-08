@@ -32,6 +32,12 @@ pub(in crate::client::shell) fn render_sidebar_background(
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct RenderedModeBar {
+    pub(super) area: Rect,
+    pub(super) ime_cursor: Option<(u16, u16)>,
+}
+
 pub(super) fn render_mode_bar(
     buffer: &mut Buffer,
     pane_area: Rect,
@@ -41,7 +47,7 @@ pub(super) fn render_mode_bar(
     update_available: bool,
     keybinds: &LiveKeybindConfig,
     palette: &Palette,
-) -> Option<Rect> {
+) -> Option<RenderedModeBar> {
     if (mode == ClientShellMode::Terminal && endpoint_error.is_none()) || pane_area.is_empty() {
         return None;
     }
@@ -155,19 +161,24 @@ pub(super) fn render_mode_bar(
                         bar.width.saturating_sub(prefix + footer_width),
                         1,
                     );
-                    if let Some(cursor) = text_editor::render(
+                    let ime_cursor = text_editor::render(
                         buffer,
                         field,
                         &prompt.query,
                         Style::default().fg(palette.text).bg(palette.panel_bg),
-                    ) {
+                    )
+                    .map(|cursor| {
                         buffer[(cursor.x, cursor.y)]
                             .set_style(Style::default().fg(palette.panel_bg).bg(palette.text));
-                    }
+                        (cursor.x, cursor.y)
+                    });
                     if footer_width > 0 {
                         buffer.set_string(bar.right() - footer_width, bar.y, footer, base);
                     }
-                    return Some(bar);
+                    return Some(RenderedModeBar {
+                        area: bar,
+                        ime_cursor,
+                    });
                 } else {
                     let select = if copy_mode.selection.is_some() {
                         crate::i18n::tr("selecting")
@@ -239,7 +250,10 @@ pub(super) fn render_mode_bar(
                 .add_modifier(Modifier::BOLD),
         );
     }
-    Some(bar)
+    Some(RenderedModeBar {
+        area: bar,
+        ime_cursor: None,
+    })
 }
 
 pub(super) struct ShellRenderState<'a> {

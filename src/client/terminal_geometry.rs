@@ -139,6 +139,7 @@ pub(super) fn resize_poll_loop(
     pixel_geometry_fallback: bool,
     reported_cell_size: &AtomicU64,
     should_quit: &Arc<AtomicBool>,
+    wake: &super::SessionWakeSignal,
 ) {
     crate::platform::watch_terminal_resize_signal();
     let mut last_size = (
@@ -149,7 +150,9 @@ pub(super) fn resize_poll_loop(
         initial_pixel_geometry_exact,
     );
     while !should_quit.load(Ordering::Acquire) {
-        std::thread::sleep(Duration::from_millis(100));
+        if wake.wait_for(Duration::from_millis(100)) || should_quit.load(Ordering::Acquire) {
+            break;
+        }
         let signalled = crate::platform::take_terminal_resize_signal();
         let new_size = match current_terminal_geometry(
             pixel_geometry_enabled,

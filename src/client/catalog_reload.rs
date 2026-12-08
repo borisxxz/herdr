@@ -3,7 +3,8 @@ use super::*;
 pub(super) fn watch_profiles(
     event_tx: tokio::sync::mpsc::Sender<ClientLoopEvent>,
     should_quit: Arc<AtomicBool>,
-) {
+    wake: SessionWakeSignal,
+) -> std::thread::JoinHandle<()> {
     // One bounded read per second per client, independent of rendering and pane count.
     std::thread::spawn(move || {
         let mut previous = None;
@@ -18,9 +19,11 @@ pub(super) fn watch_profiles(
                     break;
                 }
             }
-            std::thread::sleep(Duration::from_secs(1));
+            if wake.wait_for(Duration::from_secs(1)) {
+                break;
+            }
         }
-    });
+    })
 }
 
 // Only called between surface handoffs: removing a source must not invalidate an in-flight

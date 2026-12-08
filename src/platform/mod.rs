@@ -173,7 +173,8 @@ impl ChildExitReason {
 
 #[cfg(unix)]
 pub(crate) use unix_common::{
-    classify_child_exit, poll_fd_readable, read_fd, shared_ssh_control_path,
+    classify_child_exit, create_wake_pipe, poll_fd_or_wake, poll_fd_readable, read_fd,
+    shared_ssh_control_path, signal_wake_pipe, PollWakeOutcome,
 };
 
 #[cfg(not(any(unix, windows)))]
