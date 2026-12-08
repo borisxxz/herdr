@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [0.10.5] - 2026-12-08
+
+Fork release. Entries of fork releases are written in chinese, because these releases are made for chinese-speaking users.
+
+### Fixed
+- 修复编辑 TOML 内联表时可能静默改动同一内联表中三引号字符串（如 `note = """CSV "left,right" example"""`）内容的问题：`src/config/io.rs` 新增支持全部四种 TOML 1.0 字符串语法（`"""..."""`、`'''...'''`、`"..."`、`'...'` 含最多 5 连引号闭合规则）的扫描器，并改为仅替换目标键值的字节区间（完全不动相邻兄弟项原文字节）；同步在 `src/cli.rs`（`channel set`、`config reset-keys`）与 `src/config/write.rs` 落盘前新增整表语义一致性校验，确保除预期目标键外其余所有键解析值与写前完全一致。
+- 完善 Windows 便携版手动升级指引（应用内更新提示、`herdr update` 命令行提示及中英文 README）：明确提醒用户在覆盖便携目录前先保存窗格中的工作，并停止由此 `herdr.exe` 启动的默认及命名后台服务（如 `herdr server stop` 与 `herdr --session <名称> server stop`；说明仅分离会话仍会占用 `herdr.exe` 导致无法覆盖写入）。
+
 ## [0.10.4] - 2026-12-08
 
 Fork release. Entries of fork releases are written in chinese, because these releases are made for chinese-speaking users.

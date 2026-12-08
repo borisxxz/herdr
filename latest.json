@@ -1,16 +1,27 @@
 {
-  "version": "0.10.4",
-  "notes": "v0.10.4 稳定修复版：扩展 Windows 便携版自更新保护以覆盖 XDG 目录与 HERDR_PORTABLE=1 方式、修复复用 winit 事件循环在上一轮 WaitUntil 退场后下一轮 GUI 空闲空转的问题、统一 reset-keys 与配置编辑器的 UTF-8 BOM 归一化与写后校验，并支持点分兄弟键与内联表的 TOML 原地更新。",
+  "version": "0.10.5",
+  "notes": "v0.10.5 稳定修复版：修复编辑 TOML 内联表时可能静默改动同行三引号字符串的问题（全面支持 TOML 1.0 四种字符串语法、按字节区间原地替换，并在配置写盘前新增整表语义一致性校验），并完善 Windows 便携版手动升级提示以明确提醒先保存工作并停止默认及命名后台服务。",
   "assets": {
     "windows-x86_64": {
-      "url": "https://cnb.cool/boris007/herdr/-/releases/download/v0.10.4/herdr-v0.10.4-windows-x86_64.zip",
-      "fallback_url": "https://github.com/borisxxz/herdr/releases/download/v0.10.4/herdr-v0.10.4-windows-x86_64.zip"
+      "url": "https://cnb.cool/boris007/herdr/-/releases/download/v0.10.5/herdr-v0.10.5-windows-x86_64.zip",
+      "fallback_url": "https://github.com/borisxxz/herdr/releases/download/v0.10.5/herdr-v0.10.5-windows-x86_64.zip"
     }
   },
   "sha256": {
-    "windows-x86_64": "7ec4dfa8c1ec15263a526d39904f90d523682585c4c24502f66f88e4d299ad51"
+    "windows-x86_64": "61939ddd4ac304053b50c6afe122c0af1f78def50423eb4ade08726d5b0ddd88"
   },
   "releases": {
+    "0.10.4": {
+      "assets": {
+        "windows-x86_64": {
+          "url": "https://cnb.cool/boris007/herdr/-/releases/download/v0.10.4/herdr-v0.10.4-windows-x86_64.zip",
+          "fallback_url": "https://github.com/borisxxz/herdr/releases/download/v0.10.4/herdr-v0.10.4-windows-x86_64.zip"
+        }
+      },
+      "sha256": {
+        "windows-x86_64": "7ec4dfa8c1ec15263a526d39904f90d523682585c4c24502f66f88e4d299ad51"
+      }
+    },
     "0.10.3": {
       "assets": {
         "windows-x86_64": {
