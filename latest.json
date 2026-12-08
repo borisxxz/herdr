@@ -1,16 +1,27 @@
 {
-  "version": "0.10.2",
-  "notes": "v0.10.2 稳定修复版：修复 Linux/macOS 编译阻断、Windows 二次切入 GUI 可能立即退回 TUI、TUI 切换后旧输入/轮询线程未回收、Windows 便携版 herdr update 写入系统目录与 PATH、GUI 复制模式搜索栏中文 IME 定位、TOML 语言配置写盘校验、远程连接丢失 --tui、远程清单 HTTP 200 损坏正文回退、latest.json 历史版本归档与安装器 junction 目录边界校验等 10 项问题。",
+  "version": "0.10.3",
+  "notes": "v0.10.3 稳定修复版：彻底补齐 Linux/macOS 跨平台编译与零告警门禁（修复 Unix 初始输入分支两处残留 stdin_read_ready 及跨平台类型/告警问题）、加固合法 TOML 表头与多行字符串编辑及写后语义校验（修复带引号表头 [\"update\"] 与多行字符串内伪表头误写），并修复 GUI 初始化失败时隐藏窗口延迟销毁问题。",
   "assets": {
     "windows-x86_64": {
-      "url": "https://cnb.cool/boris007/herdr/-/releases/download/v0.10.2/herdr-v0.10.2-windows-x86_64.zip",
-      "fallback_url": "https://github.com/borisxxz/herdr/releases/download/v0.10.2/herdr-v0.10.2-windows-x86_64.zip"
+      "url": "https://cnb.cool/boris007/herdr/-/releases/download/v0.10.3/herdr-v0.10.3-windows-x86_64.zip",
+      "fallback_url": "https://github.com/borisxxz/herdr/releases/download/v0.10.3/herdr-v0.10.3-windows-x86_64.zip"
     }
   },
   "sha256": {
-    "windows-x86_64": "bc4acbcb8cf5c7769a9e3baa29cca6010faa3d6dc54a31a678f5a36771cd636d"
+    "windows-x86_64": "e27c88c92c52b6b883f08e46ca41354f3c993246391e046dad0a652f5d839558"
   },
   "releases": {
+    "0.10.2": {
+      "assets": {
+        "windows-x86_64": {
+          "url": "https://cnb.cool/boris007/herdr/-/releases/download/v0.10.2/herdr-v0.10.2-windows-x86_64.zip",
+          "fallback_url": "https://github.com/borisxxz/herdr/releases/download/v0.10.2/herdr-v0.10.2-windows-x86_64.zip"
+        }
+      },
+      "sha256": {
+        "windows-x86_64": "bc4acbcb8cf5c7769a9e3baa29cca6010faa3d6dc54a31a678f5a36771cd636d"
+      }
+    },
     "0.10.1": {
       "assets": {
         "windows-x86_64": {

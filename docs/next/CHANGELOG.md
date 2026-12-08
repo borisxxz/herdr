@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## [0.10.3] - 2026-12-08
+
+Fork release. Entries of fork releases are written in chinese, because these releases are made for chinese-speaking users.
+
+### Fixed
+- 修复 Linux 与 macOS 残留编译阻断及跨平台告警：将 `src/client/input.rs` 中 `#[cfg(unix)]` 初始输入缓冲分支剩余的两处 `stdin_read_ready` 调用迁移至 `stdin_read_ready_or_wake`（分别处理超时与会话唤醒），同步修复 `src/update.rs` Unix 分支 `E0308` 类型错误及 `src/client/mod.rs`、`src/config.rs`、`src/platform/gui_env.rs` 等跨平台告警；全量 Linux (`x86_64-unknown-linux-gnu`)、macOS (`aarch64-apple-darwin`) 与 Windows (`x86_64-pc-windows-msvc`) 默认及 `--no-default-features` 双配置 `cargo clippy -- -D warnings` 全部通过。
+- 修复合法 TOML 配置文件可能被改错位置或误写的问题：`src/config/io.rs` 引入状态化词法扫描器以跟踪 `"""` / `'''` 多行字符串与多行数组/内联表边界，并使用 `toml::from_str` 语义解析表头与带引号/点分键（支持 `["update"]`、`['update']` 等合法表头，不再误改多行字符串内部的 `[update]` 文本）；`src/config/write.rs` 与 `herdr channel set` 在落盘前新增写后语义校验，确保目标键值实际生效后才覆盖文件。
+- 修复 GUI 窗口已创建但图形上下文或绘图表面初始化失败时隐藏窗口可能延迟销毁的问题：`GuiSessionHost` 在触发窗口退场时记录待销毁窗口的 `WindowId` 与 500ms 安全上限，在 `about_to_wait` 中等待对应 `WindowEvent::Destroyed` 到达后再退出 `run_app_on_demand`（并补齐真实 Win32 `IsWindow(hwnd) == 0` 回归验证）。
+
 ## [0.10.2] - 2026-12-08
 
 Fork release. Entries of fork releases are written in chinese, because these releases are made for chinese-speaking users.

@@ -5857,7 +5857,7 @@ function Get-Process {
             .all(|asset| asset.fallback_url().is_some()));
 
         // Historical fork releases must stay resolvable for older clients deploying remotes.
-        for historical in ["0.10.0", "0.10.1"] {
+        for historical in ["0.10.0", "0.10.1", "0.10.2"] {
             let entry = manifest.release_for_version(historical).unwrap_or_else(|| {
                 panic!("the fork's latest.json should keep v{historical} in releases")
             });
