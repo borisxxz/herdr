@@ -1,16 +1,27 @@
 {
-  "version": "0.10.1",
-  "notes": "v0.10.1 中文版：更新检查/远程安装/安装脚本新增 CNB → GitHub 自动镜像回退；GUI 新增窗口与任务栏图标、窗口位置与尺寸记忆、文件拖拽粘贴、远端图片粘贴与拖拽桥接、原生鼠标光标与 Ctrl 链接即时高亮、失焦响铃提醒及抗锯齿真圆弧边框；中文模式下 --default-config 输出中文注释，交互确认支持输入 是/否，并更新主页与仓库链接指向本分支。",
+  "version": "0.10.2",
+  "notes": "v0.10.2 稳定修复版：修复 Linux/macOS 编译阻断、Windows 二次切入 GUI 可能立即退回 TUI、TUI 切换后旧输入/轮询线程未回收、Windows 便携版 herdr update 写入系统目录与 PATH、GUI 复制模式搜索栏中文 IME 定位、TOML 语言配置写盘校验、远程连接丢失 --tui、远程清单 HTTP 200 损坏正文回退、latest.json 历史版本归档与安装器 junction 目录边界校验等 10 项问题。",
   "assets": {
     "windows-x86_64": {
-      "url": "https://cnb.cool/boris007/herdr/-/releases/download/v0.10.1/herdr-v0.10.1-windows-x86_64.zip",
-      "fallback_url": "https://github.com/borisxxz/herdr/releases/download/v0.10.1/herdr-v0.10.1-windows-x86_64.zip"
+      "url": "https://cnb.cool/boris007/herdr/-/releases/download/v0.10.2/herdr-v0.10.2-windows-x86_64.zip",
+      "fallback_url": "https://github.com/borisxxz/herdr/releases/download/v0.10.2/herdr-v0.10.2-windows-x86_64.zip"
     }
   },
   "sha256": {
-    "windows-x86_64": "8181affb10c356551183ef604289229f272f4e3ae275813199061610d189924d"
+    "windows-x86_64": "bc4acbcb8cf5c7769a9e3baa29cca6010faa3d6dc54a31a678f5a36771cd636d"
   },
   "releases": {
+    "0.10.1": {
+      "assets": {
+        "windows-x86_64": {
+          "url": "https://cnb.cool/boris007/herdr/-/releases/download/v0.10.1/herdr-v0.10.1-windows-x86_64.zip",
+          "fallback_url": "https://github.com/borisxxz/herdr/releases/download/v0.10.1/herdr-v0.10.1-windows-x86_64.zip"
+        }
+      },
+      "sha256": {
+        "windows-x86_64": "8181affb10c356551183ef604289229f272f4e3ae275813199061610d189924d"
+      }
+    },
     "0.10.0": {
       "assets": {
         "windows-x86_64": {

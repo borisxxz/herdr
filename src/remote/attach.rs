@@ -5857,15 +5857,17 @@ function Get-Process {
             .all(|asset| asset.fallback_url().is_some()));
 
         // Historical fork releases must stay resolvable for older clients deploying remotes.
-        let v0100 = manifest
-            .release_for_version("0.10.0")
-            .expect("the fork's latest.json should keep v0.10.0 in releases");
-        assert!(v0100.assets.contains_key("windows-x86_64"));
-        assert!(v0100.sha256.contains_key("windows-x86_64"));
-        assert!(v0100
-            .assets
-            .values()
-            .all(|asset| asset.fallback_url().is_some()));
+        for historical in ["0.10.0", "0.10.1"] {
+            let entry = manifest.release_for_version(historical).unwrap_or_else(|| {
+                panic!("the fork's latest.json should keep v{historical} in releases")
+            });
+            assert!(entry.assets.contains_key("windows-x86_64"));
+            assert!(entry.sha256.contains_key("windows-x86_64"));
+            assert!(entry
+                .assets
+                .values()
+                .all(|asset| asset.fallback_url().is_some()));
+        }
     }
 
     #[test]

@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+## [0.10.2] - 2026-12-08
+
+Fork release. Entries of fork releases are written in chinese, because these releases are made for chinese-speaking users.
+
+### Fixed
+- 修复 Linux 与 macOS 编译阻断：补全 Unix 输入分支中 `terminal_guard: Option<&TerminalGuard>` 的解包调用（`src/client/mod.rs`）。
+- 修复 Windows 下二次进入原生 GUI 可能立即退回 TUI、以及从 GUI 切回 TUI 时旧 GUI 窗口因未消费 `DESTROY_MSG_ID` 而残留卡死在桌面的问题：移除 `finish_client_shell_input` 中提前发送的重复 `GuiWake::SwitchToTui`，统一由工作线程退出时发送一次，为 `GuiSessionHost` 增加会话代际过滤防止跨轮事件串扰，并在退出事件循环前先隐藏并释放窗口待 `WindowEvent::Destroyed` / `about_to_wait` 完成销毁。
+- 修复离开 TUI 切换至 GUI 后旧输入/尺寸/配置轮询线程未退出并可能抢读按键或泄漏线程的问题：新增每轮会话线程生命周期守卫（`SessionThreadGuard`），在恢复终端前完成取消、唤醒与 `join()`（Windows 校验退出标志再读控制台记录并正确释放自有 `CONIN$` 句柄，Unix 通过唤醒管道中断 `poll()`，轮询线程改为条件变量即时唤醒）。
+- 修复 Windows 便携版（存在 `herdr.portable` 标记）执行 `herdr update` 会调用系统安装器写入用户目录与 `PATH` 的问题：改为明确拦截并返回双语手动替换指引（保留 `herdr.portable` 与 `data/`），同步更新应用内更新提示文案。
+- 修复 GUI 复制模式按 `/` 或 `?` 搜索时中文 IME 预编辑串与候选框跑到左上角 `(0, 0)` 的问题：通过 `ComposedFrame.ime_cursor` 单独传递搜索栏插入点，在底层窗格光标隐藏时仍能精准锚定 IME。
+- 修复切换语言写配置文件时，遇到带引号键（`"language"` / `'language'`）、Tab 对齐或带注释节头导致重复插入键并写坏合法 TOML 的问题：改用 TOML 键语义匹配，并在覆盖写入前校验新内容为合法 TOML。
+- 修复配置 `ui.mode = "gui"` 时显式执行 `herdr --remote <主机> --tui` 丢失 `--tui` 导致子进程尝试打开 GUI 或无头退出的问题：远程客户端子进程改为显式传入 `client --tui`。
+- 修复远程安装清单回退遗漏“CNB 返回 HTTP 200 但正文为错误页或损坏 JSON”场景的问题：将清单下载与解析合并为单次尝试，失败即自动回退至 GitHub 镜像。
+- 修复 `latest.json` 缺少历史 `releases` 归档条目导致旧版客户端无法为新 Windows 远端自动部署的问题：在 `latest.json` 中保留 `0.10.0` 与 `0.10.1` 的双源资产与 SHA-256 摘要。
+- 修复 `distribution/install.ps1` `Set-ManagedJunction` 以裸字符串前缀判断归属可能误匹配同前缀目录（如 `releases-backup`）的问题：改为规范化完整路径（兼容 `\\?\` / `\??\` 前缀）后按目录边界校验。
+
 ## [0.10.1] - 2026-12-08
 
 Fork release. Entries of fork releases are written in chinese, because these releases are made for chinese-speaking users.
