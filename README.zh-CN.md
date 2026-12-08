@@ -80,21 +80,23 @@ New-Item -ItemType File -Path .\herdr.portable -Force | Out-Null
 .\herdr.exe          # 配置/会话/日志写入 .\data\config\herdr\，状态/缓存写入 .\data\state\herdr\
 ```
 
-- **环境变量方式（优先级高于 `herdr.portable`，也适用于早期版本）：**在 `herdr.exe` 同级新建 `herdr-portable.cmd`：
+- **环境变量方式（优先级高于 `herdr.portable`，也适用于早期版本）：**在 `herdr.exe` 同级新建 `herdr-portable.cmd`（显式设置 `HERDR_PORTABLE=1`，同时 `herdr.exe` 也会自动识别位于自身目录下的 `XDG_CONFIG_HOME` / `XDG_STATE_HOME` 以开启便携更新保护）：
 
 ```bat
 @echo off
 setlocal
 set "ROOT=%~dp0data"
+set "HERDR_PORTABLE=1"
 set "XDG_CONFIG_HOME=%ROOT%\config"
 set "XDG_STATE_HOME=%ROOT%\state"
 "%~dp0herdr.exe" %*
 ```
 
-- 两种方式共用相同的 `.\data\config\herdr\` 与 `.\data\state\herdr\` 目录结构，可无缝切换。若同时使用托管 worktree，请在 `.\data\config\herdr\config.toml` 中设置 `[worktrees] directory`。
+- 两种方式共用相同的 `.\data\config\herdr\` 与 `.\data\state\herdr\` 目录结构，可无缝切换，且都会禁用 `herdr update` 自动写入用户目录与 `PATH`。若同时使用托管 worktree，请在 `.\data\config\herdr\config.toml` 中设置 `[worktrees] directory`。
 - PowerShell 临时便携启动等价写法：
 
 ```powershell
+$env:HERDR_PORTABLE = "1"
 $env:XDG_CONFIG_HOME = "$PWD\data\config"
 $env:XDG_STATE_HOME = "$PWD\data\state"
 .\herdr.exe

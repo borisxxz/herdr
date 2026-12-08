@@ -382,6 +382,7 @@ impl GuiSessionHost {
             exit_reason: None,
         };
 
+        prepare_event_loop_for_session(event_loop);
         let run_result = event_loop.run_app_on_demand(&mut app);
 
         if let Some(geom) = app.saved_geometry {
@@ -413,6 +414,14 @@ impl GuiSessionHost {
         }
         GuiExit::Detached
     }
+}
+
+#[cfg(feature = "gui")]
+fn prepare_event_loop_for_session(event_loop: &winit::event_loop::EventLoop<GuiWakeEvent>) {
+    // A previous session's teardown may have left ControlFlow::WaitUntil(deadline) active on the
+    // reused EventLoop. Resetting to Wait prevents the next session from busy-spinning on an
+    // expired deadline in AboutToWait.
+    event_loop.set_control_flow(winit::event_loop::ControlFlow::Wait);
 }
 
 #[cfg(feature = "gui")]
@@ -601,6 +610,7 @@ where
         if self.window.is_some() || self.exiting {
             return;
         }
+        event_loop.set_control_flow(winit::event_loop::ControlFlow::Wait);
         let (default_w, default_h) = self.gui_config.effective_window_size();
         let (win_w, win_h) = self
             .saved_geometry
@@ -713,6 +723,7 @@ where
             AboutToWaitExitAction::ExitNow => {
                 self.pending_destroy_window_id = None;
                 self.pending_destroy_deadline = None;
+                event_loop.set_control_flow(winit::event_loop::ControlFlow::Wait);
                 event_loop.exit();
             }
             AboutToWaitExitAction::WaitUntil(deadline) => {
@@ -814,6 +825,7 @@ where
                 }
                 if self.exiting && self.window.is_none() && self.pending_destroy_window_id.is_none()
                 {
+                    event_loop.set_control_flow(winit::event_loop::ControlFlow::Wait);
                     event_loop.exit();
                 }
             }
@@ -1385,10 +1397,10 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
-    fn windows_init_failure_destroys_created_hwnd_before_event_loop_returns() {
+    fn windows_init_failure_destroys_hwnd_and_reused_event_loop_stays_idle() {
         use winit::application::ApplicationHandler;
         use winit::event::WindowEvent;
-        use winit::event_loop::{ActiveEventLoop, EventLoop};
+        use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
         use winit::platform::run_on_demand::EventLoopExtRunOnDemand as _;
         use winit::platform::windows::EventLoopBuilderExtWindows as _;
         use winit::raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
@@ -1397,14 +1409,21 @@ mod tests {
             return;
         }
 
+        // winit permits only one EventLoop per process, so exercise both init-failure HWND
+        // teardown (Round 1) and reused-EventLoop idle ControlFlow reset (Round 2) in sequence.
         let mut event_loop = EventLoop::<GuiWakeEvent>::with_user_event()
             .with_any_thread(true)
             .build()
             .expect("build Windows winit EventLoop on test thread");
+        let proxy = event_loop.create_proxy();
 
+        // Round 1: simulate softbuffer failure after window creation; enter WaitUntil(deadline)
+        // during teardown and exit on Destroyed without resetting control flow in the handler so
+        // Round 2 directly verifies prepare_event_loop_for_session.
         struct InitFailProbe {
             exiting: bool,
             created_hwnd: Option<isize>,
+            entered_wait_until: bool,
             pending_destroy_window_id: Option<winit::window::WindowId>,
             pending_destroy_deadline: Option<std::time::Instant>,
             destroyed_seen: bool,
@@ -1426,7 +1445,6 @@ mod tests {
                         self.created_hwnd = Some(win32.hwnd.get());
                     }
                 }
-                // Simulate softbuffer Context/Surface creation failure right after window creation.
                 let window_id = window.id();
                 window.set_visible(false);
                 drop(window);
@@ -1434,7 +1452,7 @@ mod tests {
                 self.exiting = true;
                 self.pending_destroy_window_id = Some(window_id);
                 self.pending_destroy_deadline =
-                    Some(std::time::Instant::now() + std::time::Duration::from_millis(500));
+                    Some(std::time::Instant::now() + std::time::Duration::from_millis(20));
             }
 
             fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
@@ -1452,8 +1470,8 @@ mod tests {
                         event_loop.exit();
                     }
                     AboutToWaitExitAction::WaitUntil(deadline) => {
-                        event_loop
-                            .set_control_flow(winit::event_loop::ControlFlow::WaitUntil(deadline));
+                        self.entered_wait_until = true;
+                        event_loop.set_control_flow(ControlFlow::WaitUntil(deadline));
                     }
                 }
             }
@@ -1480,16 +1498,22 @@ mod tests {
         let mut probe = InitFailProbe {
             exiting: false,
             created_hwnd: None,
+            entered_wait_until: false,
             pending_destroy_window_id: None,
             pending_destroy_deadline: None,
             destroyed_seen: false,
             exit_reason: None,
         };
+        prepare_event_loop_for_session(&event_loop);
         event_loop
             .run_app_on_demand(&mut probe)
             .expect("run_app_on_demand should exit cleanly");
 
         let hwnd = probe.created_hwnd.expect("should capture Win32 HWND");
+        assert!(
+            probe.entered_wait_until,
+            "round 1 must enter the WaitUntil teardown branch to exercise control-flow reset"
+        );
         assert!(
             probe.destroyed_seen,
             "WindowEvent::Destroyed must arrive before returning from init failure"
@@ -1501,6 +1525,80 @@ mod tests {
         assert_eq!(
             still_alive, 0,
             "Win32 HWND must already be destroyed when run_app_on_demand returns to TUI"
+        );
+
+        // Ensure Round 1's WaitUntil deadline has definitely expired before starting Round 2.
+        std::thread::sleep(std::time::Duration::from_millis(30));
+
+        // Round 2: sit idle for 150ms with no input and verify prepare_event_loop_for_session
+        // prevents AboutToWait from busy-spinning on Round 1's expired WaitUntil deadline.
+        struct Round2IdleProbe {
+            window: Option<Arc<winit::window::Window>>,
+            about_to_wait_calls: usize,
+            woken: bool,
+        }
+
+        impl ApplicationHandler<GuiWakeEvent> for Round2IdleProbe {
+            fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+                if self.window.is_some() {
+                    return;
+                }
+                let attrs = winit::window::Window::default_attributes()
+                    .with_title("herdr-reuse-round2")
+                    .with_visible(false)
+                    .with_inner_size(winit::dpi::LogicalSize::new(320u32, 200u32));
+                self.window = Some(Arc::new(
+                    event_loop
+                        .create_window(attrs)
+                        .expect("create round2 window"),
+                ));
+            }
+
+            fn about_to_wait(&mut self, _event_loop: &ActiveEventLoop) {
+                self.about_to_wait_calls += 1;
+            }
+
+            fn user_event(&mut self, event_loop: &ActiveEventLoop, _event: GuiWakeEvent) {
+                self.woken = true;
+                self.window = None;
+                event_loop.set_control_flow(ControlFlow::Wait);
+                event_loop.exit();
+            }
+
+            fn window_event(
+                &mut self,
+                _event_loop: &ActiveEventLoop,
+                _window_id: winit::window::WindowId,
+                _event: WindowEvent,
+            ) {
+            }
+        }
+
+        let wake_thread = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(150));
+            let _ = proxy.send_event(GuiWakeEvent {
+                session_id: 2,
+                kind: GuiWake::SwitchToTui,
+            });
+        });
+
+        let mut round2 = Round2IdleProbe {
+            window: None,
+            about_to_wait_calls: 0,
+            woken: false,
+        };
+        prepare_event_loop_for_session(&event_loop);
+        event_loop
+            .run_app_on_demand(&mut round2)
+            .expect("round 2 exits cleanly");
+        wake_thread.join().expect("wake thread joins");
+
+        assert!(round2.woken, "round 2 should exit on scheduled wake event");
+        assert!(
+            round2.about_to_wait_calls <= 20,
+            "reused EventLoop spun {} times in 150ms idle (round1 WaitUntil={})",
+            round2.about_to_wait_calls,
+            probe.entered_wait_until
         );
     }
 }

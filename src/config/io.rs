@@ -21,6 +21,8 @@ const KNOWN_TOP_LEVEL_CONFIG_KEYS: &[&str] = &[
 ];
 
 const PORTABLE_MARKER_FILE: &str = "herdr.portable";
+#[cfg(windows)]
+const PORTABLE_ENV_VAR: &str = "HERDR_PORTABLE";
 
 pub fn app_dir_name() -> &'static str {
     if cfg!(debug_assertions) {
@@ -39,19 +41,110 @@ fn portable_sub_dir_for_exe(exe_path: Option<&Path>, bucket: &str) -> Option<Pat
 }
 
 #[cfg(windows)]
-pub(crate) fn is_portable_install_for_exe(exe_path: Option<&Path>) -> bool {
+fn env_flag_is_truthy(value: Option<&std::ffi::OsStr>) -> bool {
+    value.and_then(std::ffi::OsStr::to_str).is_some_and(|raw| {
+        matches!(
+            raw.trim().to_ascii_lowercase().as_str(),
+            "1" | "true" | "yes" | "on"
+        )
+    })
+}
+
+#[cfg(windows)]
+fn normalize_windows_path_for_prefix(path: &Path) -> PathBuf {
+    let abs = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .map(|cwd| cwd.join(path))
+            .unwrap_or_else(|_| path.to_path_buf())
+    };
+    let mut tail = Vec::new();
+    let mut probe = abs.as_path();
+    let resolved_base = loop {
+        if let Ok(canon) = std::fs::canonicalize(probe) {
+            break canon;
+        }
+        match (probe.parent(), probe.file_name()) {
+            (Some(parent), Some(name)) => {
+                tail.push(name.to_os_string());
+                probe = parent;
+            }
+            _ => break abs.clone(),
+        }
+    };
+    let mut combined = resolved_base;
+    for part in tail.into_iter().rev() {
+        combined.push(part);
+    }
+    let raw = combined.to_string_lossy();
+    let stripped = raw
+        .strip_prefix(r"\\?\UNC\")
+        .map(|rest| format!(r"\\{rest}"))
+        .or_else(|| raw.strip_prefix(r"\\?\").map(str::to_owned))
+        .unwrap_or_else(|| raw.into_owned());
+    let mut out = PathBuf::new();
+    for comp in Path::new(&stripped).components() {
+        match comp {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                out.pop();
+            }
+            other => out.push(other.as_os_str()),
+        }
+    }
+    out
+}
+
+#[cfg(windows)]
+fn path_is_within_dir(candidate: &Path, dir: &Path) -> bool {
+    let dir_norm = normalize_windows_path_for_prefix(dir);
+    let cand_norm = normalize_windows_path_for_prefix(candidate);
+    let dir_comps: Vec<String> = dir_norm
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().to_ascii_lowercase())
+        .collect();
+    let cand_comps: Vec<String> = cand_norm
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().to_ascii_lowercase())
+        .collect();
+    !dir_comps.is_empty()
+        && cand_comps.len() >= dir_comps.len()
+        && cand_comps[..dir_comps.len()] == dir_comps[..]
+}
+
+#[cfg(windows)]
+fn is_portable_install_with_env(
+    exe_path: Option<&Path>,
+    portable_env: Option<&std::ffi::OsStr>,
+    xdg_config_home: Option<&std::ffi::OsStr>,
+    xdg_state_home: Option<&std::ffi::OsStr>,
+) -> bool {
+    if env_flag_is_truthy(portable_env) {
+        return true;
+    }
     let Some(exe_dir) = exe_path.and_then(Path::parent) else {
         return false;
     };
-    exe_dir.join(PORTABLE_MARKER_FILE).exists()
+    if exe_dir.join(PORTABLE_MARKER_FILE).exists() {
+        return true;
+    }
+    [xdg_config_home, xdg_state_home]
+        .into_iter()
+        .flatten()
+        .filter(|val| !val.is_empty())
+        .any(|val| path_is_within_dir(Path::new(val), exe_dir))
 }
 
 #[cfg(windows)]
 pub(crate) fn is_portable_install() -> bool {
-    let Ok(exe) = std::env::current_exe() else {
-        return false;
-    };
-    is_portable_install_for_exe(Some(exe.as_path()))
+    let exe = std::env::current_exe().ok();
+    is_portable_install_with_env(
+        exe.as_deref(),
+        std::env::var_os(PORTABLE_ENV_VAR).as_deref(),
+        std::env::var_os("XDG_CONFIG_HOME").as_deref(),
+        std::env::var_os("XDG_STATE_HOME").as_deref(),
+    )
 }
 
 fn portable_sub_dir(bucket: &str) -> Option<PathBuf> {
@@ -157,7 +250,7 @@ fn normalize_utf8_bom(content: &str) -> String {
     normalized
 }
 
-pub(super) fn read_optional_config(path: &Path) -> std::io::Result<Option<String>> {
+pub(crate) fn read_optional_config(path: &Path) -> std::io::Result<Option<String>> {
     match std::fs::read_to_string(path) {
         Ok(content) => Ok(Some(normalize_utf8_bom(&content))),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -877,8 +970,259 @@ fn skip_multiline_continuation(lines: &[&str], index: &mut usize, mut state: Tom
     }
 }
 
+fn collect_statement_lines<'a>(
+    lines: &[&'a str],
+    index: &mut usize,
+    first_line: &'a str,
+    mut state: TomlScanState,
+) -> Vec<&'a str> {
+    let mut collected = vec![first_line];
+    while !state.is_statement_start() && *index < lines.len() {
+        let next_line = lines[*index];
+        collected.push(next_line);
+        state = state.advance(next_line);
+        *index += 1;
+    }
+    collected
+}
+
+fn split_assignment_lhs_rhs(statement: &str) -> Option<(&str, &str)> {
+    let mut in_double = false;
+    let mut in_single = false;
+    let mut escaped = false;
+    let mut eq_pos = None;
+    for (idx, ch) in statement.char_indices() {
+        if in_double {
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == '"' {
+                in_double = false;
+            }
+        } else if in_single {
+            if ch == '\'' {
+                in_single = false;
+            }
+        } else {
+            match ch {
+                '"' => in_double = true,
+                '\'' => in_single = true,
+                '#' => break,
+                '=' => {
+                    eq_pos = Some(idx);
+                    break;
+                }
+                _ => {}
+            }
+        }
+    }
+    let eq = eq_pos?;
+    let after_eq = &statement[eq + 1..];
+    let lead_ws = after_eq.len() - after_eq.trim_start().len();
+    Some((&statement[..eq + 1 + lead_ws], &after_eq[lead_ws..]))
+}
+
+fn split_value_and_trailing_comment(rest: &str) -> (&str, &str) {
+    let mut in_double = false;
+    let mut in_single = false;
+    let mut escaped = false;
+    for (idx, ch) in rest.char_indices() {
+        if in_double {
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == '"' {
+                in_double = false;
+            }
+        } else if in_single {
+            if ch == '\'' {
+                in_single = false;
+            }
+        } else {
+            match ch {
+                '"' => in_double = true,
+                '\'' => in_single = true,
+                '#' => {
+                    let val = rest[..idx].trim_end();
+                    return (val, &rest[val.len()..]);
+                }
+                _ => {}
+            }
+        }
+    }
+    (rest.trim_end(), "")
+}
+
+fn split_inline_table_entries(inner: &str) -> Option<Vec<String>> {
+    if inner.trim().is_empty() {
+        return Some(Vec::new());
+    }
+    let mut entries = Vec::new();
+    let mut in_double = false;
+    let mut in_single = false;
+    let mut escaped = false;
+    let mut brace_depth = 0usize;
+    let mut bracket_depth = 0usize;
+    let mut start = 0usize;
+
+    for (idx, ch) in inner.char_indices() {
+        if in_double {
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == '"' {
+                in_double = false;
+            }
+        } else if in_single {
+            if ch == '\'' {
+                in_single = false;
+            }
+        } else {
+            match ch {
+                '"' => in_double = true,
+                '\'' => in_single = true,
+                '{' => brace_depth += 1,
+                '}' => brace_depth = brace_depth.checked_sub(1)?,
+                '[' => bracket_depth += 1,
+                ']' => bracket_depth = bracket_depth.checked_sub(1)?,
+                ',' if brace_depth == 0 && bracket_depth == 0 => {
+                    let seg = inner[start..idx].trim();
+                    if seg.is_empty() {
+                        return None;
+                    }
+                    entries.push(seg.to_string());
+                    start = idx + 1;
+                }
+                _ => {}
+            }
+        }
+    }
+    if in_double || in_single || brace_depth != 0 || bracket_depth != 0 {
+        return None;
+    }
+    let last = inner[start..].trim();
+    if last.is_empty() {
+        return None;
+    }
+    entries.push(last.to_string());
+    Some(entries)
+}
+
+fn format_inline_table_entries(entries: &[String]) -> String {
+    if entries.is_empty() {
+        "{}".to_string()
+    } else {
+        format!("{{ {} }}", entries.join(", "))
+    }
+}
+
+fn upsert_inline_table_path(
+    inline_src: &str,
+    remaining_path: &[&str],
+    value: &str,
+) -> Option<String> {
+    if remaining_path.is_empty() || !inline_src.starts_with('{') || !inline_src.ends_with('}') {
+        return None;
+    }
+    let mut entries = split_inline_table_entries(&inline_src[1..inline_src.len() - 1])?;
+
+    if remaining_path.len() == 1 {
+        let target = remaining_path[0];
+        let mut replaced = false;
+        for entry in &mut entries {
+            if toml_assignment_matches_path(entry, &[target]) {
+                *entry = format!("{target} = {value}");
+                replaced = true;
+                break;
+            }
+        }
+        if !replaced {
+            entries.push(format!("{target} = {value}"));
+        }
+        return Some(format_inline_table_entries(&entries));
+    }
+
+    let head = remaining_path[0];
+    let tail = &remaining_path[1..];
+    for entry in &mut entries {
+        if toml_assignment_matches_path(entry, remaining_path) {
+            *entry = format!("{} = {value}", remaining_path.join("."));
+            return Some(format_inline_table_entries(&entries));
+        }
+        if toml_assignment_matches_path(entry, &[head]) {
+            let (lhs_prefix, rhs) = split_assignment_lhs_rhs(entry)?;
+            let updated_sub = upsert_inline_table_path(rhs.trim(), tail, value)?;
+            *entry = format!("{lhs_prefix}{updated_sub}");
+            return Some(format_inline_table_entries(&entries));
+        }
+    }
+    entries.push(format!("{} = {value}", remaining_path.join(".")));
+    Some(format_inline_table_entries(&entries))
+}
+
+fn try_upsert_inline_table_assignment(
+    statement: &str,
+    remaining_path: &[&str],
+    value: &str,
+) -> Option<String> {
+    let (lhs_prefix, rest) = split_assignment_lhs_rhs(statement)?;
+    let (rhs, trailing_comment) = split_value_and_trailing_comment(rest);
+    if !rhs.starts_with('{') || !rhs.ends_with('}') {
+        return None;
+    }
+    let updated_inline = upsert_inline_table_path(rhs, remaining_path, value)?;
+    let candidate = format!("{lhs_prefix}{updated_inline}{trailing_comment}");
+    toml::from_str::<toml::Table>(&candidate).ok()?;
+    Some(candidate)
+}
+
+fn remove_inline_table_path(inline_src: &str, remaining_path: &[&str]) -> Option<String> {
+    if remaining_path.is_empty() || !inline_src.starts_with('{') || !inline_src.ends_with('}') {
+        return None;
+    }
+    let mut entries = split_inline_table_entries(&inline_src[1..inline_src.len() - 1])?;
+    if remaining_path.len() == 1 {
+        let target = remaining_path[0];
+        let before = entries.len();
+        entries.retain(|entry| !toml_assignment_matches_path(entry, &[target]));
+        return (entries.len() != before).then(|| format_inline_table_entries(&entries));
+    }
+    let head = remaining_path[0];
+    let tail = &remaining_path[1..];
+    let before = entries.len();
+    entries.retain(|entry| !toml_assignment_matches_path(entry, remaining_path));
+    if entries.len() != before {
+        return Some(format_inline_table_entries(&entries));
+    }
+    for entry in &mut entries {
+        if toml_assignment_matches_path(entry, &[head]) {
+            let (lhs_prefix, rhs) = split_assignment_lhs_rhs(entry)?;
+            let updated_sub = remove_inline_table_path(rhs.trim(), tail)?;
+            *entry = format!("{lhs_prefix}{updated_sub}");
+            return Some(format_inline_table_entries(&entries));
+        }
+    }
+    None
+}
+
+fn try_remove_inline_table_assignment(statement: &str, remaining_path: &[&str]) -> Option<String> {
+    let (lhs_prefix, rest) = split_assignment_lhs_rhs(statement)?;
+    let (rhs, trailing_comment) = split_value_and_trailing_comment(rest);
+    if !rhs.starts_with('{') || !rhs.ends_with('}') {
+        return None;
+    }
+    let updated_inline = remove_inline_table_path(rhs, remaining_path)?;
+    let candidate = format!("{lhs_prefix}{updated_inline}{trailing_comment}");
+    toml::from_str::<toml::Table>(&candidate).ok()?;
+    Some(candidate)
+}
+
 fn upsert_top_level_raw(content: &str, key: &str, replacement: &str) -> String {
-    let lines: Vec<&str> = content.lines().collect();
+    let normalized = normalize_utf8_bom(content);
+    let lines: Vec<&str> = normalized.lines().collect();
     let mut result = Vec::with_capacity(lines.len() + 1);
     let mut scan_state = TomlScanState::default();
     let mut in_section = false;
@@ -940,11 +1284,12 @@ pub fn upsert_section_bool(content: &str, section: &str, key: &str, value: bool)
 }
 
 pub fn remove_section_key(content: &str, section: &str, key: &str) -> String {
+    let normalized = normalize_utf8_bom(content);
     let section_path: Vec<&str> = section.split('.').collect();
     let mut full_path = section_path.clone();
     full_path.push(key);
 
-    let lines: Vec<&str> = content.lines().collect();
+    let lines: Vec<&str> = normalized.lines().collect();
     let mut result = Vec::new();
     let mut scan_state = TomlScanState::default();
     let mut current_table: Option<TomlTableHeader> = None;
@@ -965,30 +1310,46 @@ pub fn remove_section_key(content: &str, section: &str, key: &str) -> String {
                 continue;
             }
 
-            let matches = match current_table.as_ref() {
-                None => toml_assignment_matches_path(trimmed, &full_path),
-                Some(header) if !header.is_array => {
-                    let prefix_matches = header.path.len() <= section_path.len()
-                        && header
-                            .path
-                            .iter()
-                            .zip(section_path.iter())
-                            .all(|(actual, want)| actual == want);
-                    if prefix_matches {
-                        let mut expected: Vec<&str> = section_path[header.path.len()..].to_vec();
-                        expected.push(key);
-                        toml_assignment_matches_path(trimmed, &expected)
-                    } else {
-                        false
+            let table_prefix: Option<&[String]> = match current_table.as_ref() {
+                None => Some(&[][..]),
+                Some(header) if !header.is_array => Some(header.path.as_slice()),
+                Some(_) => None,
+            };
+            if let (Some(table_prefix), Some(rel_path)) =
+                (table_prefix, toml_assignment_path(trimmed))
+            {
+                let abs_path: Vec<&str> = table_prefix
+                    .iter()
+                    .map(String::as_str)
+                    .chain(rel_path.iter().map(String::as_str))
+                    .collect();
+                if abs_path == full_path {
+                    i += 1;
+                    skip_multiline_continuation(&lines, &mut i, next_state);
+                    scan_state = TomlScanState::default();
+                    continue;
+                }
+                if abs_path.len() <= section_path.len()
+                    && section_path[..abs_path.len()] == abs_path[..]
+                {
+                    let mut next_idx = i + 1;
+                    let stmt_lines =
+                        collect_statement_lines(&lines, &mut next_idx, line, next_state);
+                    let stmt = stmt_lines.join("\n");
+                    let remaining: Vec<&str> = section_path[abs_path.len()..]
+                        .iter()
+                        .copied()
+                        .chain(std::iter::once(key))
+                        .collect();
+                    if let Some(updated_stmt) =
+                        try_remove_inline_table_assignment(&stmt, &remaining)
+                    {
+                        result.push(updated_stmt);
+                        i = next_idx;
+                        scan_state = TomlScanState::default();
+                        continue;
                     }
                 }
-                Some(_) => false,
-            };
-            if matches {
-                i += 1;
-                skip_multiline_continuation(&lines, &mut i, next_state);
-                scan_state = TomlScanState::default();
-                continue;
             }
         }
 
@@ -1001,7 +1362,8 @@ pub fn remove_section_key(content: &str, section: &str, key: &str) -> String {
 }
 
 pub fn remove_keybinding_config_sections(content: &str) -> (String, bool) {
-    let lines: Vec<&str> = content.lines().collect();
+    let normalized = normalize_utf8_bom(content);
+    let lines: Vec<&str> = normalized.lines().collect();
     let mut result = Vec::new();
     let mut removed = false;
     let mut skipping_key_section = false;
@@ -1053,26 +1415,28 @@ pub fn remove_keybinding_config_sections(content: &str) -> (String, bool) {
     }
 
     let mut updated = result.join("\n");
-    if content.ends_with('\n') || !updated.is_empty() {
+    if normalized.ends_with('\n') || !updated.is_empty() {
         updated.push('\n');
     }
     (updated, removed)
 }
 
 fn upsert_section_raw(content: &str, section: &str, key: &str, value: &str) -> String {
+    let normalized = normalize_utf8_bom(content);
     let section_path: Vec<&str> = section.split('.').collect();
     let mut full_path = section_path.clone();
     full_path.push(key);
     let header_line = format!("[{section}]");
     let assignment = format!("{key} = {value}");
 
-    let lines: Vec<&str> = content.lines().collect();
+    let lines: Vec<&str> = normalized.lines().collect();
     let mut result = Vec::new();
     let mut scan_state = TomlScanState::default();
     let mut current_table: Option<TomlTableHeader> = None;
     let mut in_target_section = false;
     let mut found_target = false;
     let mut inserted = false;
+    let mut last_dotted_sibling: Option<(usize, String)> = None;
     let mut i = 0;
 
     while i < lines.len() {
@@ -1115,36 +1479,72 @@ fn upsert_section_raw(content: &str, section: &str, key: &str, value: &str) -> S
             }
 
             if !in_target_section && !inserted {
-                let dotted_replacement = match current_table.as_ref() {
-                    None if toml_assignment_matches_path(trimmed, &full_path) => {
-                        Some(format!("{section}.{key} = {value}"))
+                let table_prefix: Option<&[String]> = match current_table.as_ref() {
+                    None => Some(&[][..]),
+                    Some(header) if !header.is_array => Some(header.path.as_slice()),
+                    Some(_) => None,
+                };
+                if let (Some(table_prefix), Some(rel_path)) =
+                    (table_prefix, toml_assignment_path(trimmed))
+                {
+                    let abs_path: Vec<&str> = table_prefix
+                        .iter()
+                        .map(String::as_str)
+                        .chain(rel_path.iter().map(String::as_str))
+                        .collect();
+
+                    if abs_path == full_path {
+                        let relative_key = full_path[table_prefix.len()..].join(".");
+                        result.push(format!("{relative_key} = {value}"));
+                        found_target = true;
+                        inserted = true;
+                        i += 1;
+                        skip_multiline_continuation(&lines, &mut i, next_state);
+                        scan_state = TomlScanState::default();
+                        continue;
                     }
-                    Some(header) if !header.is_array && header.path.len() < section_path.len() => {
-                        let prefix_matches = header
-                            .path
+
+                    if abs_path.len() <= section_path.len()
+                        && section_path[..abs_path.len()] == abs_path[..]
+                    {
+                        let mut next_idx = i + 1;
+                        let stmt_lines =
+                            collect_statement_lines(&lines, &mut next_idx, line, next_state);
+                        let stmt = stmt_lines.join("\n");
+                        let remaining: Vec<&str> = section_path[abs_path.len()..]
                             .iter()
-                            .zip(section_path.iter())
-                            .all(|(actual, want)| actual == want);
-                        if prefix_matches {
-                            let mut expected: Vec<&str> =
-                                section_path[header.path.len()..].to_vec();
-                            expected.push(key);
-                            toml_assignment_matches_path(trimmed, &expected)
-                                .then(|| format!("{} = {value}", expected.join(".")))
-                        } else {
-                            None
+                            .copied()
+                            .chain(std::iter::once(key))
+                            .collect();
+                        if let Some(updated_stmt) =
+                            try_upsert_inline_table_assignment(&stmt, &remaining, value)
+                        {
+                            result.push(updated_stmt);
+                            found_target = true;
+                            inserted = true;
+                            i = next_idx;
+                            scan_state = TomlScanState::default();
+                            continue;
                         }
                     }
-                    _ => None,
-                };
-                if let Some(replacement) = dotted_replacement {
-                    result.push(replacement);
-                    found_target = true;
-                    inserted = true;
-                    i += 1;
-                    skip_multiline_continuation(&lines, &mut i, next_state);
-                    scan_state = TomlScanState::default();
-                    continue;
+
+                    if table_prefix.len() < section_path.len()
+                        && abs_path.len() > section_path.len()
+                        && abs_path[..section_path.len()] == section_path[..]
+                    {
+                        let mut next_idx = i + 1;
+                        let stmt_lines =
+                            collect_statement_lines(&lines, &mut next_idx, line, next_state);
+                        for stmt_line in stmt_lines {
+                            result.push(stmt_line.to_string());
+                        }
+                        let sibling_prefix = section_path[table_prefix.len()..].join(".");
+                        last_dotted_sibling =
+                            Some((result.len(), format!("{sibling_prefix}.{key} = {value}")));
+                        i = next_idx;
+                        scan_state = TomlScanState::default();
+                        continue;
+                    }
                 }
             }
         }
@@ -1155,11 +1555,15 @@ fn upsert_section_raw(content: &str, section: &str, key: &str, value: &str) -> S
     }
 
     if !found_target {
-        if !result.is_empty() && !result.last().is_some_and(|line| line.trim().is_empty()) {
-            result.push(String::new());
+        if let Some((insert_at, dotted_line)) = last_dotted_sibling {
+            result.insert(insert_at, dotted_line);
+        } else {
+            if !result.is_empty() && !result.last().is_some_and(|line| line.trim().is_empty()) {
+                result.push(String::new());
+            }
+            result.push(header_line);
+            result.push(assignment);
         }
-        result.push(header_line);
-        result.push(assignment);
     } else if in_target_section && !inserted {
         result.push(assignment);
     }
@@ -1803,5 +2207,159 @@ mouse_capture = false
         let parsed: toml::Table = toml::from_str(&updated).unwrap();
         assert_eq!(parsed["language"].as_str(), Some("zh"));
         assert_eq!(parsed["banner"].as_str(), Some("language = \"en\"\n"));
+    }
+
+    #[test]
+    fn upsert_section_value_handles_dotted_siblings_and_inline_tables() {
+        // 1. Dotted sibling without [update] table header must insert a dotted sibling key.
+        let dotted_only = "update.version_check = false\n";
+        let updated = upsert_section_value(dotted_only, "update", "channel", "\"stable\"");
+        let parsed: toml::Table = toml::from_str(&updated)
+            .unwrap_or_else(|err| panic!("invalid TOML: {updated:?}: {err}"));
+        assert_eq!(parsed["update"]["version_check"].as_bool(), Some(false));
+        assert_eq!(parsed["update"]["channel"].as_str(), Some("stable"));
+
+        // 2. Dotted sibling before another table must stay in root scope (before [ui]).
+        let dotted_before_section = "update.version_check = false\n\n[ui]\nmode = \"tui\"\n";
+        let updated =
+            upsert_section_value(dotted_before_section, "update", "channel", "\"stable\"");
+        let parsed: toml::Table = toml::from_str(&updated)
+            .unwrap_or_else(|err| panic!("invalid TOML: {updated:?}: {err}"));
+        assert_eq!(parsed["update"]["version_check"].as_bool(), Some(false));
+        assert_eq!(parsed["update"]["channel"].as_str(), Some("stable"));
+        assert_eq!(parsed["ui"]["mode"].as_str(), Some("tui"));
+
+        // 3. Inline table with existing channel must update channel in place and preserve siblings.
+        let inline_existing = "update = { channel = \"preview\", version_check = false } # keep\n";
+        let updated = upsert_section_value(inline_existing, "update", "channel", "\"stable\"");
+        assert!(updated.contains("# keep"), "comment lost: {updated:?}");
+        let parsed: toml::Table = toml::from_str(&updated)
+            .unwrap_or_else(|err| panic!("invalid TOML: {updated:?}: {err}"));
+        assert_eq!(parsed["update"]["channel"].as_str(), Some("stable"));
+        assert_eq!(parsed["update"]["version_check"].as_bool(), Some(false));
+
+        // 4. Inline table missing channel or empty inline table must insert inside `{ ... }`.
+        for input in [
+            "update = { version_check = false }\n",
+            "update = {}\n",
+            "\u{feff}update = { version_check = false }\n",
+        ] {
+            let updated = upsert_section_value(input, "update", "channel", "\"stable\"");
+            let parsed: toml::Table = toml::from_str(&updated)
+                .unwrap_or_else(|err| panic!("invalid TOML for {input:?} -> {updated:?}: {err}"));
+            assert_eq!(parsed["update"]["channel"].as_str(), Some("stable"));
+        }
+
+        // 5. Nested inline table and dotted sibling inside parent section.
+        let nested_inline = "ui = { toast = { enabled = true }, mode = \"gui\" }\n";
+        let updated = upsert_section_value(nested_inline, "ui.toast", "delivery", "\"herdr\"");
+        let updated = remove_section_key(&updated, "ui.toast", "enabled");
+        let parsed: toml::Table = toml::from_str(&updated)
+            .unwrap_or_else(|err| panic!("invalid TOML: {updated:?}: {err}"));
+        assert_eq!(parsed["ui"]["toast"]["delivery"].as_str(), Some("herdr"));
+        assert!(parsed["ui"]["toast"].get("enabled").is_none());
+        assert_eq!(parsed["ui"]["mode"].as_str(), Some("gui"));
+
+        let parent_dotted = "[ui]\ntoast.enabled = false\n";
+        let updated = upsert_section_value(parent_dotted, "ui.toast", "delivery", "\"herdr\"");
+        let parsed: toml::Table = toml::from_str(&updated)
+            .unwrap_or_else(|err| panic!("invalid TOML: {updated:?}: {err}"));
+        assert_eq!(parsed["ui"]["toast"]["enabled"].as_bool(), Some(false));
+        assert_eq!(parsed["ui"]["toast"]["delivery"].as_str(), Some("herdr"));
+    }
+
+    #[test]
+    fn remove_keybinding_config_sections_strips_leading_utf8_bom() {
+        let with_bom =
+            "\u{feff}[keys]\nprefix = \"ctrl+a\"\n\n[keys.indexed]\n1 = \"select_window_1\"\n\n[ui]\nmode = \"tui\"\n";
+        let (updated, removed) = remove_keybinding_config_sections(with_bom);
+        assert!(removed);
+        assert!(!updated.contains('\u{feff}'), "unexpected BOM: {updated:?}");
+        let parsed: toml::Table = toml::from_str(&updated)
+            .unwrap_or_else(|err| panic!("invalid TOML: {updated:?}: {err}"));
+        assert!(
+            !parsed.contains_key("keys"),
+            "keys should be completely removed: {updated:?}"
+        );
+        assert_eq!(parsed["ui"]["mode"].as_str(), Some("tui"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_portable_detection_covers_marker_env_and_exe_local_xdg() {
+        use std::ffi::OsStr;
+
+        let base = std::env::temp_dir().join(format!(
+            "herdr-portable-detect-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let app_dir = base.join("herdr");
+        let sibling_dir = base.join("herdr-backup");
+        std::fs::create_dir_all(&app_dir).unwrap();
+        std::fs::create_dir_all(&sibling_dir).unwrap();
+        let fake_exe = app_dir.join("herdr.exe");
+
+        // Plain unmanaged exe without marker/env/local-XDG is not portable.
+        assert!(!is_portable_install_with_env(
+            Some(&fake_exe),
+            None,
+            None,
+            None
+        ));
+
+        // Explicit HERDR_PORTABLE=1 enables portable protection regardless of XDG paths.
+        assert!(is_portable_install_with_env(
+            Some(&fake_exe),
+            Some(OsStr::new("1")),
+            None,
+            None
+        ));
+
+        // README herdr-portable.cmd XDG layout (even before `data\config` exists) enables protection.
+        let local_xdg = app_dir.join("data").join("config");
+        assert!(is_portable_install_with_env(
+            Some(&fake_exe),
+            None,
+            Some(local_xdg.as_os_str()),
+            None
+        ));
+        let local_state = app_dir.join("data").join("state");
+        assert!(is_portable_install_with_env(
+            Some(&fake_exe),
+            None,
+            None,
+            Some(local_state.as_os_str())
+        ));
+
+        // Sibling prefix directory (`herdr-backup`) and parent traversal must NOT false-positive.
+        let sibling_xdg = sibling_dir.join("data").join("config");
+        assert!(!is_portable_install_with_env(
+            Some(&fake_exe),
+            None,
+            Some(sibling_xdg.as_os_str()),
+            None
+        ));
+        let escaped_xdg = app_dir.join("..").join("herdr-backup").join("data");
+        assert!(!is_portable_install_with_env(
+            Some(&fake_exe),
+            None,
+            Some(escaped_xdg.as_os_str()),
+            None
+        ));
+
+        // Marker file `herdr.portable` enables protection.
+        std::fs::write(app_dir.join(PORTABLE_MARKER_FILE), b"").unwrap();
+        assert!(is_portable_install_with_env(
+            Some(&fake_exe),
+            None,
+            None,
+            None
+        ));
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

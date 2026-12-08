@@ -43,6 +43,7 @@ pub(crate) use self::io::is_portable_install;
 pub(crate) use self::keybinds::parse_key_combo;
 pub(crate) use self::write::{update_file_at, write_edit, ConfigEdit};
 pub(crate) use self::{
+    io::read_optional_config,
     io::upsert_top_level_bool,
     io::upsert_top_level_string,
     tab_bar::{

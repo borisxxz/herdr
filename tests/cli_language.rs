@@ -535,4 +535,132 @@ fn channel_set_stable_preserves_multiline_strings_and_updates_quoted_update_tabl
         Some("[update]\nchannel = \"inside\"\n")
     );
     assert_eq!(multi_parsed["update"]["channel"].as_str(), Some("stable"));
+
+    // Dotted sibling key without [update] table header.
+    let dotted_path = dir.root.join("dotted-config.toml");
+    std::fs::write(&dotted_path, "update.version_check = false\n").expect("write dotted toml");
+    let out3 = Command::new(&portable_exe)
+        .args(["channel", "set", "stable"])
+        .env("HERDR_LANGUAGE", "en")
+        .env("HERDR_CONFIG_PATH", &dotted_path)
+        .output()
+        .expect("run channel set stable on dotted sibling");
+    assert!(
+        stdout(&out3).contains("Herdr update channel set to stable"),
+        "stdout:\n{}\nstderr:\n{}",
+        stdout(&out3),
+        stderr(&out3)
+    );
+    let dotted_parsed: toml::Table =
+        toml::from_str(&std::fs::read_to_string(&dotted_path).expect("read dotted config"))
+            .expect("valid dotted TOML");
+    assert_eq!(
+        dotted_parsed["update"]["version_check"].as_bool(),
+        Some(false)
+    );
+    assert_eq!(dotted_parsed["update"]["channel"].as_str(), Some("stable"));
+
+    // Inline table representation.
+    let inline_path = dir.root.join("inline-config.toml");
+    std::fs::write(
+        &inline_path,
+        "update = { channel = \"preview\", version_check = false }\n",
+    )
+    .expect("write inline toml");
+    let out4 = Command::new(&portable_exe)
+        .args(["channel", "set", "stable"])
+        .env("HERDR_LANGUAGE", "en")
+        .env("HERDR_CONFIG_PATH", &inline_path)
+        .output()
+        .expect("run channel set stable on inline table");
+    assert!(
+        stdout(&out4).contains("Herdr update channel set to stable"),
+        "stdout:\n{}\nstderr:\n{}",
+        stdout(&out4),
+        stderr(&out4)
+    );
+    let inline_parsed: toml::Table =
+        toml::from_str(&std::fs::read_to_string(&inline_path).expect("read inline config"))
+            .expect("valid inline TOML");
+    assert_eq!(inline_parsed["update"]["channel"].as_str(), Some("stable"));
+    assert_eq!(
+        inline_parsed["update"]["version_check"].as_bool(),
+        Some(false)
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_xdg_and_env_portable_modes_refuse_self_update_without_marker_file() {
+    let dir = CliLanguageConfig::new();
+    let portable_exe = dir.root.join("herdr.exe");
+    let source_exe = std::path::Path::new(env!("CARGO_BIN_EXE_herdr"));
+    if std::fs::hard_link(source_exe, &portable_exe).is_err() {
+        std::fs::copy(source_exe, &portable_exe).expect("copy herdr binary");
+    }
+    // Deliberately do NOT create `herdr.portable`: test README's XDG script & HERDR_PORTABLE=1.
+    let xdg_cfg = dir.root.join("data").join("config");
+    let xdg_state = dir.root.join("data").join("state");
+    let xdg_out = Command::new(&portable_exe)
+        .arg("update")
+        .env("HERDR_LANGUAGE", "en")
+        .env("XDG_CONFIG_HOME", &xdg_cfg)
+        .env("XDG_STATE_HOME", &xdg_state)
+        .env_remove("HERDR_PORTABLE")
+        .env_remove("HERDR_CONFIG_PATH")
+        .env_remove("HERDR_SESSION")
+        .output()
+        .expect("run XDG portable herdr update");
+    assert_eq!(xdg_out.status.code(), Some(1), "{}", stderr(&xdg_out));
+    assert!(
+        stderr(&xdg_out).contains("self-update is disabled for Windows portable installs"),
+        "unexpected stderr:\n{}",
+        stderr(&xdg_out)
+    );
+
+    let env_out = Command::new(&portable_exe)
+        .arg("update")
+        .env("HERDR_LANGUAGE", "zh")
+        .env("HERDR_PORTABLE", "1")
+        .env_remove("XDG_CONFIG_HOME")
+        .env_remove("XDG_STATE_HOME")
+        .env_remove("HERDR_CONFIG_PATH")
+        .env_remove("HERDR_SESSION")
+        .output()
+        .expect("run HERDR_PORTABLE=1 herdr update");
+    assert_eq!(env_out.status.code(), Some(1), "{}", stderr(&env_out));
+    assert!(
+        stderr(&env_out).contains("Windows 便携版已禁用自动更新"),
+        "unexpected stderr:\n{}",
+        stderr(&env_out)
+    );
+}
+
+#[test]
+fn config_reset_keys_handles_utf8_bom_and_removes_first_keys_table() {
+    let dir = CliLanguageConfig::new();
+    let cfg_path = dir.root.join("bom-keys.toml");
+    std::fs::write(
+        &cfg_path,
+        b"\xEF\xBB\xBF[keys]\nprefix = \"ctrl+a\"\n\n[keys.indexed]\n1 = \"select_window_1\"\n\n[ui]\nmode = \"tui\"\n",
+    )
+    .expect("write BOM config");
+
+    let out = Command::new(env!("CARGO_BIN_EXE_herdr"))
+        .args(["config", "reset-keys"])
+        .env("HERDR_LANGUAGE", "en")
+        .env("HERDR_CONFIG_PATH", &cfg_path)
+        .env_remove("HERDR_SESSION")
+        .output()
+        .expect("run herdr config reset-keys");
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+
+    let written = std::fs::read_to_string(&cfg_path).expect("read reset config");
+    assert!(!written.contains('\u{feff}'), "unexpected BOM: {written:?}");
+    let parsed: toml::Table = toml::from_str(&written).expect("valid TOML after reset-keys");
+    assert!(
+        !parsed.contains_key("keys"),
+        "keys section must be gone after reset-keys:\n{written}"
+    );
+    assert_eq!(parsed["ui"]["mode"].as_str(), Some("tui"));
 }

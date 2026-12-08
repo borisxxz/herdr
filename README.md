@@ -81,21 +81,23 @@ New-Item -ItemType File -Path .\herdr.portable -Force | Out-Null
 .\herdr.exe          # config/sessions/logs -> .\data\config\herdr\, state/caches -> .\data\state\herdr\
 ```
 
-- **Environment-variable method (overrides `herdr.portable` and also works on earlier releases):** place a `herdr-portable.cmd` beside `herdr.exe`:
+- **Environment-variable method (overrides `herdr.portable` and also works on earlier releases):** place a `herdr-portable.cmd` beside `herdr.exe` (explicitly sets `HERDR_PORTABLE=1`; `herdr.exe` also detects `XDG_CONFIG_HOME` / `XDG_STATE_HOME` pointing inside its own folder to keep portable self-update protection active):
 
 ```bat
 @echo off
 setlocal
 set "ROOT=%~dp0data"
+set "HERDR_PORTABLE=1"
 set "XDG_CONFIG_HOME=%ROOT%\config"
 set "XDG_STATE_HOME=%ROOT%\state"
 "%~dp0herdr.exe" %*
 ```
 
-- Both methods use the exact same `.\data\config\herdr\` and `.\data\state\herdr\` layout. If you also use managed worktrees, set `[worktrees] directory` in `.\data\config\herdr\config.toml`.
+- Both methods use the exact same `.\data\config\herdr\` and `.\data\state\herdr\` layout and keep `herdr update` from installing into the user profile or modifying `PATH`. If you also use managed worktrees, set `[worktrees] directory` in `.\data\config\herdr\config.toml`.
 - PowerShell equivalent:
 
 ```powershell
+$env:HERDR_PORTABLE = "1"
 $env:XDG_CONFIG_HOME = "$PWD\data\config"
 $env:XDG_STATE_HOME = "$PWD\data\state"
 .\herdr.exe

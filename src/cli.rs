@@ -225,11 +225,7 @@ fn channel_set(args: &[String]) -> std::io::Result<i32> {
     }
 
     let path = crate::config::config_path();
-    let content = if path.exists() {
-        std::fs::read_to_string(&path)?
-    } else {
-        String::new()
-    };
+    let content = crate::config::read_optional_config(&path)?.unwrap_or_default();
     if let Err(err) = content.parse::<toml::Value>() {
         eprintln!(
             "{}",
@@ -439,7 +435,7 @@ fn config_reset_keys(args: &[String]) -> std::io::Result<i32> {
         return Ok(0);
     }
 
-    let content = std::fs::read_to_string(&path)?;
+    let content = crate::config::read_optional_config(&path)?.unwrap_or_default();
     let parsed = match content.parse::<toml::Value>() {
         Ok(value) => value,
         Err(err) => {
@@ -480,8 +476,24 @@ fn config_reset_keys(args: &[String]) -> std::io::Result<i32> {
         );
         return Ok(1);
     }
-    if let Err(err) = updated.parse::<toml::Value>() {
-        eprintln!("{}", keybinding_removal_rejected_error(&path, &err));
+    let updated_parsed = match updated.parse::<toml::Value>() {
+        Ok(value) => value,
+        Err(err) => {
+            eprintln!("{}", keybinding_removal_rejected_error(&path, &err));
+            return Ok(1);
+        }
+    };
+    if updated_parsed
+        .as_table()
+        .is_none_or(|updated_table| updated_table.contains_key("keys"))
+    {
+        eprintln!(
+            "{}",
+            crate::i18n::trf(
+                "could not safely remove keybinding config from {0} without rewriting comments; edit the file manually or remove the top-level keys setting.",
+                &[&path.display().to_string()]
+            )
+        );
         return Ok(1);
     }
 
