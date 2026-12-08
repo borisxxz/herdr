@@ -354,6 +354,7 @@ impl GuiSessionHost {
             cursor_inside: false,
             last_cursor_kind: GuiCursorKind::Default,
             saved_geometry: load_saved_window_geometry(),
+            exiting: false,
             exit_reason: None,
         };
 
@@ -424,6 +425,7 @@ struct GuiApp<F> {
     cursor_inside: bool,
     last_cursor_kind: GuiCursorKind,
     saved_geometry: Option<SavedWindowGeometry>,
+    exiting: bool,
     exit_reason: Option<GuiExit>,
 }
 
@@ -453,6 +455,24 @@ impl<F> GuiApp<F> {
                 cell_h,
                 false,
             ));
+        }
+    }
+
+    fn begin_exit(&mut self, event_loop: &winit::event_loop::ActiveEventLoop, reason: GuiExit) {
+        if self.exit_reason.is_none() {
+            self.exit_reason = Some(reason);
+        }
+        self.exiting = true;
+        self.surface = None;
+        self._context = None;
+        if let Some(window) = self.window.take() {
+            window.set_visible(false);
+            drop(window);
+            // Let `run_app_on_demand` drain `DESTROY_MSG_ID` (Windows) and fire
+            // `WindowEvent::Destroyed` / `about_to_wait` before `event_loop.exit()`,
+            // preventing a frozen ghost window from lingering after switching to TUI.
+        } else {
+            event_loop.exit();
         }
     }
 
@@ -545,7 +565,7 @@ where
     F: FnOnce(GuiWorkerBootstrap) -> std::thread::JoinHandle<()>,
 {
     fn resumed(&mut self, event_loop: &winit::event_loop::ActiveEventLoop) {
-        if self.window.is_some() {
+        if self.window.is_some() || self.exiting {
             return;
         }
         let (default_w, default_h) = self.gui_config.effective_window_size();
@@ -585,22 +605,27 @@ where
         let context = match softbuffer::Context::new(window.clone()) {
             Ok(context) => context,
             Err(err) => {
+                window.set_visible(false);
+                drop(window);
                 self.exit_reason = Some(GuiExit::InitFailed(format!(
                     "{}: {err}",
                     crate::i18n::tr("failed to initialize GUI graphics context")
                 )));
-                event_loop.exit();
+                self.exiting = true;
                 return;
             }
         };
         let surface = match softbuffer::Surface::new(&context, window.clone()) {
             Ok(surface) => surface,
             Err(err) => {
+                drop(context);
+                window.set_visible(false);
+                drop(window);
                 self.exit_reason = Some(GuiExit::InitFailed(format!(
                     "{}: {err}",
                     crate::i18n::tr("failed to create GUI drawing surface")
                 )));
-                event_loop.exit();
+                self.exiting = true;
                 return;
             }
         };
@@ -645,8 +670,14 @@ where
         window.request_redraw();
     }
 
+    fn about_to_wait(&mut self, event_loop: &winit::event_loop::ActiveEventLoop) {
+        if self.exiting && self.window.is_none() {
+            event_loop.exit();
+        }
+    }
+
     fn user_event(&mut self, event_loop: &winit::event_loop::ActiveEventLoop, event: GuiWakeEvent) {
-        if !wake_belongs_to_session(self.session_id, &event) {
+        if self.exiting || !wake_belongs_to_session(self.session_id, &event) {
             return;
         }
         match event.kind {
@@ -703,19 +734,14 @@ where
                 }
             }
             GuiWake::SwitchToTui => {
-                if self.exit_reason.is_none() {
-                    self.exit_reason = Some(GuiExit::SwitchToTui);
-                }
-                event_loop.exit();
+                self.begin_exit(event_loop, GuiExit::SwitchToTui);
             }
             GuiWake::WorkerExited(error) => {
-                if self.exit_reason.is_none() {
-                    self.exit_reason = Some(match error {
-                        Some(msg) => GuiExit::WorkerError(msg),
-                        None => GuiExit::Detached,
-                    });
-                }
-                event_loop.exit();
+                let reason = match error {
+                    Some(msg) => GuiExit::WorkerError(msg),
+                    None => GuiExit::Detached,
+                };
+                self.begin_exit(event_loop, reason);
             }
         }
     }
@@ -731,11 +757,15 @@ where
 
         match event {
             WindowEvent::CloseRequested => {
-                self.exit_reason = Some(GuiExit::Detached);
                 let _ = self
                     .input_tx
                     .send(super::events::ClientLoopEvent::GuiClosed);
-                event_loop.exit();
+                self.begin_exit(event_loop, GuiExit::Detached);
+            }
+            WindowEvent::Destroyed => {
+                if self.exiting {
+                    event_loop.exit();
+                }
             }
             WindowEvent::Resized(phys) => {
                 if let Some(renderer) = self.renderer.as_mut() {
