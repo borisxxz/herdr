@@ -1,16 +1,27 @@
 {
-  "version": "0.10.3",
-  "notes": "v0.10.3 稳定修复版：彻底补齐 Linux/macOS 跨平台编译与零告警门禁（修复 Unix 初始输入分支两处残留 stdin_read_ready 及跨平台类型/告警问题）、加固合法 TOML 表头与多行字符串编辑及写后语义校验（修复带引号表头 [\"update\"] 与多行字符串内伪表头误写），并修复 GUI 初始化失败时隐藏窗口延迟销毁问题。",
+  "version": "0.10.4",
+  "notes": "v0.10.4 稳定修复版：扩展 Windows 便携版自更新保护以覆盖 XDG 目录与 HERDR_PORTABLE=1 方式、修复复用 winit 事件循环在上一轮 WaitUntil 退场后下一轮 GUI 空闲空转的问题、统一 reset-keys 与配置编辑器的 UTF-8 BOM 归一化与写后校验，并支持点分兄弟键与内联表的 TOML 原地更新。",
   "assets": {
     "windows-x86_64": {
-      "url": "https://cnb.cool/boris007/herdr/-/releases/download/v0.10.3/herdr-v0.10.3-windows-x86_64.zip",
-      "fallback_url": "https://github.com/borisxxz/herdr/releases/download/v0.10.3/herdr-v0.10.3-windows-x86_64.zip"
+      "url": "https://cnb.cool/boris007/herdr/-/releases/download/v0.10.4/herdr-v0.10.4-windows-x86_64.zip",
+      "fallback_url": "https://github.com/borisxxz/herdr/releases/download/v0.10.4/herdr-v0.10.4-windows-x86_64.zip"
     }
   },
   "sha256": {
-    "windows-x86_64": "e27c88c92c52b6b883f08e46ca41354f3c993246391e046dad0a652f5d839558"
+    "windows-x86_64": "7ec4dfa8c1ec15263a526d39904f90d523682585c4c24502f66f88e4d299ad51"
   },
   "releases": {
+    "0.10.3": {
+      "assets": {
+        "windows-x86_64": {
+          "url": "https://cnb.cool/boris007/herdr/-/releases/download/v0.10.3/herdr-v0.10.3-windows-x86_64.zip",
+          "fallback_url": "https://github.com/borisxxz/herdr/releases/download/v0.10.3/herdr-v0.10.3-windows-x86_64.zip"
+        }
+      },
+      "sha256": {
+        "windows-x86_64": "e27c88c92c52b6b883f08e46ca41354f3c993246391e046dad0a652f5d839558"
+      }
+    },
     "0.10.2": {
       "assets": {
         "windows-x86_64": {

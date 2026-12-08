@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## [0.10.4] - 2026-12-08
+
+Fork release. Entries of fork releases are written in chinese, because these releases are made for chinese-speaking users.
+
+### Fixed
+- 修复 Windows 便携版通过 XDG 环境变量启动时绕过自更新保护的问题：`src/config/io.rs` 将便携安装判定扩展为同时识别 `herdr.portable` 标记文件、`HERDR_PORTABLE=1` 环境变量以及指向 `herdr.exe` 所在目录内部的 `XDG_CONFIG_HOME` / `XDG_STATE_HOME`（按规范路径目录边界匹配，不误匹配同前缀兄弟目录）；同步更新中英文 README 的 `herdr-portable.cmd` 与 PowerShell 便携启动示例显式设置 `HERDR_PORTABLE=1`。
+- 修复复用的 `winit` 事件循环在上一轮 GUI 退场设置 `ControlFlow::WaitUntil(deadline)` 后，下一轮 GUI 空闲时继承过期截止时间导致 `AboutToWait` 持续空转的问题：在每次进入 `run_app_on_demand` 前、进入 `resumed` 时以及退出循环前均恢复 `ControlFlow::Wait`（并补齐 Win32 单事件循环两轮顺序实测回归）。
+- 修复带 UTF-8 BOM 的配置文件执行 `herdr config reset-keys` 漏删首个 `[keys]` 表并报告假成功的问题：`src/cli.rs`（`reset-keys` 与 `channel set`）及 `src/config/io.rs` 全部配置编辑器统一先归一化 UTF-8 BOM，`reset-keys` 落盘前新增校验确保顶层 `keys` 已彻底消失。
+- 修复合法 TOML 使用点分兄弟键（如仅含 `update.version_check = false`）或内联表（如 `update = { channel = "preview", version_check = false }` / `update = { version_check = false }` / `update = {}`）时 `herdr channel set stable` 追加 `[update]` 触发重复表拒绝的问题：`src/config/io.rs` 改为按原配置表示方式就地补入点分兄弟键或原地更新内联表。
+
 ## [0.10.3] - 2026-12-08
 
 Fork release. Entries of fork releases are written in chinese, because these releases are made for chinese-speaking users.
