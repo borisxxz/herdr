@@ -29,7 +29,8 @@
 > - **Windows downloads (synced on both repos):** download `herdr-v0.10.6-windows-x86_64.zip` from [CNB Releases](https://cnb.cool/boris007/herdr/-/releases) or [GitHub Releases](https://github.com/borisxxz/herdr/releases) (identical archive with `herdr.exe` and the bundled Microsoft ConPTY runtime; SHA-256 in [latest.json](latest.json)), or use the installer command below.
 > - **Language:** the first start asks for the language (简体中文 or English). Change it later in the language section of the settings page. `HERDR_LANGUAGE` (`en` or `zh`) is used only while no language has been chosen yet.
 > - **Updates:** the update notice and `herdr update` follow this fork's `stable` manifest (CNB primary with automatic GitHub mirror fallback; `preview` channel is not published yet).
-> - **Apart from the changes listed in [CHANGELOG.md](CHANGELOG.md) and the fork usage section below, this is upstream herdr.** The installation commands further down come from the upstream README and install the official English-only version.
+> - **Full usage guide:** see [docs/HMUX-USAGE.zh-CN.md](docs/HMUX-USAGE.zh-CN.md) (Chinese) for detailed workflows, shortcut tables, portable stop/upgrade steps, and troubleshooting; see [CHANGELOG.md](CHANGELOG.md) for release history.
+> - **Apart from the changes listed above and in the fork usage section below, this is upstream herdr.** The installation commands further down come from the upstream README and install the official English-only version.
 
 ## fork usage (Windows installed / portable / GUI)
 
@@ -59,7 +60,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\distribution\install.ps1 `
   - Directory junctions: `%USERPROFILE%\.herdr\packages\standalone\current` and `%LOCALAPPDATA%\Programs\Herdr\bin` (override alias dir with `-InstallDir` or `HERDR_INSTALL_DIR`).
   - User `PATH`: the installer prepends the active release folder to user `PATH`; open a new terminal and run `herdr`.
 - **Desktop / Start Menu GUI shortcut:** target `%LOCALAPPDATA%\Programs\Herdr\bin\herdr.exe --gui`. When started without a parent terminal, `herdr.exe` owns its console exclusively and hides the empty console window automatically (restoring it on exit or when switching back to TUI). Starting from Windows Terminal / PowerShell / cmd keeps the parent terminal open.
-- **Uninstall:** run `herdr server stop`, delete `%USERPROFILE%\.herdr\packages\standalone` and `%LOCALAPPDATA%\Programs\Herdr`, and remove the entry from user `PATH` (optionally delete `%APPDATA%\herdr` and `%LOCALAPPDATA%\herdr` to wipe config and state).
+- **Updating:** run `herdr update` on an installed setup (CNB primary with automatic GitHub fallback and SHA-256 verification; running servers stay active). Portable setups disable `herdr update` automatically — see Section 2 below.
+- **Uninstall:** run `herdr server stop` (and `herdr --session <name> server stop` for any named sessions), delete `%USERPROFILE%\.herdr\packages\standalone` and `%LOCALAPPDATA%\Programs\Herdr`, and remove the entry from user `PATH` (optionally delete `%APPDATA%\herdr` and `%LOCALAPPDATA%\herdr` to wipe config and state).
 
 ### 2. portable (no install, no `PATH` changes)
 
@@ -117,10 +119,17 @@ Run `herdr` for an installed setup, or replace with `.\herdr.exe` / `.\herdr-por
 - **GUI window shortcuts & desktop polish:**
   - Paste text: `Ctrl+Shift+V` or `Shift+Insert` (`Cmd+V` on macOS); dragging files onto the window pastes their paths (remote panes also bridge clipboard images and dropped image files).
   - Live font zoom: `Ctrl+=` / `Ctrl+-` / `Ctrl+0` (`Cmd` on macOS).
+  - Copy-mode search & IME: pressing `/` or `?` in copy mode anchors the IME preedit and candidate window directly to the search bar caret.
   - Reload config (applies `[ui.gui]` `font_family`, `font_size`, and `line_height` live): `Ctrl+B` then `Shift+R`, or `herdr server reload-config`. Window position and size are saved to `gui-window.json` in the state directory and restored safely on startup.
 - **Detach vs stop server:**
   - Closing the GUI window (`X`) or pressing `Ctrl+B` then `q` only **detaches**; the background server keeps running.
-  - To stop the server completely: run `herdr server stop` (or `herdr --session <name> server stop`), or choose **exit server** in the global menu and confirm.
+  - To stop the server completely: run `herdr server stop` (or `herdr --session <name> server stop`), or choose **exit server** in the global menu and confirm. CLI confirmation prompts accept both `y`/`yes`/`n`/`no` and `是`/`否`.
+- **Common CLI commands:**
+  - `herdr status server [--json]`: inspect background server state.
+  - `herdr server reload-config`: reload `config.toml` without restarting servers.
+  - `herdr update` / `herdr channel set stable`: update managed installs or switch update channel (edits preserve comments, quoted tables, dotted keys, and inline tables with full semantic TOML verification before writing).
+  - `herdr config reset-keys`: back up `config.toml` and remove custom `[keys]` sections.
+  - `herdr --remote <ssh-host>`: attach to a remote machine (always launches the TUI client even when `ui.mode = "gui"`; automatic Windows remote installs fall back from CNB to GitHub).
 - **Non-graphical environments & limits:**
   - Under SSH, headless sessions, or `HERDR_DISABLE_GUI=1`, `herdr --gui` (and `ui.mode = "gui"`) exits with code `1` before creating directories or spawning a server.
   - TUI → GUI without a graphical environment stays in TUI with a `Display mode unavailable` toast (and falls back to TUI if window creation fails).
@@ -151,7 +160,7 @@ switch_display_mode = "prefix+shift+u" # set "" to disable
 - **Default directories (release builds; debug builds use `herdr-dev`):**
   - Config, sessions, sockets, and logs (`herdr.log`, `herdr-client.log`, `herdr-server.log`): `%APPDATA%\herdr\` on Windows, `~/.config/herdr/` on Linux/macOS.
   - State and caches: `%LOCALAPPDATA%\herdr\` on Windows, `~/.local/state/herdr/` on Linux/macOS.
-- **Key environment variables:** `HERDR_LANGUAGE` (`en` / `zh`, when unset in config), `HERDR_CONFIG_PATH`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `HERDR_SESSION`, `HERDR_DISABLE_GUI=1`, `HERDR_HOME`, `HERDR_INSTALL_DIR`.
+- **Key environment variables:** `HERDR_LANGUAGE` (`en` / `zh`, when unset in config), `HERDR_CONFIG_PATH`, `HERDR_PORTABLE=1` (explicitly enables Windows portable self-update protection; also auto-enabled by `herdr.portable` or exe-local `XDG_*`), `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `HERDR_SESSION`, `HERDR_DISABLE_GUI=1`, `HERDR_HOME`, `HERDR_INSTALL_DIR`.
 
 ### 5. building from source
 
@@ -162,7 +171,9 @@ cargo build --locked --release                       # default: GUI enabled (TUI
 cargo build --locked --release --no-default-features # CLI-only build (no GUI dependencies)
 ```
 
-> Note: native GUI smoke testing has been run on Windows 11; Linux (X11/Wayland) and macOS builds/switching still await hands-on testing.
+To package a Windows archive with the bundled Microsoft ConPTY runtime, use `scripts/package_windows_conpty.py` (`stage` + `archive`).
+
+> Note: Windows 11 has passed real-machine GUI rendering, interaction, portable mode, and `TUI ⇄ GUI` roundtrip testing; Linux (`x86_64-unknown-linux-gnu`) and macOS (`aarch64-apple-darwin`) have passed cross-target `cargo clippy -- -D warnings` checks (both default and `--no-default-features`) and still await native linking and desktop runtime testing.
 
 ---
 

@@ -28,7 +28,8 @@
 > - **Windows 下载（双仓同步）：**前往 [CNB Releases（国内直连）](https://cnb.cool/boris007/herdr/-/releases) 或 [GitHub Releases](https://github.com/borisxxz/herdr/releases) 下载 `herdr-v0.10.6-windows-x86_64.zip`（两处为同一份压缩包，含 `herdr.exe` 与微软 ConPTY 运行组件，SHA-256 见 [latest.json](latest.json)），或使用下方一键安装脚本。
 > - **语言：**首次启动时可以选择语言（简体中文或 English），之后可以在设置页的“语言”分区切换。环境变量 `HERDR_LANGUAGE`（取值 `en` 或 `zh`）只在还没有选择过语言时生效。
 > - **更新：**更新提示和 `herdr update` 都跟踪本仓库的 `stable` 清单（优先 CNB，不可达时自动回退至 GitHub 镜像；暂未发布 `preview` 通道）。
-> - **除 [CHANGELOG.md](CHANGELOG.md) 与下方“本分支用法”列出的改动外，其余与官方原版一致。**页面后半段的“安装”命令来自官方 README，照做安装到的是官方英文原版。
+> - **详细文档：**完整安装、便携模式、TUI ⇄ GUI 切换、快捷键、配置与排障说明见 [docs/HMUX-USAGE.zh-CN.md](docs/HMUX-USAGE.zh-CN.md)；版本变更见 [CHANGELOG.md](CHANGELOG.md)。
+> - **除上述与下方“本分支用法”列出的改动外，其余与官方原版一致。**页面后半段的“安装”命令来自官方 README，照做安装到的是官方英文原版。
 
 ## 本分支用法（Windows 安装版 / 便携版 / GUI）
 
@@ -58,7 +59,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\distribution\install.ps1 `
   - 目录联接（junction）：`%USERPROFILE%\.herdr\packages\standalone\current` 与 `%LOCALAPPDATA%\Programs\Herdr\bin`（后者可用 `-InstallDir` 或 `HERDR_INSTALL_DIR` 覆盖）。
   - 用户 `PATH`：脚本会自动将当前激活的版本目录前置写入用户 `PATH`；重开终端即可直接运行 `herdr`。
 - **桌面 / 开始菜单 GUI 快捷方式：**将目标指向 `%LOCALAPPDATA%\Programs\Herdr\bin\herdr.exe --gui`。无父终端启动时，`herdr.exe` 独占控制台并会自动隐藏空黑框（退出或切回 TUI 时恢复）；在 Windows Terminal / PowerShell / cmd 中启动时不会隐藏父终端。
-- **卸载：**先执行 `herdr server stop`，再删除 `%USERPROFILE%\.herdr\packages\standalone` 与 `%LOCALAPPDATA%\Programs\Herdr`，并从用户 `PATH` 移除对应条目（如需一并清空配置和状态，再删 `%APPDATA%\herdr` 与 `%LOCALAPPDATA%\herdr`）。
+- **日常升级：**在安装版终端中执行 `herdr update`（或按提示分离后执行），程序会自动从 CNB（不可达时回退 GitHub）下载并校验 SHA-256，不中断运行中的后台服务；便携版会安全拦截 `herdr update`，见下方第 2 节。
+- **卸载：**先执行 `herdr server stop`（如有命名会话，一并执行 `herdr --session <名称> server stop`），再删除 `%USERPROFILE%\.herdr\packages\standalone` 与 `%LOCALAPPDATA%\Programs\Herdr`，并从用户 `PATH` 移除对应条目（如需一并清空配置和状态，再删 `%APPDATA%\herdr` 与 `%LOCALAPPDATA%\herdr`）。
 
 ### 2. 便携版（免安装、不修改 `PATH`）
 
@@ -119,10 +121,17 @@ $env:XDG_STATE_HOME = "$PWD\data\state"
 - **GUI 窗口常用快捷键与体验：**
   - 粘贴文本：`Ctrl+Shift+V` 或 `Shift+Insert`（macOS 另支持 `Cmd+V`）；从文件管理器拖入文件可自动粘贴路径（远程会话支持图片粘贴与图片拖拽桥接）。
   - 临时缩放字号：`Ctrl+=` 放大、`Ctrl+-` 缩小、`Ctrl+0` 重置（macOS 使用 `Cmd`）。
+  - 复制模式与中文输入法：复制模式下按 `/` 或 `?` 搜索时，中文 IME 预编辑串与候选框会自动锚定到搜索栏插入点。
   - 热重载配置：`Ctrl+B` 后按 `Shift+R`（或外部执行 `herdr server reload-config`），`[ui.gui]` 的字体、字号与行高会立即生效；窗口位置与尺寸会自动保存到状态目录的 `gui-window.json` 并在下次启动时安全恢复。
 - **分离与退出服务：**
   - 关闭 GUI 窗口（点 `X`）或按 `Ctrl+B` 再按 `q` **只会分离客户端**，后台服务继续运行；再次执行 `herdr` 或 `herdr --gui` 即可重连。
-  - 真正停止后台服务：执行 `herdr server stop`（命名会话用 `herdr --session <名称> server stop`），或在全局菜单点击 **退出服务** 并在红色确认框回车确认。
+  - 真正停止后台服务：执行 `herdr server stop`（命名会话用 `herdr --session <名称> server stop`），或在全局菜单点击 **退出服务** 并在红色确认框回车确认。命令行交互式确认提问均同时支持 `y`/`yes`/`n`/`no` 与 `是`/`否`。
+- **常用命令行维护：**
+  - `herdr status server [--json]`：查看后台服务运行状态。
+  - `herdr server reload-config`：热重载 `config.toml`（无需重启后台服务）。
+  - `herdr update` / `herdr channel set stable`：更新安装版或切换稳定更新通道（配置文件修改前会自动做完整 TOML 语义校验，不破坏原有注释、引号表头、点分键或内联表）。
+  - `herdr config reset-keys`：重置自定义快捷键配置并自动生成备份文件。
+  - `herdr --remote <SSH主机>`：连接远端机器（始终以 TUI 模式接入，即使本地配置了 `ui.mode = "gui"` 也不受影响；远端自动部署支持 CNB → GitHub 镜像回退）。
 - **无图形环境与限制：**
   - 通过 SSH、无头会话或设置 `HERDR_DISABLE_GUI=1` 时，`herdr --gui`（及 `ui.mode = "gui"`）会在创建目录或拉起服务前直接报错退出（退出码 `1`）。
   - TUI → GUI 检测到无图形环境时原地弹出 **无法切换界面模式** 提示并留在 TUI；若创窗失败也会自动回退到 TUI。
@@ -156,6 +165,7 @@ switch_display_mode = "prefix+shift+u" # 设为空字符串 "" 可禁用
 - **常用环境变量：**
   - `HERDR_LANGUAGE`：`en` 或 `zh`（仅配置文件未设置 `language` 时生效）。
   - `HERDR_CONFIG_PATH`：覆盖 `config.toml` 单文件路径。
+  - `HERDR_PORTABLE=1`：显式启用 Windows 便携自更新保护（禁止 `herdr update` 写入用户安装目录与 `PATH`；存在 `herdr.portable` 或 `XDG_*` 指向程序目录内部时也会自动启用）。
   - `XDG_CONFIG_HOME` / `XDG_STATE_HOME`：覆盖配置/会话/日志根目录与状态缓存根目录（便携隔离）。
   - `HERDR_SESSION`：指定默认会话名（等价于 `--session`）。
   - `HERDR_DISABLE_GUI=1`：强制禁用 GUI 模式（用于无头或测试）。
@@ -170,7 +180,9 @@ cargo build --locked --release                       # 默认启用 GUI（含 TU
 cargo build --locked --release --no-default-features # 纯 CLI 构建（不编译 GUI 依赖）
 ```
 
-> 说明：GUI 目前已在 Windows 11 真机完成基础渲染/交互冒烟测试；Linux（X11/Wayland）与 macOS 的构建和往返切换尚待实机验证。
+Windows 打包自带微软 ConPTY 运行组件的完整压缩包可使用仓库内置脚本 `scripts/package_windows_conpty.py`（`stage` + `archive`）。
+
+> 说明：Windows 11 已完成原生 GUI 渲染、交互、便携模式与 `TUI ⇄ GUI` 连续往返真机验证；Linux（`x86_64-unknown-linux-gnu`）与 macOS（`aarch64-apple-darwin`）均已通过默认及 `--no-default-features` 双配置 `cargo clippy -- -D warnings` 类型门禁，原生链接与桌面运行尚待实机验收。
 
 ---
 
