@@ -479,7 +479,8 @@ fn windows_portable_install_refuses_self_update_in_both_languages() {
         assert!(
             err.contains(expected)
                 && err.contains("herdr.portable")
-                && err.contains("herdr server stop"),
+                && err.contains("herdr.exe server stop")
+                && err.contains("herdr-portable.cmd server stop"),
             "{lang} unexpected stderr:\n{err}"
         );
     }
@@ -594,6 +595,42 @@ fn channel_set_stable_preserves_multiline_strings_and_updates_quoted_update_tabl
         inline_parsed["update"]["note"].as_str(),
         inline_before["update"]["note"].as_str(),
         "unrelated triple-quoted string in inline table must remain identical"
+    );
+
+    // Inline table containing a multi-line array with element-end `#` comments.
+    let array_comment_path = dir.root.join("inline-array-comment.toml");
+    let array_comment_src = concat!(
+        "update = { channel = \"preview\", tags = [\n",
+        "  \"a\", # keep inner comment\n",
+        "  \"b\"\n",
+        "] } # trailing\n",
+    );
+    let array_comment_before: toml::Table =
+        toml::from_str(array_comment_src).expect("valid initial inline array comment TOML");
+    std::fs::write(&array_comment_path, array_comment_src).expect("write inline array comment");
+    let out5 = Command::new(&portable_exe)
+        .args(["channel", "set", "stable"])
+        .env("HERDR_LANGUAGE", "en")
+        .env("HERDR_CONFIG_PATH", &array_comment_path)
+        .output()
+        .expect("run channel set stable on inline table with array comment");
+    assert!(
+        stdout(&out5).contains("Herdr update channel set to stable"),
+        "stdout:\n{}\nstderr:\n{}",
+        stdout(&out5),
+        stderr(&out5)
+    );
+    let array_comment_parsed: toml::Table = toml::from_str(
+        &std::fs::read_to_string(&array_comment_path).expect("read inline array comment config"),
+    )
+    .expect("valid inline array comment TOML");
+    assert_eq!(
+        array_comment_parsed["update"]["channel"].as_str(),
+        Some("stable")
+    );
+    assert_eq!(
+        array_comment_parsed["update"]["tags"],
+        array_comment_before["update"]["tags"]
     );
 }
 

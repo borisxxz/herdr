@@ -93,7 +93,10 @@ set "XDG_STATE_HOME=%ROOT%\state"
 "%~dp0herdr.exe" %*
 ```
 
-- Both methods use the exact same `.\data\config\herdr\` and `.\data\state\herdr\` layout and keep `herdr update` from installing into the user profile or modifying `PATH`. Before extracting a new zip over a portable folder, save pane work and stop default and named servers started from this `herdr.exe` (for example `.\herdr.exe server stop` and `.\herdr.exe --session <name> server stop`; detaching alone keeps `herdr.exe` locked), then overwrite the binaries while keeping `herdr.portable` and `data/`. If you also use managed worktrees, set `[worktrees] directory` in `.\data\config\herdr\config.toml`.
+- Both methods use the exact same `.\data\config\herdr\` and `.\data\state\herdr\` layout and keep `herdr update` from installing into the user profile or modifying `PATH`. Before extracting a new zip over a portable folder, save pane work and stop default and named servers **using the same launcher or environment** that started them (detaching alone keeps `herdr.exe` locked):
+  - With the `herdr.portable` marker: run `.\herdr.exe server stop` and `.\herdr.exe --session <name> server stop`.
+  - With `herdr-portable.cmd` or custom `XDG_*` variables: run `.\herdr-portable.cmd server stop` and `.\herdr-portable.cmd --session <name> server stop` (or run `.\herdr.exe` in a shell with the same `XDG_CONFIG_HOME` / `XDG_STATE_HOME`; running bare `.\herdr.exe` without those variables looks in the default user directory instead).
+  - Once all servers are stopped, extract the new archive over the folder while keeping `herdr.portable` and `data/`. If you also use managed worktrees, set `[worktrees] directory` in `.\data\config\herdr\config.toml`.
 - PowerShell equivalent:
 
 ```powershell

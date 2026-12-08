@@ -1109,6 +1109,8 @@ fn trim_subslice_span(src: &str, start: usize, end: usize) -> (usize, usize) {
 
 fn split_value_and_trailing_comment(rest: &str) -> (&str, &str) {
     let bytes = rest.as_bytes();
+    let mut brace_depth = 0usize;
+    let mut bracket_depth = 0usize;
     let mut i = 0;
     while i < bytes.len() {
         match bytes[i] {
@@ -1119,9 +1121,30 @@ fn split_value_and_trailing_comment(rest: &str) -> (&str, &str) {
                     return (rest.trim_end(), "");
                 }
             }
+            b'{' => {
+                brace_depth += 1;
+                i += 1;
+            }
+            b'}' => {
+                brace_depth = brace_depth.saturating_sub(1);
+                i += 1;
+            }
+            b'[' => {
+                bracket_depth += 1;
+                i += 1;
+            }
+            b']' => {
+                bracket_depth = bracket_depth.saturating_sub(1);
+                i += 1;
+            }
             b'#' => {
-                let val = rest[..i].trim_end();
-                return (val, &rest[val.len()..]);
+                if brace_depth == 0 && bracket_depth == 0 {
+                    let val = rest[..i].trim_end();
+                    return (val, &rest[val.len()..]);
+                }
+                while i < bytes.len() && bytes[i] != b'\n' {
+                    i += 1;
+                }
             }
             _ => i += 1,
         }
@@ -1153,6 +1176,11 @@ fn split_inline_table_entry_spans(inline_src: &str) -> Option<Vec<(usize, usize)
                     return None;
                 }
                 i = next;
+            }
+            b'#' => {
+                while i < inner_end && bytes[i] != b'\n' {
+                    i += 1;
+                }
             }
             b'{' => {
                 brace_depth += 1;
@@ -2492,6 +2520,32 @@ mouse_capture = false
             toml::Value::String("stable".to_string()),
         ));
         assert!(toml_tables_semantically_equal(&after_m, &expected_m));
+
+        // 8. Inline table containing a multi-line array with element-end comments must distinguish
+        // inner array comments from the trailing comment after the closing `}`.
+        let array_comment_inline = concat!(
+            "update = { channel = \"preview\", tags = [\n",
+            "  \"a\", # comment with ], }, \" and ,\n",
+            "  \"b\", # another comment\n",
+            "] } # outer trailing\n",
+        );
+        let before_ac: toml::Table = toml::from_str(array_comment_inline).unwrap();
+        let updated_ac =
+            upsert_section_value(array_comment_inline, "update", "channel", "\"stable\"");
+        assert!(
+            updated_ac.contains("# comment with ], }, \" and ,")
+                && updated_ac.contains("# outer trailing"),
+            "array or trailing comments lost: {updated_ac:?}"
+        );
+        let after_ac: toml::Table = toml::from_str(&updated_ac)
+            .unwrap_or_else(|err| panic!("invalid TOML: {updated_ac:?}: {err}"));
+        let mut expected_ac = before_ac;
+        assert!(set_toml_table_path(
+            &mut expected_ac,
+            &["update", "channel"],
+            toml::Value::String("stable".to_string()),
+        ));
+        assert!(toml_tables_semantically_equal(&after_ac, &expected_ac));
     }
 
     #[test]

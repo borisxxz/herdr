@@ -2124,7 +2124,7 @@ pub(crate) fn update_install_instruction(install_command: &str) -> String {
                 .to_string()
         }
         PORTABLE_UPDATE_COMMAND => crate::i18n::tr(
-            "save pane work, stop default and named servers started from this herdr.exe (detach alone keeps servers running), download the new portable zip and extract it over this folder (keeping herdr.portable and data/), then run Herdr again",
+            "save pane work, stop default and named servers using the same portable launcher or environment (detach alone keeps servers running), download the new portable zip and extract it over this folder (keeping herdr.portable and data/), then run Herdr again",
         )
         .to_string(),
         command => crate::i18n::trf(
@@ -2147,7 +2147,7 @@ fn is_windows_portable_install() -> bool {
 
 fn portable_self_update_disabled_message() -> String {
     crate::i18n::tr(
-        "self-update is disabled for Windows portable installs; save pane work, stop default and named servers started from this herdr.exe (for example `herdr server stop` and `herdr --session <name> server stop`; detach alone keeps herdr.exe locked), then download the new zip from https://cnb.cool/boris007/herdr/-/releases or https://github.com/borisxxz/herdr/releases and extract it over this folder while keeping `herdr.portable` and `data/`",
+        "self-update is disabled for Windows portable installs; save pane work and stop default and named servers using the same portable launcher or environment (`herdr.exe server stop` / `herdr.exe --session <name> server stop` with `herdr.portable`, or `herdr-portable.cmd server stop` / `herdr-portable.cmd --session <name> server stop` when launched via the XDG script; detach alone keeps herdr.exe locked), then download the new zip from https://cnb.cool/boris007/herdr/-/releases or https://github.com/borisxxz/herdr/releases and extract it over this folder while keeping `herdr.portable` and `data/`",
     )
     .to_string()
 }
@@ -4381,6 +4381,7 @@ mod channel_rejection_tests {
             assert!(
                 in_app.contains("save pane work")
                     && in_app.contains("stop default and named servers")
+                    && in_app.contains("same portable launcher or environment")
                     && in_app.contains("detach alone keeps servers running"),
                 "unexpected EN in-app portable notice: {in_app}"
             );
@@ -4388,7 +4389,8 @@ mod channel_rejection_tests {
             assert!(
                 cli.contains("save pane work")
                     && cli.contains("stop default and named servers")
-                    && cli.contains("herdr server stop")
+                    && cli.contains("herdr.exe server stop")
+                    && cli.contains("herdr-portable.cmd server stop")
                     && cli.contains("--session <name> server stop")
                     && cli.contains("herdr.portable"),
                 "unexpected EN CLI portable notice: {cli}"
@@ -4400,6 +4402,7 @@ mod channel_rejection_tests {
             let in_app = super::update_install_instruction(super::PORTABLE_UPDATE_COMMAND);
             assert!(
                 in_app.contains("先保存窗格中的工作")
+                    && in_app.contains("同一种便携启动方式或环境")
                     && in_app.contains("默认及命名后台服务")
                     && in_app.contains("仅分离会话不会停止服务"),
                 "unexpected ZH in-app portable notice: {in_app}"
@@ -4408,7 +4411,8 @@ mod channel_rejection_tests {
             assert!(
                 cli.contains("先保存窗格中的工作")
                     && cli.contains("默认及命名后台服务")
-                    && cli.contains("herdr server stop")
+                    && cli.contains("herdr.exe server stop")
+                    && cli.contains("herdr-portable.cmd server stop")
                     && cli.contains("herdr.portable"),
                 "unexpected ZH CLI portable notice: {cli}"
             );
