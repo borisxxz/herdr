@@ -1221,6 +1221,7 @@ fn zh_lookup(en: &str) -> Option<&'static str> {
         "Env:    HERDR_CONFIG_PATH overrides config file path" => "环境变量：HERDR_CONFIG_PATH 覆盖配置文件路径",
         "        HERDR_LANGUAGE sets the language when the config has none (en, zh)" => "          HERDR_LANGUAGE 在配置未指定语言时设置语言（en, zh）",
         "Herdr update channel set to {0} in {1}." => "Herdr 更新通道已在 {1} 中设置为 {0}。",
+        "Could not safely update `update.channel` in {0}; leaving it unchanged." => "无法在 {0} 中安全更新 `update.channel`，已保持原文件不变。",
         "herdr channel commands:" => "herdr channel 命令：",
         "print the configured update channel" => "显示已配置的更新通道",
         "choose the update channel" => "选择更新通道",
@@ -4126,8 +4127,8 @@ mod tests {
         // It went up to 1981 when the hints and errors of the update command were connected.
         // It went up to 1982 when help_log_paths_summary joined the table.
         // It went up to 1985 for the stop-server confirmation dialog and preview-channel guard.
-        // It went up to 2010 when Windows portable self-update protection messages were added.
-        assert!(keys.len() >= 2010, "literal keys scanned: {}", keys.len());
+        // It went up to 2011 when `channel set` semantic verification diagnostic was added.
+        assert!(keys.len() >= 2011, "literal keys scanned: {}", keys.len());
         let mut missing = keys
             .into_iter()
             .filter(|(_, key)| zh_lookup(key).is_none())

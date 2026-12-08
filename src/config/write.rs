@@ -49,12 +49,63 @@ impl ConfigEdit<'_> {
             }
         }
     }
+
+    fn matches_parsed(self, parsed: &toml::Table) -> bool {
+        match self {
+            Self::Theme(name) => parsed
+                .get("theme")
+                .and_then(toml::Value::as_table)
+                .is_some_and(|table| {
+                    table.get("name").and_then(toml::Value::as_str) == Some(name)
+                        && table.get("auto_switch").and_then(toml::Value::as_bool) == Some(false)
+                }),
+            Self::StatusIndicators(style) => {
+                parsed
+                    .get("ui")
+                    .and_then(toml::Value::as_table)
+                    .and_then(|table| table.get("status_indicators"))
+                    .and_then(toml::Value::as_str)
+                    == Some(style.as_str())
+            }
+            Self::Sound(enabled) => {
+                parsed
+                    .get("ui")
+                    .and_then(toml::Value::as_table)
+                    .and_then(|table| table.get("sound"))
+                    .and_then(toml::Value::as_table)
+                    .and_then(|table| table.get("enabled"))
+                    .and_then(toml::Value::as_bool)
+                    == Some(enabled)
+            }
+            Self::ToastDelivery(delivery) => {
+                let expected = match delivery {
+                    super::ToastDelivery::Off => "off",
+                    super::ToastDelivery::Herdr => "herdr",
+                    super::ToastDelivery::Terminal => "terminal",
+                    super::ToastDelivery::System => "system",
+                };
+                parsed
+                    .get("ui")
+                    .and_then(toml::Value::as_table)
+                    .and_then(|table| table.get("toast"))
+                    .and_then(toml::Value::as_table)
+                    .is_some_and(|table| {
+                        table.get("delivery").and_then(toml::Value::as_str) == Some(expected)
+                            && !table.contains_key("enabled")
+                    })
+            }
+            Self::Language(language) => {
+                parsed.get("language").and_then(toml::Value::as_str) == Some(language.as_str())
+            }
+        }
+    }
 }
 
-pub(crate) fn update_file_at(
+fn update_file_at_checked(
     path: &std::path::Path,
     description: &str,
     update: impl FnOnce(&str) -> String,
+    verify: Option<impl FnOnce(&toml::Table) -> bool>,
 ) -> Result<(), String> {
     // A description names the setting inside a message shown by the settings
     // UI, so it follows the interface language. Callers pass the English
@@ -80,11 +131,19 @@ pub(crate) fn update_file_at(
     };
     let updated = update(&content);
     if toml::from_str::<toml::Table>(&content).is_ok() {
-        if let Err(error) = toml::from_str::<toml::Table>(&updated) {
-            return Err(crate::i18n::trf(
+        let parsed = toml::from_str::<toml::Table>(&updated).map_err(|error| {
+            crate::i18n::trf(
                 "failed to save {0}: {1}",
                 &[&description, &error.to_string()],
-            ));
+            )
+        })?;
+        if let Some(verify) = verify {
+            if !verify(&parsed) {
+                return Err(crate::i18n::trf(
+                    "failed to save {0}: {1}",
+                    &[&description, "updated TOML did not contain expected value"],
+                ));
+            }
         }
     }
     std::fs::write(path, updated).map_err(|error| {
@@ -95,10 +154,21 @@ pub(crate) fn update_file_at(
     })
 }
 
+pub(crate) fn update_file_at(
+    path: &std::path::Path,
+    description: &str,
+    update: impl FnOnce(&str) -> String,
+) -> Result<(), String> {
+    update_file_at_checked(path, description, update, None::<fn(&toml::Table) -> bool>)
+}
+
 pub(crate) fn write_edit(edit: ConfigEdit<'_>) -> Result<(), String> {
-    update_file_at(&super::config_path(), edit.description(), |content| {
-        edit.apply(content)
-    })
+    update_file_at_checked(
+        &super::config_path(),
+        edit.description(),
+        |content| edit.apply(content),
+        Some(|parsed: &toml::Table| edit.matches_parsed(parsed)),
+    )
 }
 
 #[cfg(test)]

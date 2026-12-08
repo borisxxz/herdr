@@ -40,6 +40,28 @@ struct GuiWakeEvent {
 }
 
 #[cfg(feature = "gui")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AboutToWaitExitAction {
+    ExitNow,
+    WaitUntil(std::time::Instant),
+}
+
+#[cfg(feature = "gui")]
+fn about_to_wait_exit_action(
+    waiting_for_window_destroy: bool,
+    destroy_deadline: Option<std::time::Instant>,
+    now: std::time::Instant,
+) -> AboutToWaitExitAction {
+    if !waiting_for_window_destroy {
+        return AboutToWaitExitAction::ExitNow;
+    }
+    match destroy_deadline {
+        Some(deadline) if now < deadline => AboutToWaitExitAction::WaitUntil(deadline),
+        _ => AboutToWaitExitAction::ExitNow,
+    }
+}
+
+#[cfg(feature = "gui")]
 fn wake_belongs_to_session(active_session_id: u64, event: &GuiWakeEvent) -> bool {
     event.session_id == active_session_id
 }
@@ -355,6 +377,8 @@ impl GuiSessionHost {
             last_cursor_kind: GuiCursorKind::Default,
             saved_geometry: load_saved_window_geometry(),
             exiting: false,
+            pending_destroy_window_id: None,
+            pending_destroy_deadline: None,
             exit_reason: None,
         };
 
@@ -426,6 +450,8 @@ struct GuiApp<F> {
     last_cursor_kind: GuiCursorKind,
     saved_geometry: Option<SavedWindowGeometry>,
     exiting: bool,
+    pending_destroy_window_id: Option<winit::window::WindowId>,
+    pending_destroy_deadline: Option<std::time::Instant>,
     exit_reason: Option<GuiExit>,
 }
 
@@ -458,6 +484,17 @@ impl<F> GuiApp<F> {
         }
     }
 
+    fn start_window_teardown(&mut self, window: Arc<winit::window::Window>) {
+        let window_id = window.id();
+        window.set_visible(false);
+        drop(window);
+        // On Windows, `winit::window::Window::drop` posts `DESTROY_MSG_ID` asynchronously;
+        // retain the WindowId so `about_to_wait` does not exit before `WindowEvent::Destroyed`.
+        self.pending_destroy_window_id = Some(window_id);
+        self.pending_destroy_deadline =
+            Some(std::time::Instant::now() + std::time::Duration::from_millis(500));
+    }
+
     fn begin_exit(&mut self, event_loop: &winit::event_loop::ActiveEventLoop, reason: GuiExit) {
         if self.exit_reason.is_none() {
             self.exit_reason = Some(reason);
@@ -466,12 +503,8 @@ impl<F> GuiApp<F> {
         self.surface = None;
         self._context = None;
         if let Some(window) = self.window.take() {
-            window.set_visible(false);
-            drop(window);
-            // Let `run_app_on_demand` drain `DESTROY_MSG_ID` (Windows) and fire
-            // `WindowEvent::Destroyed` / `about_to_wait` before `event_loop.exit()`,
-            // preventing a frozen ghost window from lingering after switching to TUI.
-        } else {
+            self.start_window_teardown(window);
+        } else if self.pending_destroy_window_id.is_none() {
             event_loop.exit();
         }
     }
@@ -605,13 +638,12 @@ where
         let context = match softbuffer::Context::new(window.clone()) {
             Ok(context) => context,
             Err(err) => {
-                window.set_visible(false);
-                drop(window);
                 self.exit_reason = Some(GuiExit::InitFailed(format!(
                     "{}: {err}",
                     crate::i18n::tr("failed to initialize GUI graphics context")
                 )));
                 self.exiting = true;
+                self.start_window_teardown(window);
                 return;
             }
         };
@@ -619,13 +651,12 @@ where
             Ok(surface) => surface,
             Err(err) => {
                 drop(context);
-                window.set_visible(false);
-                drop(window);
                 self.exit_reason = Some(GuiExit::InitFailed(format!(
                     "{}: {err}",
                     crate::i18n::tr("failed to create GUI drawing surface")
                 )));
                 self.exiting = true;
+                self.start_window_teardown(window);
                 return;
             }
         };
@@ -671,8 +702,22 @@ where
     }
 
     fn about_to_wait(&mut self, event_loop: &winit::event_loop::ActiveEventLoop) {
-        if self.exiting && self.window.is_none() {
-            event_loop.exit();
+        if !self.exiting || self.window.is_some() {
+            return;
+        }
+        match about_to_wait_exit_action(
+            self.pending_destroy_window_id.is_some(),
+            self.pending_destroy_deadline,
+            std::time::Instant::now(),
+        ) {
+            AboutToWaitExitAction::ExitNow => {
+                self.pending_destroy_window_id = None;
+                self.pending_destroy_deadline = None;
+                event_loop.exit();
+            }
+            AboutToWaitExitAction::WaitUntil(deadline) => {
+                event_loop.set_control_flow(winit::event_loop::ControlFlow::WaitUntil(deadline));
+            }
         }
     }
 
@@ -749,7 +794,7 @@ where
     fn window_event(
         &mut self,
         event_loop: &winit::event_loop::ActiveEventLoop,
-        _window_id: winit::window::WindowId,
+        window_id: winit::window::WindowId,
         event: winit::event::WindowEvent,
     ) {
         use crossterm::event::{MouseEvent, MouseEventKind};
@@ -763,7 +808,12 @@ where
                 self.begin_exit(event_loop, GuiExit::Detached);
             }
             WindowEvent::Destroyed => {
-                if self.exiting {
+                if self.pending_destroy_window_id == Some(window_id) {
+                    self.pending_destroy_window_id = None;
+                    self.pending_destroy_deadline = None;
+                }
+                if self.exiting && self.window.is_none() && self.pending_destroy_window_id.is_none()
+                {
                     event_loop.exit();
                 }
             }
@@ -1304,5 +1354,153 @@ mod tests {
         assert!(!wake_belongs_to_session(2, &stale_switch));
         assert!(!wake_belongs_to_session(2, &stale_exit));
         assert!(wake_belongs_to_session(2, &current_switch));
+    }
+
+    #[test]
+    fn about_to_wait_waits_for_pending_window_destroy_before_exiting() {
+        let now = std::time::Instant::now();
+        let deadline = now + std::time::Duration::from_millis(500);
+
+        // Immediately after init failure drops the window, `about_to_wait` must wait
+        // rather than exiting before `DESTROY_MSG_ID` / `WindowEvent::Destroyed` arrives.
+        assert_eq!(
+            about_to_wait_exit_action(true, Some(deadline), now),
+            AboutToWaitExitAction::WaitUntil(deadline)
+        );
+        // Once `WindowEvent::Destroyed` clears `pending_destroy_window_id`, exit immediately.
+        assert_eq!(
+            about_to_wait_exit_action(false, None, now),
+            AboutToWaitExitAction::ExitNow
+        );
+        // Safety cap exits if a platform compositor never delivers `Destroyed`.
+        assert_eq!(
+            about_to_wait_exit_action(
+                true,
+                Some(deadline),
+                deadline + std::time::Duration::from_millis(1)
+            ),
+            AboutToWaitExitAction::ExitNow
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_init_failure_destroys_created_hwnd_before_event_loop_returns() {
+        use winit::application::ApplicationHandler;
+        use winit::event::WindowEvent;
+        use winit::event_loop::{ActiveEventLoop, EventLoop};
+        use winit::platform::run_on_demand::EventLoopExtRunOnDemand as _;
+        use winit::platform::windows::EventLoopBuilderExtWindows as _;
+        use winit::raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
+
+        if crate::platform::probe_graphical_environment().is_err() {
+            return;
+        }
+
+        let mut event_loop = EventLoop::<GuiWakeEvent>::with_user_event()
+            .with_any_thread(true)
+            .build()
+            .expect("build Windows winit EventLoop on test thread");
+
+        struct InitFailProbe {
+            exiting: bool,
+            created_hwnd: Option<isize>,
+            pending_destroy_window_id: Option<winit::window::WindowId>,
+            pending_destroy_deadline: Option<std::time::Instant>,
+            destroyed_seen: bool,
+            exit_reason: Option<GuiExit>,
+        }
+
+        impl ApplicationHandler<GuiWakeEvent> for InitFailProbe {
+            fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+                if self.exiting {
+                    return;
+                }
+                let attrs = winit::window::Window::default_attributes()
+                    .with_title("herdr-init-fail-test")
+                    .with_visible(false)
+                    .with_inner_size(winit::dpi::LogicalSize::new(320u32, 200u32));
+                let window = Arc::new(event_loop.create_window(attrs).expect("create window"));
+                if let Ok(handle) = window.window_handle() {
+                    if let RawWindowHandle::Win32(win32) = handle.as_raw() {
+                        self.created_hwnd = Some(win32.hwnd.get());
+                    }
+                }
+                // Simulate softbuffer Context/Surface creation failure right after window creation.
+                let window_id = window.id();
+                window.set_visible(false);
+                drop(window);
+                self.exit_reason = Some(GuiExit::InitFailed("simulated surface failure".into()));
+                self.exiting = true;
+                self.pending_destroy_window_id = Some(window_id);
+                self.pending_destroy_deadline =
+                    Some(std::time::Instant::now() + std::time::Duration::from_millis(500));
+            }
+
+            fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+                if !self.exiting {
+                    return;
+                }
+                match about_to_wait_exit_action(
+                    self.pending_destroy_window_id.is_some(),
+                    self.pending_destroy_deadline,
+                    std::time::Instant::now(),
+                ) {
+                    AboutToWaitExitAction::ExitNow => {
+                        self.pending_destroy_window_id = None;
+                        self.pending_destroy_deadline = None;
+                        event_loop.exit();
+                    }
+                    AboutToWaitExitAction::WaitUntil(deadline) => {
+                        event_loop
+                            .set_control_flow(winit::event_loop::ControlFlow::WaitUntil(deadline));
+                    }
+                }
+            }
+
+            fn window_event(
+                &mut self,
+                event_loop: &ActiveEventLoop,
+                window_id: winit::window::WindowId,
+                event: WindowEvent,
+            ) {
+                if matches!(event, WindowEvent::Destroyed) {
+                    if self.pending_destroy_window_id == Some(window_id) {
+                        self.destroyed_seen = true;
+                        self.pending_destroy_window_id = None;
+                        self.pending_destroy_deadline = None;
+                    }
+                    if self.exiting && self.pending_destroy_window_id.is_none() {
+                        event_loop.exit();
+                    }
+                }
+            }
+        }
+
+        let mut probe = InitFailProbe {
+            exiting: false,
+            created_hwnd: None,
+            pending_destroy_window_id: None,
+            pending_destroy_deadline: None,
+            destroyed_seen: false,
+            exit_reason: None,
+        };
+        event_loop
+            .run_app_on_demand(&mut probe)
+            .expect("run_app_on_demand should exit cleanly");
+
+        let hwnd = probe.created_hwnd.expect("should capture Win32 HWND");
+        assert!(
+            probe.destroyed_seen,
+            "WindowEvent::Destroyed must arrive before returning from init failure"
+        );
+        assert!(matches!(probe.exit_reason, Some(GuiExit::InitFailed(_))));
+        let still_alive = unsafe {
+            windows_sys::Win32::UI::WindowsAndMessaging::IsWindow(hwnd as *mut std::ffi::c_void)
+        };
+        assert_eq!(
+            still_alive, 0,
+            "Win32 HWND must already be destroyed when run_app_on_demand returns to TUI"
+        );
     }
 }

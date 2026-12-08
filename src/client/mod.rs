@@ -2519,6 +2519,8 @@ async fn run_client_loop(
                         let mouse_mode_changed = enabled != state.mouse_capture_active
                             || next_sgr_pixels != host_sgr_pixels_active.load(Ordering::Acquire);
                         if let Some(guard) = terminal_guard {
+                            #[cfg(not(windows))]
+                            let _ = guard;
                             #[cfg(windows)]
                             if enabled && is_ssh_session() {
                                 guard

@@ -35,6 +35,7 @@ pub(super) mod windows_vti;
 /// This runs on a dedicated thread because stdin reading is blocking.
 /// The main loop receives the raw bytes and forwards them as
 /// `ClientMessage::Input` to the server.
+#[allow(clippy::too_many_arguments)] // Per-session stdin reader wiring includes Unix graphics matcher and wakeup handles.
 pub fn stdin_reader_loop(
     event_tx: mpsc::Sender<ClientLoopEvent>,
     should_quit: &Arc<AtomicBool>,
@@ -112,6 +113,7 @@ fn unix_stdin_reader_loop(
     let mut last_geometry = None;
     let mut direct_filter = super::direct_graphics::InputFilter::default();
 
+    let wake_raw_fd = wake_read_fd.as_ref().map(AsRawFd::as_raw_fd);
     if !initial_host_input.is_empty() {
         let sgr_pixels = host_sgr_pixels_active.load(Ordering::Acquire);
         if sgr_pixels {
@@ -127,42 +129,55 @@ fn unix_stdin_reader_loop(
         ) {
             return;
         }
-        if (framer.has_pending_input() || !pending_palette.is_empty())
-            && stdin_read_ready(
+        if framer.has_pending_input() || !pending_palette.is_empty() {
+            match stdin_read_ready_or_wake(
                 &reader,
+                wake_raw_fd,
                 framer.idle_flush_timeout_ms(host_mouse_capture_active.load(Ordering::Acquire)),
-            ) == Some(false)
-        {
-            let had_pending = framer.has_pending_input();
-            let chunks = framer.flush_timeout();
-            let held_escape = had_pending && chunks.is_empty();
-            if !send_unix_input_chunks(
-                chunks,
-                &event_tx,
-                &mut pending_palette,
-                sgr_pixels,
-                last_geometry,
-            ) || !flush_unix_palette_input(&event_tx, &mut pending_palette)
-            {
-                return;
-            }
-            if held_escape
-                && stdin_read_ready(&reader, framer.held_input_flush_timeout_ms()) == Some(false)
-                && !send_unix_input_chunks(
-                    framer.flush_timeout(),
-                    &event_tx,
-                    &mut pending_palette,
-                    sgr_pixels,
-                    last_geometry,
-                )
-            {
-                return;
+            ) {
+                Some(crate::platform::PollWakeOutcome::Woken) => return,
+                Some(crate::platform::PollWakeOutcome::Timeout) => {
+                    let had_pending = framer.has_pending_input();
+                    let chunks = framer.flush_timeout();
+                    let held_escape = had_pending && chunks.is_empty();
+                    if !send_unix_input_chunks(
+                        chunks,
+                        &event_tx,
+                        &mut pending_palette,
+                        sgr_pixels,
+                        last_geometry,
+                    ) || !flush_unix_palette_input(&event_tx, &mut pending_palette)
+                    {
+                        return;
+                    }
+                    if held_escape {
+                        match stdin_read_ready_or_wake(
+                            &reader,
+                            wake_raw_fd,
+                            framer.held_input_flush_timeout_ms(),
+                        ) {
+                            Some(crate::platform::PollWakeOutcome::Woken) => return,
+                            Some(crate::platform::PollWakeOutcome::Timeout) => {
+                                if !send_unix_input_chunks(
+                                    framer.flush_timeout(),
+                                    &event_tx,
+                                    &mut pending_palette,
+                                    sgr_pixels,
+                                    last_geometry,
+                                ) {
+                                    return;
+                                }
+                            }
+                            Some(crate::platform::PollWakeOutcome::Ready) | None => {}
+                        }
+                    }
+                }
+                Some(crate::platform::PollWakeOutcome::Ready) | None => {}
             }
         }
         pending_mode = framer.has_pending_input().then_some(sgr_pixels);
     }
 
-    let wake_raw_fd = wake_read_fd.as_ref().map(AsRawFd::as_raw_fd);
     while !should_quit.load(Ordering::Acquire) {
         if direct_filter.has_pending() {
             match stdin_read_ready_or_wake(

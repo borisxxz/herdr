@@ -38,7 +38,7 @@ fn portable_sub_dir_for_exe(exe_path: Option<&Path>, bucket: &str) -> Option<Pat
         .then(|| exe_dir.join("data").join(bucket).join(app_dir_name()))
 }
 
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 pub(crate) fn is_portable_install_for_exe(exe_path: Option<&Path>) -> bool {
     let Some(exe_dir) = exe_path.and_then(Path::parent) else {
         return false;
@@ -46,7 +46,7 @@ pub(crate) fn is_portable_install_for_exe(exe_path: Option<&Path>) -> bool {
     exe_dir.join(PORTABLE_MARKER_FILE).exists()
 }
 
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 pub(crate) fn is_portable_install() -> bool {
     let Ok(exe) = std::env::current_exe() else {
         return false;
@@ -621,6 +621,161 @@ fn load_live_section<T>(
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum TomlMultiline {
+    #[default]
+    None,
+    Basic,
+    Literal,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+struct TomlScanState {
+    multiline: TomlMultiline,
+    bracket_depth: usize,
+}
+
+impl TomlScanState {
+    fn is_statement_start(self) -> bool {
+        self.multiline == TomlMultiline::None && self.bracket_depth == 0
+    }
+
+    fn advance(mut self, line: &str) -> Self {
+        let bytes = line.as_bytes();
+        let mut i = 0;
+        let mut in_single_line_basic = false;
+        let mut in_single_line_literal = false;
+        while i < bytes.len() {
+            match self.multiline {
+                TomlMultiline::Basic => {
+                    if bytes[i] == b'\\' {
+                        i = (i + 2).min(bytes.len());
+                    } else if bytes[i] == b'"' {
+                        let mut run = 1;
+                        while i + run < bytes.len() && bytes[i + run] == b'"' {
+                            run += 1;
+                        }
+                        if run >= 3 {
+                            self.multiline = TomlMultiline::None;
+                            i += run.min(5);
+                        } else {
+                            i += run;
+                        }
+                    } else {
+                        i += 1;
+                    }
+                }
+                TomlMultiline::Literal => {
+                    if bytes[i] == b'\'' {
+                        let mut run = 1;
+                        while i + run < bytes.len() && bytes[i + run] == b'\'' {
+                            run += 1;
+                        }
+                        if run >= 3 {
+                            self.multiline = TomlMultiline::None;
+                            i += run.min(5);
+                        } else {
+                            i += run;
+                        }
+                    } else {
+                        i += 1;
+                    }
+                }
+                TomlMultiline::None => {
+                    if in_single_line_basic {
+                        if bytes[i] == b'\\' {
+                            i = (i + 2).min(bytes.len());
+                        } else {
+                            if bytes[i] == b'"' {
+                                in_single_line_basic = false;
+                            }
+                            i += 1;
+                        }
+                    } else if in_single_line_literal {
+                        if bytes[i] == b'\'' {
+                            in_single_line_literal = false;
+                        }
+                        i += 1;
+                    } else {
+                        match bytes[i] {
+                            b'#' => break,
+                            b'"' if bytes[i..].starts_with(b"\"\"\"") => {
+                                self.multiline = TomlMultiline::Basic;
+                                i += 3;
+                            }
+                            b'\'' if bytes[i..].starts_with(b"'''") => {
+                                self.multiline = TomlMultiline::Literal;
+                                i += 3;
+                            }
+                            b'"' => {
+                                in_single_line_basic = true;
+                                i += 1;
+                            }
+                            b'\'' => {
+                                in_single_line_literal = true;
+                                i += 1;
+                            }
+                            b'[' | b'{' => {
+                                self.bracket_depth = self.bracket_depth.saturating_add(1);
+                                i += 1;
+                            }
+                            b']' | b'}' => {
+                                self.bracket_depth = self.bracket_depth.saturating_sub(1);
+                                i += 1;
+                            }
+                            _ => i += 1,
+                        }
+                    }
+                }
+            }
+        }
+        self
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct TomlTableHeader {
+    is_array: bool,
+    path: Vec<String>,
+}
+
+fn extract_toml_probe_path(table: &toml::Table) -> Option<Vec<String>> {
+    let mut path = Vec::new();
+    let mut current = table;
+    loop {
+        if current.len() != 1 {
+            return None;
+        }
+        let (key, value) = current.iter().next()?;
+        if key == "__herdr_probe" && matches!(value, toml::Value::Integer(0)) {
+            return (!path.is_empty()).then_some(path);
+        }
+        path.push(key.clone());
+        match value {
+            toml::Value::Table(sub) => current = sub,
+            toml::Value::Array(items) if items.len() == 1 => {
+                let toml::Value::Table(sub) = &items[0] else {
+                    return None;
+                };
+                current = sub;
+            }
+            _ => return None,
+        }
+    }
+}
+
+fn toml_table_header_info(trimmed: &str) -> Option<TomlTableHeader> {
+    let without_comment = strip_toml_comment(trimmed);
+    if !without_comment.starts_with('[') || !without_comment.ends_with(']') {
+        return None;
+    }
+    let is_array = without_comment.starts_with("[[") && without_comment.ends_with("]]");
+    let parsed =
+        toml::from_str::<toml::Table>(&format!("{without_comment}\n__herdr_probe = 0")).ok()?;
+    let path = extract_toml_probe_path(&parsed)?;
+    Some(TomlTableHeader { is_array, path })
+}
+
 fn strip_toml_comment(line: &str) -> &str {
     let mut in_double = false;
     let mut in_single = false;
@@ -650,9 +805,9 @@ fn strip_toml_comment(line: &str) -> &str {
     line.trim_end()
 }
 
-fn toml_assignment_matches_key(trimmed: &str, key: &str) -> bool {
+fn toml_assignment_path(trimmed: &str) -> Option<Vec<String>> {
     if trimmed.is_empty() || trimmed.starts_with('#') {
-        return false;
+        return None;
     }
     let mut in_double = false;
     let mut in_single = false;
@@ -684,73 +839,95 @@ fn toml_assignment_matches_key(trimmed: &str, key: &str) -> bool {
             }
         }
     }
-    let Some(eq_idx) = eq_pos else {
-        return false;
-    };
-    let lhs = trimmed[..eq_idx].trim();
+    let lhs = trimmed[..eq_pos?].trim();
     if lhs.is_empty() {
-        return false;
+        return None;
     }
-    toml::from_str::<toml::Table>(&format!("{lhs} = 0"))
-        .ok()
-        .is_some_and(|table| {
-            table.len() == 1 && matches!(table.get(key), Some(toml::Value::Integer(0)))
-        })
+    let parsed = toml::from_str::<toml::Table>(&format!("{lhs} = 0")).ok()?;
+    let mut path = Vec::new();
+    let mut current = &parsed;
+    loop {
+        if current.len() != 1 {
+            return None;
+        }
+        let (key, value) = current.iter().next()?;
+        path.push(key.clone());
+        match value {
+            toml::Value::Integer(0) => return Some(path),
+            toml::Value::Table(sub) => current = sub,
+            _ => return None,
+        }
+    }
+}
+
+fn toml_assignment_matches_path(trimmed: &str, expected: &[&str]) -> bool {
+    toml_assignment_path(trimmed).is_some_and(|path| {
+        path.len() == expected.len()
+            && path
+                .iter()
+                .zip(expected.iter())
+                .all(|(actual, want)| actual == want)
+    })
+}
+
+fn skip_multiline_continuation(lines: &[&str], index: &mut usize, mut state: TomlScanState) {
+    while !state.is_statement_start() && *index < lines.len() {
+        state = state.advance(lines[*index]);
+        *index += 1;
+    }
+}
+
+fn upsert_top_level_raw(content: &str, key: &str, replacement: &str) -> String {
+    let lines: Vec<&str> = content.lines().collect();
+    let mut result = Vec::with_capacity(lines.len() + 1);
+    let mut scan_state = TomlScanState::default();
+    let mut in_section = false;
+    let mut replaced = false;
+    let mut i = 0;
+
+    while i < lines.len() {
+        let line = lines[i];
+        let trimmed = line.trim();
+        let at_statement_start = scan_state.is_statement_start();
+        let next_state = scan_state.advance(line);
+
+        if at_statement_start {
+            if toml_table_header_info(trimmed).is_some() {
+                in_section = true;
+            } else if !in_section && !replaced && toml_assignment_matches_path(trimmed, &[key]) {
+                result.push(replacement.to_string());
+                replaced = true;
+                i += 1;
+                skip_multiline_continuation(&lines, &mut i, next_state);
+                scan_state = TomlScanState::default();
+                continue;
+            }
+        }
+
+        result.push(line.to_string());
+        scan_state = next_state;
+        i += 1;
+    }
+
+    if replaced {
+        return result.join("\n") + "\n";
+    }
+    if lines.is_empty() {
+        format!("{replacement}\n")
+    } else {
+        format!("{replacement}\n{}\n", lines.join("\n").trim_end())
+    }
 }
 
 pub(crate) fn upsert_top_level_string(content: &str, key: &str, value: &str) -> String {
     let escaped = value.replace('\\', "\\\\").replace('"', "\\\"");
     let replacement = format!("{key} = \"{escaped}\"");
-    let mut lines: Vec<String> = content.lines().map(|line| line.to_string()).collect();
-    let mut in_section = false;
-
-    for line in &mut lines {
-        let trimmed = line.trim();
-        if toml_table_header_name(trimmed).is_some() {
-            in_section = true;
-            continue;
-        }
-        if in_section {
-            continue;
-        }
-        if toml_assignment_matches_key(trimmed, key) {
-            *line = replacement.clone();
-            return lines.join("\n") + "\n";
-        }
-    }
-
-    if lines.is_empty() {
-        format!("{replacement}\n")
-    } else {
-        format!("{replacement}\n{}\n", lines.join("\n").trim_end())
-    }
+    upsert_top_level_raw(content, key, &replacement)
 }
 
 pub(crate) fn upsert_top_level_bool(content: &str, key: &str, value: bool) -> String {
     let replacement = format!("{key} = {value}");
-    let mut lines: Vec<String> = content.lines().map(|line| line.to_string()).collect();
-    let mut in_section = false;
-
-    for line in &mut lines {
-        let trimmed = line.trim();
-        if toml_table_header_name(trimmed).is_some() {
-            in_section = true;
-            continue;
-        }
-        if in_section {
-            continue;
-        }
-        if toml_assignment_matches_key(trimmed, key) {
-            *line = replacement.clone();
-            return lines.join("\n") + "\n";
-        }
-    }
-
-    if lines.is_empty() {
-        format!("{replacement}\n")
-    } else {
-        format!("{replacement}\n{}\n", lines.join("\n").trim_end())
-    }
+    upsert_top_level_raw(content, key, &replacement)
 }
 
 /// Write a key = value pair in a TOML section (creates section if missing).
@@ -763,28 +940,60 @@ pub fn upsert_section_bool(content: &str, section: &str, key: &str, value: bool)
 }
 
 pub fn remove_section_key(content: &str, section: &str, key: &str) -> String {
+    let section_path: Vec<&str> = section.split('.').collect();
+    let mut full_path = section_path.clone();
+    full_path.push(key);
+
     let lines: Vec<&str> = content.lines().collect();
     let mut result = Vec::new();
+    let mut scan_state = TomlScanState::default();
+    let mut current_table: Option<TomlTableHeader> = None;
     let mut i = 0;
-    let mut in_section = false;
 
     while i < lines.len() {
         let line = lines[i];
         let trimmed = line.trim();
+        let at_statement_start = scan_state.is_statement_start();
+        let next_state = scan_state.advance(line);
 
-        if let Some(table_name) = toml_table_header_name(trimmed) {
-            in_section = table_name == section;
-            result.push(line.to_string());
-            i += 1;
-            continue;
-        }
+        if at_statement_start {
+            if let Some(header) = toml_table_header_info(trimmed) {
+                current_table = Some(header);
+                result.push(line.to_string());
+                scan_state = next_state;
+                i += 1;
+                continue;
+            }
 
-        if in_section && toml_assignment_matches_key(trimmed, key) {
-            i += 1;
-            continue;
+            let matches = match current_table.as_ref() {
+                None => toml_assignment_matches_path(trimmed, &full_path),
+                Some(header) if !header.is_array => {
+                    let prefix_matches = header.path.len() <= section_path.len()
+                        && header
+                            .path
+                            .iter()
+                            .zip(section_path.iter())
+                            .all(|(actual, want)| actual == want);
+                    if prefix_matches {
+                        let mut expected: Vec<&str> = section_path[header.path.len()..].to_vec();
+                        expected.push(key);
+                        toml_assignment_matches_path(trimmed, &expected)
+                    } else {
+                        false
+                    }
+                }
+                Some(_) => false,
+            };
+            if matches {
+                i += 1;
+                skip_multiline_continuation(&lines, &mut i, next_state);
+                scan_state = TomlScanState::default();
+                continue;
+            }
         }
 
         result.push(line.to_string());
+        scan_state = next_state;
         i += 1;
     }
 
@@ -792,27 +1001,55 @@ pub fn remove_section_key(content: &str, section: &str, key: &str) -> String {
 }
 
 pub fn remove_keybinding_config_sections(content: &str) -> (String, bool) {
+    let lines: Vec<&str> = content.lines().collect();
     let mut result = Vec::new();
     let mut removed = false;
     let mut skipping_key_section = false;
     let mut in_table = false;
+    let mut scan_state = TomlScanState::default();
+    let mut i = 0;
 
-    for line in content.lines() {
+    while i < lines.len() {
+        let line = lines[i];
         let trimmed = line.trim();
+        let at_statement_start = scan_state.is_statement_start();
+        let next_state = scan_state.advance(line);
 
-        if let Some(table_name) = toml_table_header_name(trimmed) {
-            in_table = true;
-            skipping_key_section = is_keys_table_name(table_name);
-            if skipping_key_section {
+        if at_statement_start {
+            if let Some(header) = toml_table_header_info(trimmed) {
+                in_table = true;
+                skipping_key_section = header.path.first().map(String::as_str) == Some("keys");
+                if skipping_key_section {
+                    removed = true;
+                    scan_state = next_state;
+                    i += 1;
+                    continue;
+                }
+            } else if skipping_key_section {
                 removed = true;
+                scan_state = next_state;
+                i += 1;
+                continue;
+            } else if !in_table
+                && toml_assignment_path(trimmed)
+                    .is_some_and(|path| path.first().map(String::as_str) == Some("keys"))
+            {
+                removed = true;
+                i += 1;
+                skip_multiline_continuation(&lines, &mut i, next_state);
+                scan_state = TomlScanState::default();
                 continue;
             }
-        } else if skipping_key_section || (!in_table && is_top_level_keys_assignment(trimmed)) {
+        } else if skipping_key_section {
             removed = true;
+            scan_state = next_state;
+            i += 1;
             continue;
         }
 
         result.push(line.to_string());
+        scan_state = next_state;
+        i += 1;
     }
 
     let mut updated = result.join("\n");
@@ -822,80 +1059,108 @@ pub fn remove_keybinding_config_sections(content: &str) -> (String, bool) {
     (updated, removed)
 }
 
-fn toml_table_header_name(trimmed: &str) -> Option<&str> {
-    let without_comment = strip_toml_comment(trimmed);
-    if let Some(name) = without_comment
-        .strip_prefix("[[")
-        .and_then(|value| value.strip_suffix("]]"))
-    {
-        return Some(name.trim());
-    }
-    without_comment
-        .strip_prefix('[')
-        .and_then(|value| value.strip_suffix(']'))
-        .map(str::trim)
-}
-
-fn is_keys_table_name(name: &str) -> bool {
-    name == "keys" || name.starts_with("keys.")
-}
-
-fn is_top_level_keys_assignment(trimmed: &str) -> bool {
-    trimmed.starts_with("keys ") || trimmed.starts_with("keys=") || trimmed.starts_with("keys.")
-}
-
 fn upsert_section_raw(content: &str, section: &str, key: &str, value: &str) -> String {
-    let header = format!("[{section}]");
+    let section_path: Vec<&str> = section.split('.').collect();
+    let mut full_path = section_path.clone();
+    full_path.push(key);
+    let header_line = format!("[{section}]");
     let assignment = format!("{key} = {value}");
+
     let lines: Vec<&str> = content.lines().collect();
     let mut result = Vec::new();
-    let mut i = 0;
-    let mut found_section = false;
+    let mut scan_state = TomlScanState::default();
+    let mut current_table: Option<TomlTableHeader> = None;
+    let mut in_target_section = false;
+    let mut found_target = false;
     let mut inserted = false;
+    let mut i = 0;
 
     while i < lines.len() {
         let line = lines[i];
         let trimmed = line.trim();
+        let at_statement_start = scan_state.is_statement_start();
+        let next_state = scan_state.advance(line);
 
-        if toml_table_header_name(trimmed) == Some(section) {
-            found_section = true;
-            result.push(line.to_string());
-            i += 1;
-
-            while i < lines.len() {
-                let current = lines[i];
-                let current_trimmed = current.trim();
-                if toml_table_header_name(current_trimmed).is_some() {
-                    if !inserted {
-                        result.push(assignment.clone());
-                        inserted = true;
-                    }
-                    break;
-                }
-
-                if toml_assignment_matches_key(current_trimmed, key) {
+        if at_statement_start {
+            if let Some(header) = toml_table_header_info(trimmed) {
+                if in_target_section && !inserted {
                     result.push(assignment.clone());
                     inserted = true;
-                } else {
-                    result.push(current.to_string());
                 }
+                let is_exact_target = !header.is_array
+                    && header.path.len() == section_path.len()
+                    && header
+                        .path
+                        .iter()
+                        .zip(section_path.iter())
+                        .all(|(actual, want)| actual == want);
+                in_target_section = is_exact_target;
+                if is_exact_target {
+                    found_target = true;
+                }
+                current_table = Some(header);
+                result.push(line.to_string());
+                scan_state = next_state;
                 i += 1;
+                continue;
             }
 
-            continue;
+            if in_target_section && toml_assignment_matches_path(trimmed, &[key]) {
+                result.push(assignment.clone());
+                inserted = true;
+                i += 1;
+                skip_multiline_continuation(&lines, &mut i, next_state);
+                scan_state = TomlScanState::default();
+                continue;
+            }
+
+            if !in_target_section && !inserted {
+                let dotted_replacement = match current_table.as_ref() {
+                    None if toml_assignment_matches_path(trimmed, &full_path) => {
+                        Some(format!("{section}.{key} = {value}"))
+                    }
+                    Some(header) if !header.is_array && header.path.len() < section_path.len() => {
+                        let prefix_matches = header
+                            .path
+                            .iter()
+                            .zip(section_path.iter())
+                            .all(|(actual, want)| actual == want);
+                        if prefix_matches {
+                            let mut expected: Vec<&str> =
+                                section_path[header.path.len()..].to_vec();
+                            expected.push(key);
+                            toml_assignment_matches_path(trimmed, &expected)
+                                .then(|| format!("{} = {value}", expected.join(".")))
+                        } else {
+                            None
+                        }
+                    }
+                    _ => None,
+                };
+                if let Some(replacement) = dotted_replacement {
+                    result.push(replacement);
+                    found_target = true;
+                    inserted = true;
+                    i += 1;
+                    skip_multiline_continuation(&lines, &mut i, next_state);
+                    scan_state = TomlScanState::default();
+                    continue;
+                }
+            }
         }
 
         result.push(line.to_string());
+        scan_state = next_state;
         i += 1;
     }
 
-    if !found_section {
+    if !found_target {
         if !result.is_empty() && !result.last().is_some_and(|line| line.trim().is_empty()) {
             result.push(String::new());
         }
-        result.push(header);
+        result.push(header_line);
         result.push(assignment);
-    } else if !inserted {
+    } else if in_target_section && !inserted {
         result.push(assignment);
     }
 
@@ -1474,5 +1739,69 @@ mouse_capture = false
             Some("en"),
             "section key must stay intact"
         );
+    }
+
+    #[test]
+    fn upsert_section_value_handles_quoted_table_headers_and_multiline_strings() {
+        // 1. Quoted table headers (`["update"]`, `['update']`, `["ui"."sound"]`) must be updated in place.
+        for input in [
+            "[\"update\"]\nchannel = \"preview\"\n",
+            "['update'] # comment\n\"channel\"\t= \"preview\"\n",
+            "[\"update\"]\ncheck = true\n",
+        ] {
+            let updated = upsert_section_value(input, "update", "channel", "\"stable\"");
+            let parsed: toml::Table = toml::from_str(&updated)
+                .unwrap_or_else(|err| panic!("invalid TOML for {input:?} -> {updated:?}: {err}"));
+            assert_eq!(
+                parsed["update"]["channel"].as_str(),
+                Some("stable"),
+                "for {input:?} -> {updated:?}"
+            );
+        }
+
+        // 2. `[update]` and `channel = ...` inside a multi-line string must stay completely untouched.
+        let multiline_doc = "note = \"\"\"\n[update]\nchannel = \"literal\"\n\"\"\"\n";
+        let updated = upsert_section_value(multiline_doc, "update", "channel", "\"stable\"");
+        let parsed: toml::Table = toml::from_str(&updated).unwrap();
+        assert_eq!(
+            parsed["note"].as_str(),
+            Some("[update]\nchannel = \"literal\"\n"),
+            "multiline string body must not be corrupted: {updated:?}"
+        );
+        assert_eq!(
+            parsed["update"]["channel"].as_str(),
+            Some("stable"),
+            "real update.channel must be written: {updated:?}"
+        );
+
+        // 3. Literal multi-line string (`'''...'''`) containing `[update]` must also stay untouched.
+        let literal_doc = "[notes]\nbanner = '''\n[update]\nchannel = 'inside'\n'''\n";
+        let updated = upsert_section_value(literal_doc, "update", "channel", "\"stable\"");
+        let parsed: toml::Table = toml::from_str(&updated).unwrap();
+        assert_eq!(
+            parsed["notes"]["banner"].as_str(),
+            Some("[update]\nchannel = 'inside'\n")
+        );
+        assert_eq!(parsed["update"]["channel"].as_str(), Some("stable"));
+
+        // 4. `["update"]` inside a multi-line array must not be mistaken for a table header.
+        let array_doc = "[notes]\nmatrix = [\n  [\"update\"],\n]\n";
+        let updated = upsert_section_value(array_doc, "update", "channel", "\"stable\"");
+        let parsed: toml::Table = toml::from_str(&updated).unwrap();
+        assert_eq!(parsed["update"]["channel"].as_str(), Some("stable"));
+        assert_eq!(parsed["notes"]["matrix"][0][0].as_str(), Some("update"));
+
+        // 5. Dotted top-level `update.channel = "preview"` must be replaced in place without duplicate table.
+        let dotted_doc = "update.channel = \"preview\"\n";
+        let updated = upsert_section_value(dotted_doc, "update", "channel", "\"stable\"");
+        let parsed: toml::Table = toml::from_str(&updated).unwrap();
+        assert_eq!(parsed["update"]["channel"].as_str(), Some("stable"));
+
+        // 6. Top-level language inside a multi-line string must not be touched by upsert_top_level_string.
+        let top_multiline = "banner = \"\"\"\nlanguage = \"en\"\n\"\"\"\n";
+        let updated = upsert_top_level_string(top_multiline, "language", "zh");
+        let parsed: toml::Table = toml::from_str(&updated).unwrap();
+        assert_eq!(parsed["language"].as_str(), Some("zh"));
+        assert_eq!(parsed["banner"].as_str(), Some("language = \"en\"\n"));
     }
 }

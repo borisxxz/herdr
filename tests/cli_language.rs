@@ -482,3 +482,57 @@ fn windows_portable_install_refuses_self_update_in_both_languages() {
         );
     }
 }
+
+#[cfg(windows)]
+#[test]
+fn channel_set_stable_preserves_multiline_strings_and_updates_quoted_update_table() {
+    let dir = CliLanguageConfig::new();
+    let portable_exe = dir.root.join("herdr.exe");
+    let source_exe = std::path::Path::new(env!("CARGO_BIN_EXE_herdr"));
+    if std::fs::hard_link(source_exe, &portable_exe).is_err() {
+        std::fs::copy(source_exe, &portable_exe).expect("copy herdr binary");
+    }
+    std::fs::write(dir.root.join("herdr.portable"), b"").expect("write portable marker");
+
+    let cfg_path = dir.root.join("quoted-config.toml");
+    std::fs::write(&cfg_path, "[\"update\"]\nchannel = \"preview\"\n").expect("write quoted toml");
+    let out = Command::new(&portable_exe)
+        .args(["channel", "set", "stable"])
+        .env("HERDR_LANGUAGE", "en")
+        .env("HERDR_CONFIG_PATH", &cfg_path)
+        .output()
+        .expect("run channel set stable on quoted table");
+    // Config write succeeds; subsequent self_update stops cleanly due to portable guard (no network).
+    assert!(
+        stdout(&out).contains("Herdr update channel set to stable"),
+        "stdout:\n{}\nstderr:\n{}",
+        stdout(&out),
+        stderr(&out)
+    );
+    let quoted_written = std::fs::read_to_string(&cfg_path).expect("read updated quoted config");
+    let quoted_parsed: toml::Table = toml::from_str(&quoted_written).expect("valid quoted TOML");
+    assert_eq!(quoted_parsed["update"]["channel"].as_str(), Some("stable"));
+
+    let multi_path = dir.root.join("multiline-config.toml");
+    let multi_src = "note = \"\"\"\n[update]\nchannel = \"inside\"\n\"\"\"\n";
+    std::fs::write(&multi_path, multi_src).expect("write multiline toml");
+    let out2 = Command::new(&portable_exe)
+        .args(["channel", "set", "stable"])
+        .env("HERDR_LANGUAGE", "en")
+        .env("HERDR_CONFIG_PATH", &multi_path)
+        .output()
+        .expect("run channel set stable on multiline string");
+    assert!(
+        stdout(&out2).contains("Herdr update channel set to stable"),
+        "stdout:\n{}\nstderr:\n{}",
+        stdout(&out2),
+        stderr(&out2)
+    );
+    let multi_written = std::fs::read_to_string(&multi_path).expect("read updated multiline");
+    let multi_parsed: toml::Table = toml::from_str(&multi_written).expect("valid multiline TOML");
+    assert_eq!(
+        multi_parsed["note"].as_str(),
+        Some("[update]\nchannel = \"inside\"\n")
+    );
+    assert_eq!(multi_parsed["update"]["channel"].as_str(), Some("stable"));
+}

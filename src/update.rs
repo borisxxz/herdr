@@ -1639,11 +1639,12 @@ fn recover_failed_live_handoff_for_update(
                     )
                 );
             } else {
+                let socket_display = plan.socket_path().display().to_string();
                 eprintln!(
                     "{}",
                     crate::i18n::trf(
                         "no herdr server is responding at {0}. the binary was updated; restart with the same socket override to use {1}.",
-                        &[plan.socket_path().display().to_string(), release.label()],
+                        &[socket_display.as_str(), release.label()],
                     )
                 );
             }

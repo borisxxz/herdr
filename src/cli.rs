@@ -244,8 +244,26 @@ fn channel_set(args: &[String]) -> std::io::Result<i32> {
         "channel",
         &format!("\"{channel}\""),
     );
-    if let Err(err) = updated.parse::<toml::Value>() {
-        eprintln!("{}", channel_change_rejected_error(&path, &err));
+    let parsed = match updated.parse::<toml::Table>() {
+        Ok(table) => table,
+        Err(err) => {
+            eprintln!("{}", channel_change_rejected_error(&path, &err));
+            return Ok(1);
+        }
+    };
+    let effective_channel = parsed
+        .get("update")
+        .and_then(toml::Value::as_table)
+        .and_then(|table| table.get("channel"))
+        .and_then(toml::Value::as_str);
+    if effective_channel != Some(channel) {
+        eprintln!(
+            "{}",
+            crate::i18n::trf(
+                "Could not safely update `update.channel` in {0}; leaving it unchanged.",
+                &[&path.display().to_string()]
+            )
+        );
         return Ok(1);
     }
     if let Some(parent) = path.parent() {

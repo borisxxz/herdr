@@ -38,7 +38,7 @@ pub use self::{
     window_title::{WindowTitlePart, WindowTitleTemplate, WindowTitleToken},
 };
 
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 pub(crate) use self::io::is_portable_install;
 pub(crate) use self::keybinds::parse_key_combo;
 pub(crate) use self::write::{update_file_at, write_edit, ConfigEdit};

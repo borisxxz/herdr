@@ -54,6 +54,7 @@ fn env_is_non_empty(value: Option<&OsStr>) -> bool {
     value.is_some_and(|raw| !raw.is_empty())
 }
 
+#[cfg(any(windows, target_os = "macos", test))]
 fn ssh_session_from_env(
     ssh_connection: Option<&OsStr>,
     ssh_client: Option<&OsStr>,
