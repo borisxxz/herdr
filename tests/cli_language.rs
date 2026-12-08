@@ -447,3 +447,38 @@ fn portable_marker_redirects_config_and_logs_beside_binary_unless_xdg_overrides(
         "expected {override_cfg:?} in:\n{override_text}"
     );
 }
+
+#[cfg(windows)]
+#[test]
+fn windows_portable_install_refuses_self_update_in_both_languages() {
+    let dir = CliLanguageConfig::new();
+    let portable_exe = dir.root.join("herdr.exe");
+    let source_exe = std::path::Path::new(env!("CARGO_BIN_EXE_herdr"));
+    if std::fs::hard_link(source_exe, &portable_exe).is_err() {
+        std::fs::copy(source_exe, &portable_exe).expect("copy herdr binary");
+    }
+    std::fs::write(dir.root.join("herdr.portable"), b"").expect("write portable marker");
+
+    for (lang, expected) in [
+        (
+            "en",
+            "self-update is disabled for Windows portable installs",
+        ),
+        ("zh", "Windows 便携版已禁用自动更新"),
+    ] {
+        let mut cmd = Command::new(&portable_exe);
+        cmd.arg("update")
+            .env("HERDR_LANGUAGE", lang)
+            .env_remove("HERDR_CONFIG_PATH")
+            .env_remove("XDG_CONFIG_HOME")
+            .env_remove("XDG_STATE_HOME")
+            .env_remove("HERDR_SESSION");
+        let out = cmd.output().expect("run portable herdr update");
+        assert_eq!(out.status.code(), Some(1), "{lang}: {}", stderr(&out));
+        let err = stderr(&out);
+        assert!(
+            err.contains(expected) && err.contains("herdr.portable"),
+            "{lang} unexpected stderr:\n{err}"
+        );
+    }
+}

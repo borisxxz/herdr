@@ -38,6 +38,22 @@ fn portable_sub_dir_for_exe(exe_path: Option<&Path>, bucket: &str) -> Option<Pat
         .then(|| exe_dir.join("data").join(bucket).join(app_dir_name()))
 }
 
+#[cfg(any(windows, test))]
+pub(crate) fn is_portable_install_for_exe(exe_path: Option<&Path>) -> bool {
+    let Some(exe_dir) = exe_path.and_then(Path::parent) else {
+        return false;
+    };
+    exe_dir.join(PORTABLE_MARKER_FILE).exists()
+}
+
+#[cfg(any(windows, test))]
+pub(crate) fn is_portable_install() -> bool {
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
+    is_portable_install_for_exe(Some(exe.as_path()))
+}
+
 fn portable_sub_dir(bucket: &str) -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     portable_sub_dir_for_exe(Some(exe.as_path()), bucket)
@@ -605,6 +621,83 @@ fn load_live_section<T>(
     }
 }
 
+fn strip_toml_comment(line: &str) -> &str {
+    let mut in_double = false;
+    let mut in_single = false;
+    let mut escaped = false;
+    for (idx, ch) in line.char_indices() {
+        if in_double {
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == '"' {
+                in_double = false;
+            }
+        } else if in_single {
+            if ch == '\'' {
+                in_single = false;
+            }
+        } else {
+            match ch {
+                '"' => in_double = true,
+                '\'' => in_single = true,
+                '#' => return line[..idx].trim_end(),
+                _ => {}
+            }
+        }
+    }
+    line.trim_end()
+}
+
+fn toml_assignment_matches_key(trimmed: &str, key: &str) -> bool {
+    if trimmed.is_empty() || trimmed.starts_with('#') {
+        return false;
+    }
+    let mut in_double = false;
+    let mut in_single = false;
+    let mut escaped = false;
+    let mut eq_pos = None;
+    for (idx, ch) in trimmed.char_indices() {
+        if in_double {
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == '"' {
+                in_double = false;
+            }
+        } else if in_single {
+            if ch == '\'' {
+                in_single = false;
+            }
+        } else {
+            match ch {
+                '"' => in_double = true,
+                '\'' => in_single = true,
+                '#' => break,
+                '=' => {
+                    eq_pos = Some(idx);
+                    break;
+                }
+                _ => {}
+            }
+        }
+    }
+    let Some(eq_idx) = eq_pos else {
+        return false;
+    };
+    let lhs = trimmed[..eq_idx].trim();
+    if lhs.is_empty() {
+        return false;
+    }
+    toml::from_str::<toml::Table>(&format!("{lhs} = 0"))
+        .ok()
+        .is_some_and(|table| {
+            table.len() == 1 && matches!(table.get(key), Some(toml::Value::Integer(0)))
+        })
+}
+
 pub(crate) fn upsert_top_level_string(content: &str, key: &str, value: &str) -> String {
     let escaped = value.replace('\\', "\\\\").replace('"', "\\\"");
     let replacement = format!("{key} = \"{escaped}\"");
@@ -613,14 +706,14 @@ pub(crate) fn upsert_top_level_string(content: &str, key: &str, value: &str) -> 
 
     for line in &mut lines {
         let trimmed = line.trim();
-        if trimmed.starts_with('[') && trimmed.ends_with(']') {
+        if toml_table_header_name(trimmed).is_some() {
             in_section = true;
             continue;
         }
         if in_section {
             continue;
         }
-        if trimmed.starts_with(&format!("{key} ")) || trimmed.starts_with(&format!("{key}=")) {
+        if toml_assignment_matches_key(trimmed, key) {
             *line = replacement.clone();
             return lines.join("\n") + "\n";
         }
@@ -640,14 +733,14 @@ pub(crate) fn upsert_top_level_bool(content: &str, key: &str, value: bool) -> St
 
     for line in &mut lines {
         let trimmed = line.trim();
-        if trimmed.starts_with('[') && trimmed.ends_with(']') {
+        if toml_table_header_name(trimmed).is_some() {
             in_section = true;
             continue;
         }
         if in_section {
             continue;
         }
-        if trimmed.starts_with(&format!("{key} ")) || trimmed.starts_with(&format!("{key}=")) {
+        if toml_assignment_matches_key(trimmed, key) {
             *line = replacement.clone();
             return lines.join("\n") + "\n";
         }
@@ -670,7 +763,6 @@ pub fn upsert_section_bool(content: &str, section: &str, key: &str, value: bool)
 }
 
 pub fn remove_section_key(content: &str, section: &str, key: &str) -> String {
-    let header = format!("[{section}]");
     let lines: Vec<&str> = content.lines().collect();
     let mut result = Vec::new();
     let mut i = 0;
@@ -680,16 +772,14 @@ pub fn remove_section_key(content: &str, section: &str, key: &str) -> String {
         let line = lines[i];
         let trimmed = line.trim();
 
-        if trimmed.starts_with('[') && trimmed.ends_with(']') {
-            in_section = trimmed == header;
+        if let Some(table_name) = toml_table_header_name(trimmed) {
+            in_section = table_name == section;
             result.push(line.to_string());
             i += 1;
             continue;
         }
 
-        if in_section
-            && (trimmed.starts_with(&format!("{key} ")) || trimmed.starts_with(&format!("{key}=")))
-        {
+        if in_section && toml_assignment_matches_key(trimmed, key) {
             i += 1;
             continue;
         }
@@ -733,13 +823,14 @@ pub fn remove_keybinding_config_sections(content: &str) -> (String, bool) {
 }
 
 fn toml_table_header_name(trimmed: &str) -> Option<&str> {
-    if let Some(name) = trimmed
+    let without_comment = strip_toml_comment(trimmed);
+    if let Some(name) = without_comment
         .strip_prefix("[[")
         .and_then(|value| value.strip_suffix("]]"))
     {
         return Some(name.trim());
     }
-    trimmed
+    without_comment
         .strip_prefix('[')
         .and_then(|value| value.strip_suffix(']'))
         .map(str::trim)
@@ -766,7 +857,7 @@ fn upsert_section_raw(content: &str, section: &str, key: &str, value: &str) -> S
         let line = lines[i];
         let trimmed = line.trim();
 
-        if trimmed == header {
+        if toml_table_header_name(trimmed) == Some(section) {
             found_section = true;
             result.push(line.to_string());
             i += 1;
@@ -774,7 +865,7 @@ fn upsert_section_raw(content: &str, section: &str, key: &str, value: &str) -> S
             while i < lines.len() {
                 let current = lines[i];
                 let current_trimmed = current.trim();
-                if current_trimmed.starts_with('[') && current_trimmed.ends_with(']') {
+                if toml_table_header_name(current_trimmed).is_some() {
                     if !inserted {
                         result.push(assignment.clone());
                         inserted = true;
@@ -782,9 +873,7 @@ fn upsert_section_raw(content: &str, section: &str, key: &str, value: &str) -> S
                     break;
                 }
 
-                if current_trimmed.starts_with(&format!("{key} "))
-                    || current_trimmed.starts_with(&format!("{key}="))
-                {
+                if toml_assignment_matches_key(current_trimmed, key) {
                     result.push(assignment.clone());
                     inserted = true;
                 } else {
@@ -1352,5 +1441,38 @@ mouse_capture = false
         );
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn upsert_top_level_string_replaces_quoted_and_tab_aligned_keys_without_duplicating() {
+        for input in [
+            "\"language\" = \"en\"\n[ui]\nmode = \"tui\"\n",
+            "'language' = \"en\"\n[ui] # comment\nmode = \"tui\"\n",
+            "language\t= \"en\"\n[ui]\nmode = \"tui\"\n",
+            "  \"language\"\t= \"en\" # comment\n",
+        ] {
+            let updated = upsert_top_level_string(input, "language", "zh");
+            let parsed: toml::Table = toml::from_str(&updated)
+                .unwrap_or_else(|err| panic!("invalid TOML for {input:?} -> {updated:?}: {err}"));
+            assert_eq!(
+                parsed.get("language").and_then(toml::Value::as_str),
+                Some("zh"),
+                "for {input:?} -> {updated:?}"
+            );
+        }
+
+        // A key inside a commented section header must not be mistaken for top-level.
+        let commented_section = "[ui] # section comment\nlanguage = \"en\"\n";
+        let updated = upsert_top_level_string(commented_section, "language", "zh");
+        let parsed: toml::Table = toml::from_str(&updated).unwrap();
+        assert_eq!(
+            parsed.get("language").and_then(toml::Value::as_str),
+            Some("zh")
+        );
+        assert_eq!(
+            parsed["ui"]["language"].as_str(),
+            Some("en"),
+            "section key must stay intact"
+        );
     }
 }

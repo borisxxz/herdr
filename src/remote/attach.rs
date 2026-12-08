@@ -2830,22 +2830,36 @@ fn remote_release_asset(asset_key: &str) -> io::Result<RemoteReleaseAsset> {
         });
     }
 
+    let current_version = current_version();
+    resolve_stable_remote_release_asset_with_fallback(
+        asset_key,
+        &current_version,
+        fetch_remote_manifest,
+    )
+}
+
+fn resolve_stable_remote_release_asset_with_fallback(
+    asset_key: &str,
+    current_version: &str,
+    mut fetch: impl FnMut(&str) -> io::Result<Vec<u8>>,
+) -> io::Result<RemoteReleaseAsset> {
     let manifest_url = stable_remote_manifest_url(asset_key);
-    let manifest_bytes = match fetch_remote_manifest(manifest_url) {
-        Ok(bytes) => bytes,
+    let primary_attempt = fetch(manifest_url)
+        .and_then(|bytes| remote_release_asset_from_manifest(&bytes, current_version, asset_key));
+    match primary_attempt {
+        Ok(asset) => Ok(asset),
         Err(primary_err) if manifest_url == FORK_STABLE_UPDATE_MANIFEST_URL => {
             tracing::warn!(
                 primary = manifest_url,
                 fallback = FORK_FALLBACK_STABLE_UPDATE_MANIFEST_URL,
                 error = %primary_err,
-                "primary fork remote manifest fetch failed; retrying fallback mirror"
+                "primary fork remote manifest failed; retrying fallback mirror"
             );
-            fetch_remote_manifest(FORK_FALLBACK_STABLE_UPDATE_MANIFEST_URL)?
+            let fallback_bytes = fetch(FORK_FALLBACK_STABLE_UPDATE_MANIFEST_URL)?;
+            remote_release_asset_from_manifest(&fallback_bytes, current_version, asset_key)
         }
-        Err(err) => return Err(err),
-    };
-    let current_version = current_version();
-    remote_release_asset_from_manifest(&manifest_bytes, &current_version, asset_key)
+        Err(err) => Err(err),
+    }
 }
 
 fn stable_remote_manifest_url(asset_key: &str) -> &'static str {
@@ -3725,6 +3739,10 @@ fn copy_local_stream_to_writer<W: io::Write>(
     Ok(total)
 }
 
+fn remote_client_process_args() -> [&'static str; 2] {
+    ["client", "--tui"]
+}
+
 fn run_client_process(
     local_socket: &Path,
     reattach_command: &str,
@@ -3734,7 +3752,7 @@ fn run_client_process(
 ) -> io::Result<()> {
     let exe = std::env::current_exe()?;
     let mut command = Command::new(exe);
-    command.arg("client");
+    command.args(remote_client_process_args());
     configure_remote_client_environment(
         &mut command,
         local_socket,
@@ -5837,6 +5855,51 @@ function Get-Process {
             .assets
             .values()
             .all(|asset| asset.fallback_url().is_some()));
+
+        // Historical fork releases must stay resolvable for older clients deploying remotes.
+        let v0100 = manifest
+            .release_for_version("0.10.0")
+            .expect("the fork's latest.json should keep v0.10.0 in releases");
+        assert!(v0100.assets.contains_key("windows-x86_64"));
+        assert!(v0100.sha256.contains_key("windows-x86_64"));
+        assert!(v0100
+            .assets
+            .values()
+            .all(|asset| asset.fallback_url().is_some()));
+    }
+
+    #[test]
+    fn remote_client_process_always_forces_tui_mode() {
+        assert_eq!(remote_client_process_args(), ["client", "--tui"]);
+    }
+
+    #[test]
+    fn stable_remote_manifest_falls_back_on_corrupt_http_200_primary_body() {
+        let valid_fallback = fork_manifest_json(
+            "0.10.1",
+            "windows-x86_64",
+            "https://github.com/borisxxz/herdr/releases/download/v0.10.1/herdr-v0.10.1-windows-x86_64.zip",
+            &"b".repeat(64),
+        );
+        let mut seen = Vec::new();
+        let asset =
+            resolve_stable_remote_release_asset_with_fallback("windows-x86_64", "0.10.1", |url| {
+                seen.push(url.to_string());
+                if url == FORK_STABLE_UPDATE_MANIFEST_URL {
+                    Ok(b"<html>502 bad gateway</html>".to_vec())
+                } else {
+                    Ok(valid_fallback.as_bytes().to_vec())
+                }
+            })
+            .expect("corrupt primary manifest should fall back to GitHub mirror");
+        assert_eq!(
+            seen,
+            vec![
+                FORK_STABLE_UPDATE_MANIFEST_URL.to_string(),
+                FORK_FALLBACK_STABLE_UPDATE_MANIFEST_URL.to_string(),
+            ]
+        );
+        assert_eq!(asset.sha256.as_deref(), Some("b".repeat(64).as_str()));
     }
 
     #[test]

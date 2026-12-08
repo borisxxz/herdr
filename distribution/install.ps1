@@ -569,6 +569,39 @@ function Test-IsJunction {
     return ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -and $item.LinkType -eq "Junction"
 }
 
+function Test-PathUnderPrefix {
+    param(
+        [string]$Path,
+        [string]$Prefix
+    )
+
+    if ([string]::IsNullOrWhiteSpace($Path) -or [string]::IsNullOrWhiteSpace($Prefix)) {
+        return $false
+    }
+
+    $stripDevicePrefix = {
+        param([string]$Value)
+        if ($Value -match '^(\\\\\?\\|\\\?\?\\)([A-Za-z]:\\.*)$') {
+            return $Matches[2]
+        }
+        return $Value
+    }
+
+    try {
+        $normalizedPath = [System.IO.Path]::GetFullPath((& $stripDevicePrefix $Path)).TrimEnd("\", "/")
+        $normalizedPrefix = [System.IO.Path]::GetFullPath((& $stripDevicePrefix $Prefix)).TrimEnd("\", "/")
+    } catch {
+        return $false
+    }
+
+    if ($normalizedPath.Equals($normalizedPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+        return $true
+    }
+
+    $prefixWithSep = $normalizedPrefix + [System.IO.Path]::DirectorySeparatorChar
+    return $normalizedPath.StartsWith($prefixWithSep, [System.StringComparison]::OrdinalIgnoreCase)
+}
+
 function Set-ManagedJunction {
     param(
         [string]$LinkPath,
@@ -582,8 +615,7 @@ function Set-ManagedJunction {
         if (Test-IsJunction -Path $LinkPath) {
             $existingTarget = [string]$item.Target
             if (-not [string]::IsNullOrWhiteSpace($ManagedTargetPrefix)) {
-                $ownedPrefix = $ManagedTargetPrefix.TrimEnd("\")
-                if (-not $existingTarget.StartsWith($ownedPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+                if (-not (Test-PathUnderPrefix -Path $existingTarget -Prefix $ManagedTargetPrefix)) {
                     throw "Refusing to retarget junction at $LinkPath because it is not managed by this installer."
                 }
             }

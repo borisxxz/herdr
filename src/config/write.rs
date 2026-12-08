@@ -78,7 +78,16 @@ pub(crate) fn update_file_at(
             ));
         }
     };
-    std::fs::write(path, update(&content)).map_err(|error| {
+    let updated = update(&content);
+    if toml::from_str::<toml::Table>(&content).is_ok() {
+        if let Err(error) = toml::from_str::<toml::Table>(&updated) {
+            return Err(crate::i18n::trf(
+                "failed to save {0}: {1}",
+                &[&description, &error.to_string()],
+            ));
+        }
+    }
+    std::fs::write(path, updated).map_err(|error| {
         crate::i18n::trf(
             "failed to save {0}: {1}",
             &[&description, &error.to_string()],
@@ -173,6 +182,38 @@ mod tests {
         assert!(
             !error.contains("language setting"),
             "unexpected message: {error}"
+        );
+    }
+
+    #[test]
+    fn update_file_at_refuses_to_overwrite_valid_config_with_invalid_toml() {
+        let dir = std::env::temp_dir().join(format!(
+            "herdr-config-validate-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.toml");
+        let original = "language = \"en\"\n[ui]\nmode = \"tui\"\n";
+        std::fs::write(&path, original).unwrap();
+
+        let err = update_file_at(&path, "language setting", |content| {
+            format!("language = \"zh\"\n{content}")
+        })
+        .unwrap_err();
+        let after = std::fs::read_to_string(&path).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+
+        assert!(
+            err.contains("duplicate key") || err.contains("failed to save"),
+            "unexpected error: {err}"
+        );
+        assert_eq!(
+            after, original,
+            "original valid config must not be corrupted"
         );
     }
 }

@@ -45,6 +45,7 @@ const HERDR_UPDATE_COMMAND: &str = "herdr update";
 const HOMEBREW_UPDATE_COMMAND: &str = "brew update && brew upgrade herdr";
 const MISE_UPDATE_COMMAND: &str = "mise upgrade herdr";
 const NIX_UPDATE_COMMAND: &str = "update through Nix";
+const PORTABLE_UPDATE_COMMAND: &str = "replace the portable zip (keep herdr.portable and data/)";
 const MISE_INSTALLS_DIR_ENV: &str = "MISE_INSTALLS_DIR";
 const FAKE_UPDATE_VERSION_ENV: &str = "HERDR_FAKE_UPDATE_VERSION";
 const FAKE_UPDATE_NOTES_VERSION_ENV: &str = "HERDR_FAKE_UPDATE_NOTES_VERSION";
@@ -2096,6 +2097,8 @@ pub(crate) fn update_install_command() -> &'static str {
         MISE_UPDATE_COMMAND
     } else if is_nix_managed_install() {
         NIX_UPDATE_COMMAND
+    } else if is_windows_portable_install() {
+        PORTABLE_UPDATE_COMMAND
     } else {
         HERDR_UPDATE_COMMAND
     }
@@ -2119,11 +2122,33 @@ pub(crate) fn update_install_instruction(install_command: &str) -> String {
             crate::i18n::tr("detach, update through Nix, then run Herdr again to reconnect")
                 .to_string()
         }
+        PORTABLE_UPDATE_COMMAND => crate::i18n::tr(
+            "detach, download the new portable zip and extract it over this folder (keeping herdr.portable and data/), then run Herdr again",
+        )
+        .to_string(),
         command => crate::i18n::trf(
             "detach, run `{0}`, then run Herdr again to reconnect",
             &[command],
         ),
     }
+}
+
+fn is_windows_portable_install() -> bool {
+    #[cfg(windows)]
+    {
+        crate::config::is_portable_install()
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
+fn portable_self_update_disabled_message() -> String {
+    crate::i18n::tr(
+        "self-update is disabled for Windows portable installs; download the new zip from https://cnb.cool/boris007/herdr/-/releases or https://github.com/borisxxz/herdr/releases and extract it over this folder while keeping `herdr.portable` and `data/`",
+    )
+    .to_string()
 }
 
 fn is_homebrew_managed_install() -> bool {
@@ -2366,6 +2391,10 @@ pub fn self_update(options: SelfUpdateOptions) -> Result<Version, String> {
         return Err(
             crate::i18n::tr("self-update is disabled for Nix installs; update with `nix profile upgrade` or update the flake input that provides Herdr").into(),
         );
+    }
+
+    if is_windows_portable_install() {
+        return Err(portable_self_update_disabled_message());
     }
 
     if running_inside_herdr() {

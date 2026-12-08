@@ -981,6 +981,9 @@ fn zh_lookup(en: &str) -> Option<&'static str> {
         "detach, update through Nix, then run Herdr again to reconnect" => {
             "分离会话，通过 Nix 更新，然后再次运行 Herdr 以重新连接"
         }
+        "detach, download the new portable zip and extract it over this folder (keeping herdr.portable and data/), then run Herdr again" => {
+            "分离会话，下载新版便携压缩包并解压覆盖当前目录（保留 herdr.portable 与 data/），然后重新运行 Herdr"
+        }
         "detach, run `{0}`, then run Herdr again to reconnect" => {
             "分离会话，运行 `{0}`，然后再次运行 Herdr 以重新连接"
         }
@@ -3223,6 +3226,9 @@ fn zh_lookup(en: &str) -> Option<&'static str> {
         "self-update is disabled for Nix installs; update with `nix profile upgrade` or update the flake input that provides Herdr" => {
             "self-update is disabled for Nix installs; update with `nix profile upgrade` or update the flake input that provides Herdr（通过 Nix 安装的版本不支持软件内更新；请用 `nix profile upgrade` 更新，或更新提供 Herdr 的 flake 输入）"
         }
+        "self-update is disabled for Windows portable installs; download the new zip from https://cnb.cool/boris007/herdr/-/releases or https://github.com/borisxxz/herdr/releases and extract it over this folder while keeping `herdr.portable` and `data/`" => {
+            "self-update is disabled for Windows portable installs; download the new zip from https://cnb.cool/boris007/herdr/-/releases or https://github.com/borisxxz/herdr/releases and extract it over this folder while keeping `herdr.portable` and `data/`（Windows 便携版已禁用自动更新，避免写入用户安装目录与 PATH；请前往 https://cnb.cool/boris007/herdr/-/releases 或 https://github.com/borisxxz/herdr/releases 下载新版压缩包，解压覆盖当前目录并保留 `herdr.portable` 与 `data/`）"
+        }
         "preview channel is not published by this fork; use the stable channel instead." => {
             "preview channel is not published by this fork; use the stable channel instead.（本仓库未发布预览通道版本，请改用 stable 稳定通道。）"
         }
@@ -4120,8 +4126,8 @@ mod tests {
         // It went up to 1981 when the hints and errors of the update command were connected.
         // It went up to 1982 when help_log_paths_summary joined the table.
         // It went up to 1985 for the stop-server confirmation dialog and preview-channel guard.
-        // It went up to 2008 when the native GUI mode, flags, environment probes, notice title, and home link were added.
-        assert!(keys.len() >= 2008, "literal keys scanned: {}", keys.len());
+        // It went up to 2010 when Windows portable self-update protection messages were added.
+        assert!(keys.len() >= 2010, "literal keys scanned: {}", keys.len());
         let mut missing = keys
             .into_iter()
             .filter(|(_, key)| zh_lookup(key).is_none())
