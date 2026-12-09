@@ -23,6 +23,7 @@ hmux:
             cmp -s CHANGELOG.md docs/next/CHANGELOG.md
             python3 -c "import json, pathlib; d = json.loads(pathlib.Path('latest.json').read_text(encoding='utf-8')); assert d['version'] and d['assets']['windows-x86_64']['url'] and d['assets']['windows-x86_64']['fallback_url']"
             python3 -m unittest discover -s scripts -t . -p 'test_package_windows_conpty.py'
+            python3 -m unittest discover -s scripts -t . -p 'test_sync_release_github_to_cnb.py'
   pull_request:
     - docker:
         image: rust:bookworm
@@ -41,3 +42,4 @@ hmux:
             cmp -s CHANGELOG.md docs/next/CHANGELOG.md
             python3 -c "import json, pathlib; d = json.loads(pathlib.Path('latest.json').read_text(encoding='utf-8')); assert d['version'] and d['assets']['windows-x86_64']['url'] and d['assets']['windows-x86_64']['fallback_url']"
             python3 -m unittest discover -s scripts -t . -p 'test_package_windows_conpty.py'
+            python3 -m unittest discover -s scripts -t . -p 'test_sync_release_github_to_cnb.py'
