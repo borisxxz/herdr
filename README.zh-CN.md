@@ -26,7 +26,7 @@
 > **本仓库是 herdr 的 fork，增加了中英双语界面与原生 GUI 模式（支持进程内 TUI ⇄ GUI 切换）。**
 >
 > - **三平台下载（双仓同步）：**前往 [CNB Releases（国内直连）](https://cnb.cool/boris007/herdr/-/releases) 或 [GitHub Releases](https://github.com/borisxxz/herdr/releases) 下载对应平台包（两处逐字节一致并附 `.sha256`）：
->   - Windows：`herdr-v0.10.7-windows-x86_64.zip`（含 `herdr.exe` 与微软 ConPTY 运行组件，SHA-256 见 [latest.json](latest.json)），或使用下方一键安装脚本；
+>   - Windows：`herdr-v0.10.7-windows-x86_64.zip`（**一包两用**：含静态 CRT `herdr.exe` 与微软 ConPTY 运行组件，既可用下方脚本装成系统版，也可解压后同级放一个空文件 `herdr.portable` 秒变真便携版；SHA-256 见 [latest.json](latest.json)）；
 >   - Linux：`herdr-v0.10.7-linux-x86_64.tar.gz`（GUI + TUI，glibc）与 `herdr-v0.10.7-linux-x86_64-cli-musl.tar.gz`（静态 CLI-only）；
 >   - macOS：`herdr-v0.10.7-macos-aarch64.tar.gz`（Apple Silicon）与 `herdr-v0.10.7-macos-x86_64.tar.gz`（Intel）。
 > - **语言：**首次启动时可以选择语言（简体中文或 English），之后可以在设置页的“语言”分区切换。环境变量 `HERDR_LANGUAGE`（取值 `en` 或 `zh`）只在还没有选择过语言时生效。
@@ -65,27 +65,38 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\distribution\install.ps1 `
 - **日常升级：**在安装版终端中执行 `herdr update`（或按提示分离后执行），程序会自动从 CNB（不可达时回退 GitHub）下载并校验 SHA-256，不中断运行中的后台服务；便携版会安全拦截 `herdr update`，见下方第 2 节。
 - **卸载：**先执行 `herdr server stop`（如有命名会话，一并执行 `herdr --session <名称> server stop`），再删除 `%USERPROFILE%\.herdr\packages\standalone` 与 `%LOCALAPPDATA%\Programs\Herdr`，并从用户 `PATH` 移除对应条目（如需一并清空配置和状态，再删 `%APPDATA%\herdr` 与 `%LOCALAPPDATA%\herdr`）。
 
-### 2. 便携版（免安装、不修改 `PATH`）
+### 2. 便携版（一包两用、免安装、不修改 `PATH`）
 
-Windows 发布程序为静态 CRT 可执行文件（不依赖外部 VC++ 运行库）。从 [CNB Releases](https://cnb.cool/boris007/herdr/-/releases) 或 [GitHub Releases](https://github.com/borisxxz/herdr/releases) 下载 `herdr-v0.10.7-windows-x86_64.zip`，完整解压到任意目录（保留同级 `conpty/` 目录）即可直接运行：
+Windows 发布包 `herdr-v0.10.7-windows-x86_64.zip` 为静态 CRT 可执行文件（不依赖外部 VC++ 运行库），**与安装版共用同一份压缩包**：既可用于上方的 `install.ps1` 安装，也可以直接从 [CNB Releases](https://cnb.cool/boris007/herdr/-/releases) 或 [GitHub Releases](https://github.com/borisxxz/herdr/releases) 下载后完整解压到任意固定目录（例如 `D:\tools\herdr\`，务必保留同级 `conpty/` 目录）作为便携版运行。
 
-```powershell
-.\herdr.exe          # 启动终端界面（TUI）
-.\herdr.exe --gui    # 启动原生图形窗口（GUI）
-```
+> **重要提醒：项目代码完全不需要放进便携目录！**  
+> `herdr.exe` 判定便携模式看的是 **`herdr.exe` 自身所在目录**，而不是你的项目目录。程序只放一处，你的代码项目继续留在磁盘上原本的任意位置（如 `E:\code\app1`、`D:\work\app2`）。
 
-> **数据目录提示：**直接运行 `herdr.exe` 时，默认仍读写系统用户目录（`%APPDATA%\herdr\` 与 `%LOCALAPPDATA%\herdr\`）。
+**第一步：激活真便携隔离（一次性）**
 
-如需**完全自包含**（例如放到 U 盘或同步文件夹，把配置、会话、socket、日志与状态全部留在 `herdr.exe` 同级目录）：
+直接运行裸 `herdr.exe` 时，默认仍读写系统用户目录（`%APPDATA%\herdr\` 与 `%LOCALAPPDATA%\herdr\`）。如需**完全自包含**（把配置、会话、socket、日志与状态全部锁在 `herdr.exe` 同级 `.\data\`，且自动禁用 `herdr update` 污染系统目录与 `PATH`），任选以下一种方式即可：
 
-- **推荐方式（`v0.10.0+`）：**在 `herdr.exe` 同级新建一个名为 `herdr.portable` 的空文件即可（无需包装脚本，直接双击 `herdr.exe` 或 `herdr.exe --gui` 快捷方式也会把客户端与后台 `herdr server` 的数据自动落到 `.\data\`）：
+- **推荐方式（`v0.10.0+`）：**在 `herdr.exe` 同级新建一个名为 `herdr.portable` 的空文件即可（无需包装脚本，双击或快捷方式直接生效）：
 
 ```powershell
-New-Item -ItemType File -Path .\herdr.portable -Force | Out-Null
-.\herdr.exe          # 配置/会话/日志写入 .\data\config\herdr\，状态/缓存写入 .\data\state\herdr\
+# 假设解压在 D:\tools\herdr\
+New-Item -ItemType File -Path D:\tools\herdr\herdr.portable -Force | Out-Null
 ```
 
-- **环境变量方式（优先级高于 `herdr.portable`，也适用于早期版本）：**在 `herdr.exe` 同级新建 `herdr-portable.cmd`（显式设置 `HERDR_PORTABLE=1`，同时 `herdr.exe` 也会自动识别位于自身目录下的 `XDG_CONFIG_HOME` / `XDG_STATE_HOME` 以开启便携更新保护）：
+**第二步：在任意项目目录日常使用（3 种方式任选）**
+
+- **方式 A（推荐，GUI 快捷方式）**：给 `D:\tools\herdr\herdr.exe --gui` 创建桌面快捷方式双击启动；进入界面后通过左侧边栏 **新建工作区**，指向磁盘上任意项目目录（一个便携程序同时管理全部项目，配置与会话全部留在 `D:\tools\herdr\data\`）。
+- **方式 B（在任意项目目录的终端里直接唤起）**：先切到项目目录，再用完整路径启动便携版：
+
+```powershell
+cd E:\code\my-project
+D:\tools\herdr\herdr.exe          # 启动 TUI（工作目录为 E:\code\my-project，数据仍写入 D:\tools\herdr\data\）
+D:\tools\herdr\herdr.exe --gui    # 启动原生 GUI
+```
+
+- **方式 C（可选，PowerShell 别名，不改系统 `PATH`）**：在 PowerShell 中执行 `Set-Alias herdr D:\tools\herdr\herdr.exe`（可写入 PowerShell `$PROFILE`），之后在任意项目目录直接敲 `herdr` 或 `herdr --gui` 即可唤起便携版。
+
+- **备用环境变量方式（优先级高于 `herdr.portable`，也适用于早期版本）：**在 `herdr.exe` 同级新建 `herdr-portable.cmd`（显式设置 `HERDR_PORTABLE=1`，同时 `herdr.exe` 也会自动识别位于自身目录下的 `XDG_CONFIG_HOME` / `XDG_STATE_HOME` 以开启便携更新保护）：
 
 ```bat
 @echo off

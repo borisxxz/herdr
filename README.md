@@ -27,7 +27,7 @@
 > **This repository is a fork of herdr with a bilingual (Chinese / English) UI and a native GUI mode with in-process TUI ⇄ GUI switching.**
 >
 > - **Downloads (synced on both repos):** download prebuilt archives with matching `.sha256` files from [CNB Releases](https://cnb.cool/boris007/herdr/-/releases) or [GitHub Releases](https://github.com/borisxxz/herdr/releases):
->   - Windows: `herdr-v0.10.7-windows-x86_64.zip` (`herdr.exe` + bundled Microsoft ConPTY runtime; SHA-256 in [latest.json](latest.json)), or use the installer command below.
+>   - Windows: `herdr-v0.10.7-windows-x86_64.zip` (**dual-purpose archive**: static-CRT `herdr.exe` + bundled Microsoft ConPTY runtime — install via `install.ps1` below, or drop an empty `herdr.portable` file beside `herdr.exe` for true self-contained portable mode; SHA-256 in [latest.json](latest.json)).
 >   - Linux: `herdr-v0.10.7-linux-x86_64.tar.gz` (GUI + TUI, glibc) and `herdr-v0.10.7-linux-x86_64-cli-musl.tar.gz` (static CLI-only).
 >   - macOS: `herdr-v0.10.7-macos-aarch64.tar.gz` (Apple Silicon) and `herdr-v0.10.7-macos-x86_64.tar.gz` (Intel).
 > - **Language:** the first start asks for the language (简体中文 or English). Change it later in the language section of the settings page. `HERDR_LANGUAGE` (`en` or `zh`) is used only while no language has been chosen yet.
@@ -66,27 +66,37 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\distribution\install.ps1 `
 - **Updating:** run `herdr update` on an installed setup (CNB primary with automatic GitHub fallback and SHA-256 verification; running servers stay active). Portable setups disable `herdr update` automatically — see Section 2 below.
 - **Uninstall:** run `herdr server stop` (and `herdr --session <name> server stop` for any named sessions), delete `%USERPROFILE%\.herdr\packages\standalone` and `%LOCALAPPDATA%\Programs\Herdr`, and remove the entry from user `PATH` (optionally delete `%APPDATA%\herdr` and `%LOCALAPPDATA%\herdr` to wipe config and state).
 
-### 2. portable (no install, no `PATH` changes)
+### 2. portable (dual-purpose archive, no install, no `PATH` changes)
 
-Windows builds use a static CRT (no external VC++ runtime DLL needed). Download `herdr-v0.10.7-windows-x86_64.zip` from [CNB Releases](https://cnb.cool/boris007/herdr/-/releases) or [GitHub Releases](https://github.com/borisxxz/herdr/releases), unzip the full archive into any folder (keeping `conpty/` alongside `herdr.exe`), and run it directly:
+Windows builds use a static CRT (no external VC++ runtime DLL needed) and **share the exact same archive** (`herdr-v0.10.7-windows-x86_64.zip`) for both installed and portable setups. Download it from [CNB Releases](https://cnb.cool/boris007/herdr/-/releases) or [GitHub Releases](https://github.com/borisxxz/herdr/releases) and extract the full archive into any fixed folder (for example `D:\tools\herdr\`, keeping `conpty/` alongside `herdr.exe`).
 
-```powershell
-.\herdr.exe          # terminal UI (TUI)
-.\herdr.exe --gui    # native GUI window
-```
+> **Your project folders do NOT need to live inside the portable directory.**  
+> `herdr.exe` checks for `herdr.portable` next to **the executable itself**, not your current working directory. Keep the portable binary in one folder while your repositories stay anywhere on disk.
 
-> **Data directory note:** running `herdr.exe` directly still stores config and state under `%APPDATA%\herdr\` and `%LOCALAPPDATA%\herdr\` by default.
+**Step 1 — enable self-contained portable isolation (one-time)**
 
-For a **fully self-contained folder / USB drive** (keeping config, sessions, sockets, logs, and state next to `herdr.exe`):
+Running bare `herdr.exe` still stores config and state under `%APPDATA%\herdr\` and `%LOCALAPPDATA%\herdr\` by default. To lock config, sessions, sockets, logs, and state under `.\data\` beside `herdr.exe` (and automatically disable `herdr update` from touching `%USERPROFILE%` or `PATH`):
 
-- **Recommended (`v0.10.0+`):** create an empty file named `herdr.portable` beside `herdr.exe`. No wrapper script is required — both the client and background `herdr server` write under `.\data\`, including when launched from a `herdr.exe --gui` shortcut:
+- **Recommended (`v0.10.0+`):** create an empty file named `herdr.portable` beside `herdr.exe` (no wrapper script required):
 
 ```powershell
-New-Item -ItemType File -Path .\herdr.portable -Force | Out-Null
-.\herdr.exe          # config/sessions/logs -> .\data\config\herdr\, state/caches -> .\data\state\herdr\
+New-Item -ItemType File -Path D:\tools\herdr\herdr.portable -Force | Out-Null
 ```
 
-- **Environment-variable method (overrides `herdr.portable` and also works on earlier releases):** place a `herdr-portable.cmd` beside `herdr.exe` (explicitly sets `HERDR_PORTABLE=1`; `herdr.exe` also detects `XDG_CONFIG_HOME` / `XDG_STATE_HOME` pointing inside its own folder to keep portable self-update protection active):
+**Step 2 — activate and use from any project directory (pick any method)**
+
+- **Option A (recommended, GUI shortcut):** create a desktop shortcut targeting `D:\tools\herdr\herdr.exe --gui`, then use the sidebar to add workspaces pointing to any project directory on disk (all config/state stays in `D:\tools\herdr\data\`).
+- **Option B (launch directly from any project shell):** `cd` into your repository and invoke the portable binary by path:
+
+```powershell
+cd E:\code\my-project
+D:\tools\herdr\herdr.exe          # TUI in E:\code\my-project; portable data stays in D:\tools\herdr\data\
+D:\tools\herdr\herdr.exe --gui    # native GUI
+```
+
+- **Option C (optional PowerShell alias without editing `PATH`):** add `Set-Alias herdr D:\tools\herdr\herdr.exe` to your PowerShell `$PROFILE`, then run `herdr` or `herdr --gui` from any directory.
+
+- **Fallback environment-variable method (overrides `herdr.portable` and also works on earlier releases):** place a `herdr-portable.cmd` beside `herdr.exe` (explicitly sets `HERDR_PORTABLE=1`; `herdr.exe` also detects `XDG_CONFIG_HOME` / `XDG_STATE_HOME` pointing inside its own folder to keep portable self-update protection active):
 
 ```bat
 @echo off

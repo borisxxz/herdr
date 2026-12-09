@@ -52,17 +52,24 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\distribution\install.ps1 `
 - 版本目录：`%USERPROFILE%\.herdr\packages\standalone\releases\<版本>-x86_64-pc-windows-msvc\`（默认保留最近 3 个版本，可用 `-Retain` 调整；可用 `HERDR_HOME` 改根目录）
 - 入口联接：`%USERPROFILE%\.herdr\packages\standalone\current` 与 `%LOCALAPPDATA%\Programs\Herdr\bin`（可用 `-InstallDir` 或 `HERDR_INSTALL_DIR` 覆盖）
 
-### 2.2 Windows 便携版
+### 2.2 Windows 便携版（一包两用，项目代码无需放进便携目录）
 
-从 [CNB Releases](https://cnb.cool/boris007/herdr/-/releases) 或 [GitHub Releases](https://github.com/borisxxz/herdr/releases) 下载 `herdr-v0.10.7-windows-x86_64.zip`，完整解压（**务必保留同级 `conpty/` 目录**）。
+Windows 安装版与便携版**共用同一份** `herdr-v0.10.7-windows-x86_64.zip`（静态 CRT，免 VC++ 运行库）。从 [CNB Releases](https://cnb.cool/boris007/herdr/-/releases) 或 [GitHub Releases](https://github.com/borisxxz/herdr/releases) 下载后完整解压到任意固定目录（例如 `D:\tools\herdr\`，**务必保留同级 `conpty/` 目录**）。
+
+> **重要**：`herdr.portable` 判定依据是 **`herdr.exe` 自身所在路径**，而非当前项目目录。你的代码项目完全不需要放进便携目录，留在各自原本的位置即可。
 
 **方式 A（推荐）：`herdr.portable` 标记文件**
 
+1. **一次性激活便携隔离**：在 `herdr.exe` 同级新建空文件 `herdr.portable`：
+
 ```powershell
-New-Item -ItemType File -Path .\herdr.portable -Force | Out-Null
-.\herdr.exe          # TUI
-.\herdr.exe --gui    # 原生 GUI
+New-Item -ItemType File -Path D:\tools\herdr\herdr.portable -Force | Out-Null
 ```
+
+2. **在任意项目目录日常使用（3 种方式任选）**：
+   - **桌面 GUI 快捷方式（推荐）**：目标填 `D:\tools\herdr\herdr.exe --gui`，打开后用左侧边栏 **新建工作区** 指向磁盘上任意项目目录（`E:\code\app1`、`D:\work\app2` 等），所有配置与会话数据自动落在 `D:\tools\herdr\data\`。
+   - **在任意项目终端直接唤起**：先 `cd E:\code\my-project`，再运行 `D:\tools\herdr\herdr.exe`（或加 `--gui`）；窗格会打开在 `E:\code\my-project`，便携数据仍自动写回 `D:\tools\herdr\data\`。
+   - **PowerShell 别名（可选，不改系统 `PATH`）**：执行 `Set-Alias herdr D:\tools\herdr\herdr.exe`（可加入 `$PROFILE`），之后在任意目录直接敲 `herdr` 即可。
 
 **方式 B：包装脚本 `herdr-portable.cmd`（XDG 环境变量优先级高于 `herdr.portable`）**
 
