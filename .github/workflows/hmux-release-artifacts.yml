@@ -11,6 +11,11 @@ on:
         required: false
         default: ""
         type: string
+      source_ref:
+        description: Optional git tag/ref to check out for building (e.g. v0.10.7 to backfill exact tag source)
+        required: false
+        default: ""
+        type: string
       upload_to_release:
         description: Upload built archives to GitHub Release (creates a draft release if missing; skips existing asset names)
         required: false
@@ -48,7 +53,7 @@ jobs:
             features_args: "--no-default-features"
             needs_musl: true
           - label: macOS arm64 (GUI + TUI)
-            os: macos-latest
+            os: macos-15-intel
             kind: unix
             target: aarch64-apple-darwin
             artifact_suffix: macos-aarch64
@@ -74,6 +79,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
+          ref: ${{ inputs.source_ref }}
           persist-credentials: false
 
       - name: Resolve release label
@@ -139,10 +145,25 @@ jobs:
           BIN="target/${TARGET_TRIPLE}/release/herdr"
           cp "$BIN" stage/herdr
           chmod +x stage/herdr
-          ./stage/herdr --version
+          file stage/herdr
+          HOST_ARCH="$(uname -m)"
+          if [ "${TARGET_TRIPLE}" = "x86_64-unknown-linux-gnu" ] || [ "${TARGET_TRIPLE}" = "x86_64-unknown-linux-musl" ]; then
+            ./stage/herdr --version
+          elif [ "${TARGET_TRIPLE}" = "x86_64-apple-darwin" ] && [ "${HOST_ARCH}" = "x86_64" ]; then
+            ./stage/herdr --version
+            otool -L stage/herdr
+          elif [ "${TARGET_TRIPLE}" = "aarch64-apple-darwin" ]; then
+            if [ "${HOST_ARCH}" = "arm64" ]; then
+              ./stage/herdr --version
+            else
+              file stage/herdr | grep -qi "arm64"
+            fi
+            otool -L stage/herdr
+          fi
           if [ "${NEEDS_MUSL}" = "true" ]; then
-            file stage/herdr
             file stage/herdr | grep -qi "statically linked"
+          elif [ "${TARGET_TRIPLE}" = "x86_64-unknown-linux-gnu" ]; then
+            ldd stage/herdr
           fi
           export ARCHIVE="herdr-${RELEASE_TAG}-${ARTIFACT_SUFFIX}.tar.gz"
           tar -C stage -czf "dist-artifacts/${ARCHIVE}" herdr
