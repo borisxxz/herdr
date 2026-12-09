@@ -127,21 +127,25 @@ fn update_file_at_checked(
             ));
         }
     };
+    let before = toml::from_str::<toml::Table>(&content).map_err(|error| {
+        crate::i18n::trf(
+            "failed to save {0}: {1}",
+            &[&description, &error.to_string()],
+        )
+    })?;
     let updated = update(&content);
-    if let Ok(before) = toml::from_str::<toml::Table>(&content) {
-        let parsed = toml::from_str::<toml::Table>(&updated).map_err(|error| {
-            crate::i18n::trf(
+    let parsed = toml::from_str::<toml::Table>(&updated).map_err(|error| {
+        crate::i18n::trf(
+            "failed to save {0}: {1}",
+            &[&description, &error.to_string()],
+        )
+    })?;
+    if let Some(verify) = verify {
+        if !verify(&before, &parsed) {
+            return Err(crate::i18n::trf(
                 "failed to save {0}: {1}",
-                &[&description, &error.to_string()],
-            )
-        })?;
-        if let Some(verify) = verify {
-            if !verify(&before, &parsed) {
-                return Err(crate::i18n::trf(
-                    "failed to save {0}: {1}",
-                    &[&description, "updated TOML did not contain expected value"],
-                ));
-            }
+                &[&description, "updated TOML did not contain expected value"],
+            ));
         }
     }
     std::fs::write(path, updated).map_err(|error| {
@@ -287,6 +291,56 @@ mod tests {
         assert_eq!(
             after, original,
             "original valid config must not be corrupted"
+        );
+    }
+
+    #[test]
+    fn toast_delivery_edit_removes_a_root_level_dotted_key() {
+        let updated = ConfigEdit::ToastDelivery(crate::config::ToastDelivery::Off)
+            .apply("ui.toast.enabled = true\n");
+        let parsed = toml::from_str::<toml::Table>(&updated).unwrap_or_else(|error| {
+            panic!("updated config is not valid TOML ({error}): {updated:?}")
+        });
+        assert_eq!(
+            parsed["ui"]["toast"]["delivery"].as_str(),
+            Some("off"),
+            "updated config: {updated:?}"
+        );
+        assert!(
+            parsed["ui"]["toast"].get("enabled").is_none(),
+            "legacy dotted enabled key must be removed, updated config: {updated:?}"
+        );
+    }
+
+    #[test]
+    fn update_refuses_to_write_when_existing_config_is_already_invalid_toml() {
+        let dir = std::env::temp_dir().join(format!(
+            "herdr-config-invalid-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.toml");
+        let original = "theme.name =\n";
+        std::fs::write(&path, original).unwrap();
+
+        let error = update_file_at(&path, "language setting", |content| {
+            format!("language = \"zh\"\n{content}")
+        })
+        .unwrap_err();
+        let after = std::fs::read_to_string(&path).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+
+        assert!(
+            !error.is_empty(),
+            "saving over an invalid config must fail instead of writing blindly"
+        );
+        assert_eq!(
+            after, original,
+            "invalid config must not be overwritten without validation"
         );
     }
 }
