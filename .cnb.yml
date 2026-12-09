@@ -1,0 +1,72 @@
+# CNB Cloud Native Build pipeline for the hmux branch (Linux x86_64 CI)
+hmux:
+  push:
+    - docker:
+        image: rust:bookworm
+        volumes:
+          - /usr/local/cargo/registry:copy-on-write
+          - /root/.cache/herdr-zig:copy-on-write
+      stages:
+        - name: Setup Rust 1.96.1 and Zig 0.16.0
+          script: |
+            set -euo pipefail
+            rustup toolchain install 1.96.1 --profile minimal --component rustfmt,clippy
+            rustup default 1.96.1
+            ZIG_DIR="/root/.cache/herdr-zig/zig-x86_64-linux-0.16.0"
+            if [ ! -x "$ZIG_DIR/zig" ]; then
+              mkdir -p /root/.cache/herdr-zig
+              curl -fsSL "https://ziglang.org/download/0.16.0/zig-x86_64-linux-0.16.0.tar.xz" -o /tmp/zig.tar.xz
+              echo "70e49664a74374b48b51e6f3fdfbf437f6395d42509050588bd49abe52ba3d00  /tmp/zig.tar.xz" | sha256sum -c -
+              tar -C /root/.cache/herdr-zig -xf /tmp/zig.tar.xz
+              rm -f /tmp/zig.tar.xz
+            fi
+            rustc --version
+            "$ZIG_DIR/zig" version
+        - name: Format, changelog parity, and packager tests
+          script: |
+            set -euo pipefail
+            cargo fmt --check
+            cmp -s CHANGELOG.md docs/next/CHANGELOG.md
+            python3 -m unittest discover -s scripts -t . -p 'test_package_windows_conpty.py'
+        - name: Linux Clippy (GUI and CLI-only)
+          script: |
+            set -euo pipefail
+            export ZIG="/root/.cache/herdr-zig/zig-x86_64-linux-0.16.0/zig"
+            cargo clippy --all-targets --locked -- -D warnings
+            cargo clippy --no-default-features --locked -- -D warnings
+        - name: Linux native build and CLI integration tests
+          script: |
+            set -euo pipefail
+            export ZIG="/root/.cache/herdr-zig/zig-x86_64-linux-0.16.0/zig"
+            cargo build --locked --no-default-features
+            cargo build --locked
+            cargo test --locked --test cli_language
+  pull_request:
+    - docker:
+        image: rust:bookworm
+        volumes:
+          - /usr/local/cargo/registry:copy-on-write
+          - /root/.cache/herdr-zig:copy-on-write
+      stages:
+        - name: Setup Rust 1.96.1 and Zig 0.16.0
+          script: |
+            set -euo pipefail
+            rustup toolchain install 1.96.1 --profile minimal --component rustfmt,clippy
+            rustup default 1.96.1
+            ZIG_DIR="/root/.cache/herdr-zig/zig-x86_64-linux-0.16.0"
+            if [ ! -x "$ZIG_DIR/zig" ]; then
+              mkdir -p /root/.cache/herdr-zig
+              curl -fsSL "https://ziglang.org/download/0.16.0/zig-x86_64-linux-0.16.0.tar.xz" -o /tmp/zig.tar.xz
+              echo "70e49664a74374b48b51e6f3fdfbf437f6395d42509050588bd49abe52ba3d00  /tmp/zig.tar.xz" | sha256sum -c -
+              tar -C /root/.cache/herdr-zig -xf /tmp/zig.tar.xz
+              rm -f /tmp/zig.tar.xz
+            fi
+        - name: Linux Clippy and CLI tests
+          script: |
+            set -euo pipefail
+            export ZIG="/root/.cache/herdr-zig/zig-x86_64-linux-0.16.0/zig"
+            cargo fmt --check
+            cmp -s CHANGELOG.md docs/next/CHANGELOG.md
+            cargo clippy --all-targets --locked -- -D warnings
+            cargo clippy --no-default-features --locked -- -D warnings
+            cargo test --locked --test cli_language
