@@ -87,7 +87,7 @@ $outZip = "dist-artifacts\herdr-$tag-windows-x86_64.zip"
 - 默认 `gui` feature 使用 `winit` + `softbuffer` + `cosmic-text`，其中 Linux 下的 X11 / Wayland / xkbcommon 运行时加载依赖动态链接器 `dlopen`。
 - 因此 Linux 发布产物分为两条独立目标：
   - **GUI + TUI（glibc）**：`cargo build --release --locked --target x86_64-unknown-linux-gnu` → `herdr-vX.Y.Z-linux-x86_64.tar.gz`
-  - **纯终端 CLI-only（静态 musl）**：安装 `musl-tools` 后执行 `cargo build --release --locked --target x86_64-unknown-linux-musl --no-default-features` → `herdr-vX.Y.Z-linux-x86_64-cli-musl.tar.gz`（通过 `file` 验证为 `statically linked`）
+  - **纯终端 CLI-only（静态 musl）**：安装 `musl-tools` 后执行 `cargo build --release --locked --target x86_64-unknown-linux-musl --no-default-features` → `herdr-vX.Y.Z-linux-x86_64-cli-musl.tar.gz`（现代 Rust musl 产物默认带 PIE，通过 `file` 校验需同时接受 `statically linked` 与 `static-pie linked`）
 
 ### 3.2 macOS：通用 SDK 同机产出 `x86_64` 与 `aarch64`
 
