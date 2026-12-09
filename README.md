@@ -32,7 +32,7 @@
 >   - macOS: `herdr-v0.10.7-macos-aarch64.tar.gz` (Apple Silicon) and `herdr-v0.10.7-macos-x86_64.tar.gz` (Intel).
 > - **Language:** the first start asks for the language (简体中文 or English). Change it later in the language section of the settings page. `HERDR_LANGUAGE` (`en` or `zh`) is used only while no language has been chosen yet.
 > - **Updates:** Windows update checks and `herdr update` follow this fork's `stable` manifest (CNB primary with automatic GitHub mirror fallback; `preview` channel is not published yet). On Linux and macOS, download and extract new release archives from Releases.
-> - **Docs:** see [HMUX-USAGE.zh-CN.md](HMUX-USAGE.zh-CN.md) (usage, shortcuts, portable guide, troubleshooting), [HMUX-BUILD-RELEASE.zh-CN.md](HMUX-BUILD-RELEASE.zh-CN.md) (local/CI three-platform build & dual-repo release guide), and [CHANGELOG.md](CHANGELOG.md).
+> - **Docs:** see [HMUX-USAGE.zh-CN.md](HMUX-USAGE.zh-CN.md) (usage, shortcuts, portable guide, troubleshooting), [HMUX-BUILD-RELEASE.zh-CN.md](HMUX-BUILD-RELEASE.zh-CN.md) (machine migration, three-platform build/CI, GitHub-to-CNB sync script, and roadmap), and [CHANGELOG.md](CHANGELOG.md).
 > - **Apart from the changes listed above and in the fork usage section below, this is upstream herdr.** The installation commands further down come from the upstream README and install the official English-only version.
 
 ## fork usage (Windows installed / portable / GUI)

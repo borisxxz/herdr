@@ -13,7 +13,23 @@
 | Windows 构建环境 | Visual Studio 2022 Build Tools（MSVC x64 + Windows SDK） | 建议在 `vcvarsall.bat x64` 环境执行构建 |
 | Linux 构建环境 | `ubuntu-latest` / Debian bookworm 等 glibc 宿主 | 构建静态 CLI-only musl 目标时额外需要 `musl-tools` |
 | macOS 构建环境 | macOS 15 + Xcode Command Line Tools | Xcode SDK 原生通用，在 `macos-15-intel` 上可同时构建 `x86_64-apple-darwin` 与 `aarch64-apple-darwin` |
-| Python 3 | 3.10+ | 运行 ConPTY 打包脚本单测与校验清单 |
+| Python 3 | 3.10+ | 运行 ConPTY 打包单测、清单校验与双仓 Release 同步脚本 |
+
+### 1.1 新电脑迁移与多远端初始化
+
+换机继续开发或发版时，只需克隆仓库并配置好远端（所有工程脚本、CI 与发布文档均已随仓库同步，不依赖任何本机私有目录）：
+
+```bash
+git clone -b hmux https://cnb.cool/boris007/herdr.git herdr-src
+cd herdr-src
+git remote rename origin cnb
+git remote add fork https://github.com/borisxxz/herdr.git
+git remote add fork-ssh git@github.com:borisxxz/herdr.git
+git remote add origin https://github.com/herdrdev/herdr.git
+```
+
+- **凭据安全**：使用系统 `git credential` 管理器或 SSH 密钥认证，**切勿**将 PAT 写入仓库文件、构建脚本或文档；向 GitHub 推送含 `.github/workflows/` 的提交建议走 `fork-ssh`。
+- **绝对禁令**：切勿向 `origin`（上游 `herdrdev/herdr`）执行 `git push`；所有分支提交与标签必须同时推送到 `cnb` 与 `fork` / `fork-ssh` 保持一致。
 
 ---
 
@@ -119,13 +135,29 @@ $outZip = "dist-artifacts\herdr-$tag-windows-x86_64.zip"
 
 ## 5. 双仓同步与 `latest.json` 资产边界
 
-### 5.1 双仓完全一致原则
+### 5.1 双仓完全一致原则与一键同步脚本
 
 - `cnb`（`https://cnb.cool/boris007/herdr`）与 `fork`（`https://github.com/borisxxz/herdr`）必须保持分支提交、附注标签、Release 正文与全部发布附件（逐字节一致，同一 SHA-256）同步；切勿向 `origin`（上游 `herdrdev/herdr`）推送。
+- **当前发布自动化边界**：GitHub Actions 的 [hmux-release-artifacts.yml](.github/workflows/hmux-release-artifacts.yml) 仅使用内置 `GITHUB_TOKEN` 将产物上传至 GitHub Release（默认不在 GitHub Secrets 中存放 CNB Token）。双仓 Release 附件的镜像同步通过仓库内置的 **[scripts/sync_release_github_to_cnb.py](scripts/sync_release_github_to_cnb.py)** 完成（纯 Python 3 标准库，自动读取环境变量 `CNB_TOKEN` / `GITHUB_TOKEN` 或系统 `git credential`，永不落盘或打印令牌）：
+
+```bash
+# 1. 仅核验双仓 Release 附件数量、字节大小与匿名 .sha256 是否完全一致
+python3 scripts/sync_release_github_to_cnb.py --tag v0.10.7 --verify-only
+
+# 2. 预演差异（不下载也不上传）
+python3 scripts/sync_release_github_to_cnb.py --tag v0.10.8 --dry-run
+
+# 3. 正式把 GitHub Release 中 CNB 缺失的附件校验 SHA-256 后原字节同步到 CNB
+#    若 CNB 尚无该标签对应的 Release，追加 --create-missing-release 自动按 GitHub 正文创建
+python3 scripts/sync_release_github_to_cnb.py --tag v0.10.8 --create-missing-release
+```
+
+- 脚本默认安全策略：跳过 CNB 上已存在且字节大小一致的文件；若同名文件大小冲突则立即报错退出，绝不静默覆盖已有资产；上传前强制校验伴随 `.sha256`，上传后自动复核双仓一致性。
 - 回填某已有版本（例如 `v0.10.7`）的 Linux / macOS 预编译包时：
-  1. 在 GitHub Actions 手动触发 `hmux Release Artifacts`，填入 `tag_name = v0.10.7`、`source_ref = v0.10.7`、`upload_to_release = true`（确保 Linux / macOS 二进制与已发布的 Windows 包严格同源）；
+  1. 在 GitHub Actions 手动触发 `hmux Release Artifacts`，填入 `tag_name = v0.10.7`、`source_ref = v0.10.7`、`upload_to_release = true`（确保 Linux / macOS 二进制与已发布的 Windows 包严格同源；单目标重试可填 `target_filter`）；
   2. 工作流自动跳过已有的 `herdr-v0.10.7-windows-x86_64.zip` 与 `.sha256`，仅补传缺失的 Linux / macOS `.tar.gz` 与 `.sha256`；
-  3. 将同一批附件下载校验 SHA-256 后，原字节同步上传至 CNB 对应 Release，最后对两仓做匿名下载字节长度与 SHA-256 一致性核验。
+  3. 运行 `python3 scripts/sync_release_github_to_cnb.py --tag v0.10.7` 完成 CNB 同步与双仓匿名核验。
+- 若未来希望推送 `v*` 标签后云端全自动同步双仓（免去本机执行同步脚本），可在 GitHub 仓库 Secrets 中配置最小权限的 `CNB_TOKEN`，并在 `hmux-release-artifacts.yml` 的 `publish-github-release` 之后增加一步调用上述同步脚本的 Job。
 
 ### 5.2 `latest.json` 与 Unix 自动更新格式约束（重要）
 
@@ -149,3 +181,40 @@ $outZip = "dist-artifacts\herdr-$tag-windows-x86_64.zip"
    - 离开 TUI 恢复终端前，统一取消并回收当轮 `stdin`、尺寸和配置轮询线程（Unix 通过唤醒管道退出阻塞 `poll`，Windows 释放 `CONIN$` 并复检退出标志），避免跨轮次抢占按键。
 4. **便携模式识别与停服隔离**（`src/config/io.rs`、`src/update.rs`）：
    - 同时识别 `herdr.portable`、`HERDR_PORTABLE=1` 及程序目录内的规范化 `XDG_CONFIG_HOME` / `XDG_STATE_HOME`；拦截 `herdr update` 并按启动方式给出对应的停服命令（避免裸 `herdr.exe` 停不掉 `herdr-portable.cmd` 拉起的后台服务）。
+
+---
+
+## 7. 当前进度、待真机验收项与后续演进路线图
+
+### 7.1 已完成基线（截至 `v0.10.7`）
+
+- **三平台双仓发布**：`v0.10.7` 已在 CNB 与 GitHub Releases 双边同步全部 10 个资产（Windows ConPTY zip、Linux glibc GUI、Linux musl 静态 CLI、macOS arm64、macOS x86_64 及对应 5 份 `.sha256`，逐字节一致）。
+- **三平台自动化 CI 全绿**：GitHub Actions `hmux CI` 在真实 Linux / macOS / Windows 宿主 Runner 上全部通过双特性 Clippy、双特性原生链接、标志冒烟、集成测试与单元测试；CNB 云原生卫生流水线全绿。
+- **分支 `hmux` 上待随下版发布的增量修复**：`src/config/write.rs` 已补齐“原配置文件本身是损坏 TOML 时拒绝覆盖写盘”的保护与单元测试（尚未打包进 `v0.10.7`，将在下一版一起发布）。
+
+### 7.2 尚未完成的真机 / 桌面人工验收清单
+
+以下项目无法仅靠无头 CI 覆盖，需在真实桌面环境中逐项验收：
+
+1. **中文输入法手感与候选框对齐（最高优先级）**：
+   - 在 Windows 微软拼音及常用第三方输入法（搜狗 / 微信 / 小狼毫等）下，实测 GUI 窗格正文、重命名弹窗、复制模式 `/` 搜索栏中的候选框是否紧跟光标；
+   - 验证内联 `Ime::Preedit` 组合串、下划线、长句选词、窗口变窄折行、分屏切换窗格与退格是否存在重复上屏或吞键。
+2. **真实长会话下的 TUI ⇄ GUI 反复切换**：
+   - 在 Windows Terminal / PowerShell 中运行真实多窗格工作流与 AI 编程助手，反复按 `Ctrl+B → Shift+U` 切换，确认后台会话不断连、终端 raw mode 与光标状态恢复正常、无残留窗口。
+3. **真实 SSH / 无头环境回归**：
+   - 真实 Windows OpenSSH、Session 0，以及 Linux 无 `DISPLAY` / `WAYLAND_DISPLAY` 或失效 `DISPLAY` 环境下验证无头预检与 TUI 回退通知。
+4. **Linux（X11 / Wayland）与 macOS 真机桌面 GUI 运行**：
+   - 三平台原生链接与全量单元测试已在 CI 通过，但仍需在真实 Linux / macOS 桌面环境实测 `winit` `EventLoopExtRunOnDemand` 反复切换及桌面输入法表现。
+
+### 7.3 下一版本（`v0.10.8` 建议方向）
+
+1. **汇总真机反馈 + 带出 `write.rs` 损坏配置保护**：吸收第 7.2 节发现的输入法或 GUI 细节问题，一并随 `v0.10.8` 发版。
+2. **打通 Linux / macOS 自更新与 `herdr --remote` 跨平台自动部署**：
+   - 在 `hmux-release-artifacts.yml` 补充产出未压缩的 Unix 裸可执行文件（或扩展 Unix 更新器支持 `.tar.gz` 解压），将 `linux-x86_64`、`macos-aarch64`、`macos-x86_64` 加入 `FORK_PUBLISHED_ASSET_KEYS` 与 `latest.json`，使从 Windows 执行 `herdr --remote <linux-host>` 时可直接部署本分支版本。
+3. **补齐 Unix 专属未翻译中文诊断词条**：借助已就绪的三平台 CI 直接在真实 Linux / macOS 编译门禁下补全 `#[cfg(unix)]` 路径的剩余英文诊断文本。
+4. **（可选）云端全自动镜像 CNB Release**：若希望彻底省去发版后本机执行 `sync_release_github_to_cnb.py`，再考虑在 GitHub Secrets 配置最小权限 `CNB_TOKEN` 接入工作流。
+
+### 7.4 长期按需演进项
+
+- **定期合并上游更新**：按需从 `origin/master` 同步上游 `herdr` 新特性与修复至 `hmux`，依托三平台 CI 验证无回归。
+- **GUI 进阶特性**（暂不急于提前设计）：`herdr --remote <host> --gui` 支持、Kitty 位图图形协议渲染；仅在 4K 高刷大输出场景实测到 `softbuffer` CPU 瓶颈时，再考虑替换像素提交层为 `wgpu`。

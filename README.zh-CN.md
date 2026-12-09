@@ -31,7 +31,7 @@
 >   - macOS：`herdr-v0.10.7-macos-aarch64.tar.gz`（Apple Silicon）与 `herdr-v0.10.7-macos-x86_64.tar.gz`（Intel）。
 > - **语言：**首次启动时可以选择语言（简体中文或 English），之后可以在设置页的“语言”分区切换。环境变量 `HERDR_LANGUAGE`（取值 `en` 或 `zh`）只在还没有选择过语言时生效。
 > - **更新：**Windows 的更新提示和 `herdr update` 跟踪本仓库 `stable` 清单（优先 CNB，不可达时自动回退至 GitHub 镜像；暂未发布 `preview` 通道）；Linux / macOS 目前从双仓 Releases 下载解压升级。
-> - **详细文档：**使用手册见 [HMUX-USAGE.zh-CN.md](HMUX-USAGE.zh-CN.md)；本地/云端构建、三平台 CI 与双仓发布经验见 [HMUX-BUILD-RELEASE.zh-CN.md](HMUX-BUILD-RELEASE.zh-CN.md)；版本变更见 [CHANGELOG.md](CHANGELOG.md)。
+> - **详细文档：**使用手册见 [HMUX-USAGE.zh-CN.md](HMUX-USAGE.zh-CN.md)；新机迁移、三平台构建/CI、双仓同步脚本与后续路线图见 [HMUX-BUILD-RELEASE.zh-CN.md](HMUX-BUILD-RELEASE.zh-CN.md)；版本变更见 [CHANGELOG.md](CHANGELOG.md)。
 > - **除上述与下方“本分支用法”列出的改动外，其余与官方原版一致。**页面后半段的“安装”命令来自官方 README，照做安装到的是官方英文原版。
 
 ## 本分支用法（Windows 安装版 / 便携版 / GUI）
