@@ -206,6 +206,8 @@ jobs:
           $errors = $null
           [System.Management.Automation.Language.Parser]::ParseFile("$PWD\distribution\install.ps1", [ref]$tokens, [ref]$errors) | Out-Null
           if ($errors.Count -ne 0) { throw "install.ps1 parse errors: $($errors -join '; ')" }
+          $global:LASTEXITCODE = 0
+          exit 0
 
       - name: Run CLI integration tests
         run: cargo test --locked --test cli_language

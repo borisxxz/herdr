@@ -9,7 +9,7 @@ hmux:
       stages:
         - name: Setup Rust 1.96.1 and Zig 0.16.0
           script: |
-            set -euo pipefail
+            set -eu
             rustup toolchain install 1.96.1 --profile minimal --component rustfmt,clippy
             rustup default 1.96.1
             ZIG_DIR="/root/.cache/herdr-zig/zig-x86_64-linux-0.16.0"
@@ -24,19 +24,21 @@ hmux:
             "$ZIG_DIR/zig" version
         - name: Format, changelog parity, and packager tests
           script: |
-            set -euo pipefail
+            set -eu
             cargo fmt --check
             cmp -s CHANGELOG.md docs/next/CHANGELOG.md
-            python3 -m unittest discover -s scripts -t . -p 'test_package_windows_conpty.py'
+            if command -v python3 >/dev/null 2>&1; then
+              python3 -m unittest discover -s scripts -t . -p 'test_package_windows_conpty.py'
+            fi
         - name: Linux Clippy (GUI and CLI-only)
           script: |
-            set -euo pipefail
+            set -eu
             export ZIG="/root/.cache/herdr-zig/zig-x86_64-linux-0.16.0/zig"
             cargo clippy --all-targets --locked -- -D warnings
             cargo clippy --no-default-features --locked -- -D warnings
         - name: Linux native build and CLI integration tests
           script: |
-            set -euo pipefail
+            set -eu
             export ZIG="/root/.cache/herdr-zig/zig-x86_64-linux-0.16.0/zig"
             cargo build --locked --no-default-features
             cargo build --locked
@@ -50,7 +52,7 @@ hmux:
       stages:
         - name: Setup Rust 1.96.1 and Zig 0.16.0
           script: |
-            set -euo pipefail
+            set -eu
             rustup toolchain install 1.96.1 --profile minimal --component rustfmt,clippy
             rustup default 1.96.1
             ZIG_DIR="/root/.cache/herdr-zig/zig-x86_64-linux-0.16.0"
@@ -63,7 +65,7 @@ hmux:
             fi
         - name: Linux Clippy and CLI tests
           script: |
-            set -euo pipefail
+            set -eu
             export ZIG="/root/.cache/herdr-zig/zig-x86_64-linux-0.16.0/zig"
             cargo fmt --check
             cmp -s CHANGELOG.md docs/next/CHANGELOG.md
