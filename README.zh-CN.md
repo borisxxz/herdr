@@ -25,10 +25,13 @@
 
 > **本仓库是 herdr 的 fork，增加了中英双语界面与原生 GUI 模式（支持进程内 TUI ⇄ GUI 切换）。**
 >
-> - **Windows 下载（双仓同步）：**前往 [CNB Releases（国内直连）](https://cnb.cool/boris007/herdr/-/releases) 或 [GitHub Releases](https://github.com/borisxxz/herdr/releases) 下载 `herdr-v0.10.7-windows-x86_64.zip`（两处为同一份压缩包，含 `herdr.exe` 与微软 ConPTY 运行组件，SHA-256 见 [latest.json](latest.json)），或使用下方一键安装脚本。
+> - **三平台下载（双仓同步）：**前往 [CNB Releases（国内直连）](https://cnb.cool/boris007/herdr/-/releases) 或 [GitHub Releases](https://github.com/borisxxz/herdr/releases) 下载对应平台包（两处逐字节一致并附 `.sha256`）：
+>   - Windows：`herdr-v0.10.7-windows-x86_64.zip`（含 `herdr.exe` 与微软 ConPTY 运行组件，SHA-256 见 [latest.json](latest.json)），或使用下方一键安装脚本；
+>   - Linux：`herdr-v0.10.7-linux-x86_64.tar.gz`（GUI + TUI，glibc）与 `herdr-v0.10.7-linux-x86_64-cli-musl.tar.gz`（静态 CLI-only）；
+>   - macOS：`herdr-v0.10.7-macos-aarch64.tar.gz`（Apple Silicon）与 `herdr-v0.10.7-macos-x86_64.tar.gz`（Intel）。
 > - **语言：**首次启动时可以选择语言（简体中文或 English），之后可以在设置页的“语言”分区切换。环境变量 `HERDR_LANGUAGE`（取值 `en` 或 `zh`）只在还没有选择过语言时生效。
-> - **更新：**更新提示和 `herdr update` 都跟踪本仓库的 `stable` 清单（优先 CNB，不可达时自动回退至 GitHub 镜像；暂未发布 `preview` 通道）。
-> - **详细文档：**完整安装、便携模式、TUI ⇄ GUI 切换、快捷键、配置与排障说明见 [HMUX-USAGE.zh-CN.md](HMUX-USAGE.zh-CN.md)；版本变更见 [CHANGELOG.md](CHANGELOG.md)。
+> - **更新：**Windows 的更新提示和 `herdr update` 跟踪本仓库 `stable` 清单（优先 CNB，不可达时自动回退至 GitHub 镜像；暂未发布 `preview` 通道）；Linux / macOS 目前从双仓 Releases 下载解压升级。
+> - **详细文档：**使用手册见 [HMUX-USAGE.zh-CN.md](HMUX-USAGE.zh-CN.md)；本地/云端构建、三平台 CI 与双仓发布经验见 [HMUX-BUILD-RELEASE.zh-CN.md](HMUX-BUILD-RELEASE.zh-CN.md)；版本变更见 [CHANGELOG.md](CHANGELOG.md)。
 > - **除上述与下方“本分支用法”列出的改动外，其余与官方原版一致。**页面后半段的“安装”命令来自官方 README，照做安装到的是官方英文原版。
 
 ## 本分支用法（Windows 安装版 / 便携版 / GUI）

@@ -26,10 +26,13 @@
 
 > **This repository is a fork of herdr with a bilingual (Chinese / English) UI and a native GUI mode with in-process TUI ⇄ GUI switching.**
 >
-> - **Windows downloads (synced on both repos):** download `herdr-v0.10.7-windows-x86_64.zip` from [CNB Releases](https://cnb.cool/boris007/herdr/-/releases) or [GitHub Releases](https://github.com/borisxxz/herdr/releases) (identical archive with `herdr.exe` and the bundled Microsoft ConPTY runtime; SHA-256 in [latest.json](latest.json)), or use the installer command below.
+> - **Downloads (synced on both repos):** download prebuilt archives with matching `.sha256` files from [CNB Releases](https://cnb.cool/boris007/herdr/-/releases) or [GitHub Releases](https://github.com/borisxxz/herdr/releases):
+>   - Windows: `herdr-v0.10.7-windows-x86_64.zip` (`herdr.exe` + bundled Microsoft ConPTY runtime; SHA-256 in [latest.json](latest.json)), or use the installer command below.
+>   - Linux: `herdr-v0.10.7-linux-x86_64.tar.gz` (GUI + TUI, glibc) and `herdr-v0.10.7-linux-x86_64-cli-musl.tar.gz` (static CLI-only).
+>   - macOS: `herdr-v0.10.7-macos-aarch64.tar.gz` (Apple Silicon) and `herdr-v0.10.7-macos-x86_64.tar.gz` (Intel).
 > - **Language:** the first start asks for the language (简体中文 or English). Change it later in the language section of the settings page. `HERDR_LANGUAGE` (`en` or `zh`) is used only while no language has been chosen yet.
-> - **Updates:** the update notice and `herdr update` follow this fork's `stable` manifest (CNB primary with automatic GitHub mirror fallback; `preview` channel is not published yet).
-> - **Full usage guide:** see [HMUX-USAGE.zh-CN.md](HMUX-USAGE.zh-CN.md) (Chinese) for detailed workflows, shortcut tables, portable stop/upgrade steps, and troubleshooting; see [CHANGELOG.md](CHANGELOG.md) for release history.
+> - **Updates:** Windows update checks and `herdr update` follow this fork's `stable` manifest (CNB primary with automatic GitHub mirror fallback; `preview` channel is not published yet). On Linux and macOS, download and extract new release archives from Releases.
+> - **Docs:** see [HMUX-USAGE.zh-CN.md](HMUX-USAGE.zh-CN.md) (usage, shortcuts, portable guide, troubleshooting), [HMUX-BUILD-RELEASE.zh-CN.md](HMUX-BUILD-RELEASE.zh-CN.md) (local/CI three-platform build & dual-repo release guide), and [CHANGELOG.md](CHANGELOG.md).
 > - **Apart from the changes listed above and in the fork usage section below, this is upstream herdr.** The installation commands further down come from the upstream README and install the official English-only version.
 
 ## fork usage (Windows installed / portable / GUI)

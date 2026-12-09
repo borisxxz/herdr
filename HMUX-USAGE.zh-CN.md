@@ -85,7 +85,27 @@ $env:XDG_STATE_HOME = "$PWD\data\state"
 .\herdr.exe
 ```
 
-### 2.3 首次启动与语言设置
+### 2.3 Linux / macOS 预编译包安装
+
+从 [CNB Releases](https://cnb.cool/boris007/herdr/-/releases) 或 [GitHub Releases](https://github.com/borisxxz/herdr/releases) 下载对应平台 `.tar.gz` 与 `.sha256`（两仓逐字节一致）：
+
+- Linux GUI + TUI（glibc）：`herdr-v0.10.7-linux-x86_64.tar.gz`
+- Linux 纯终端 CLI-only（静态 musl）：`herdr-v0.10.7-linux-x86_64-cli-musl.tar.gz`
+- macOS Apple Silicon（GUI + TUI）：`herdr-v0.10.7-macos-aarch64.tar.gz`
+- macOS Intel（GUI + TUI）：`herdr-v0.10.7-macos-x86_64.tar.gz`
+
+校验并解压至 `PATH` 目录即可运行：
+
+```bash
+sha256sum -c herdr-v0.10.7-linux-x86_64.tar.gz.sha256   # macOS 可用 shasum -a 256 -c
+tar -xzf herdr-v0.10.7-linux-x86_64.tar.gz
+install -m 0755 ./herdr ~/.local/bin/herdr
+herdr --version
+```
+
+> 开发者如需自行编译、跑三平台 CI 或同步发布双仓，请参阅 [HMUX-BUILD-RELEASE.zh-CN.md](HMUX-BUILD-RELEASE.zh-CN.md)。
+
+### 2.4 首次启动与语言设置
 
 - 首次运行会弹出语言选择（`简体中文` / `English`），确认后写入 `config.toml` 的顶层 `language`。
 - 后续可在应用内设置页的 **语言** 分区切换，或在 `config.toml` 中设置 `language = "zh"` / `language = "en"`。
