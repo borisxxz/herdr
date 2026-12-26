@@ -11,7 +11,7 @@
 | Rust 工具链 | `1.96.1`（见 `rust-toolchain.toml`） | 含 `rustfmt` 与 `clippy` 组件；提交前必须保持 `cargo fmt --check` 通过 |
 | Zig | `0.16.0` | 用于构建内置 `vendor/libghostty-vt`，可通过环境变量 `ZIG` 指定路径 |
 | Windows 构建环境 | Visual Studio 2022 Build Tools（MSVC x64 + Windows SDK） | 建议在 `vcvarsall.bat x64` 环境执行构建 |
-| Linux 构建环境 | `ubuntu-latest` / Debian bookworm 等 glibc 宿主 | 构建静态 CLI-only musl 目标时额外需要 `musl-tools` |
+| Linux 构建环境 | GUI 发布包固定使用 `ubuntu-24.04`，常规 CI 与静态发布包沿用 `ubuntu-latest` | 构建静态 CLI-only musl 目标时额外需要 `musl-tools` |
 | macOS 构建环境 | macOS 15 + Xcode Command Line Tools | Xcode SDK 原生通用，在 `macos-15-intel` 上可同时构建 `x86_64-apple-darwin` 与 `aarch64-apple-darwin` |
 | Python 3 | 3.10+ | 运行 ConPTY 打包单测、清单校验与双仓 Release 同步脚本 |
 
@@ -137,6 +137,10 @@ v0.10.8 与 v0.10.9 均为候选记录。上一候选的制品仍对应原提交
 - 因此 Linux 发布产物分为两条独立目标：
   - **GUI + TUI（glibc）**：`cargo build --release --locked --target x86_64-unknown-linux-gnu` → `herdr-vX.Y.Z-linux-x86_64.tar.gz`
   - **纯终端 CLI-only（静态 musl）**：安装 `musl-tools` 后执行 `cargo build --release --locked --target x86_64-unknown-linux-musl --no-default-features` → `herdr-vX.Y.Z-linux-x86_64-cli-musl.tar.gz`（现代 Rust musl 产物默认带 PIE，通过 `file` 校验需同时接受 `statically linked` 与 `static-pie linked`）
+
+Linux 桌面包直接依赖构建机的 glibc。旧版 v0.10.7 的 Linux 桌面包使用了 `GLIBC_2.43`，在 Ubuntu 24.04 上会因缺少对应符号而无法启动。[GitHub 官方镜像清单](https://github.com/actions/runner-images#available-images)中的 `ubuntu-latest` 会随时间变化。桌面发布任务使用明确的 `ubuntu-24.04`，并以 `readelf --version-info` 检查最高 glibc 符号版本不超过 2.39。这个上限不保证旧发行版的窗口系统与其他动态依赖可用。静态 CLI 包继续使用 `file` 验证静态链接。
+
+手动回填旧标签时必须让 `tag_name` 与 `source_ref` 对应的 `Cargo.toml` 中 `[package].version` 一致。推送标签时也会核对。能够在运行器上启动的可执行文件还会检查 `herdr --version` 输出，版本不一致时在打包前退出。可用 `python3 -m unittest scripts.test_hmux_release_workflow` 离线验证工作流的版本检查与构建矩阵。
 
 ### 3.2 macOS：通用 SDK 同机产出 `x86_64` 与 `aarch64`
 

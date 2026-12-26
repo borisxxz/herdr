@@ -54,7 +54,7 @@ jobs:
           all_targets = [
               {
                   "label": "Linux x86_64 (GUI + TUI, glibc)",
-                  "os": "ubuntu-latest",
+                  "os": "ubuntu-24.04",
                   "kind": "unix",
                   "target": "x86_64-unknown-linux-gnu",
                   "artifact_suffix": "linux-x86_64",
@@ -132,13 +132,29 @@ jobs:
         env:
           INPUT_TAG: ${{ inputs.tag_name }}
         run: |
+          set -euo pipefail
+          # This step must also work when backfilling a tag whose tree predates
+          # this workflow. Read package.version from the checked-out source.
+          VER=$(awk -F'"' '
+            { sub(/\r$/, "") }
+            /^[[:space:]]*\[package\][[:space:]]*$/ { in_package=1; next }
+            /^[[:space:]]*\[/ { in_package=0 }
+            in_package && /^[[:space:]]*version[[:space:]]*=/ { print $2; exit }
+          ' Cargo.toml)
+          if [[ ! "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.+-]+)?$ ]]; then
+            echo "Could not read the package version from Cargo.toml" >&2
+            exit 1
+          fi
           if [ "${GITHUB_EVENT_NAME}" = "push" ] && [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             TAG="${GITHUB_REF_NAME}"
           elif [ -n "${INPUT_TAG}" ]; then
             TAG="${INPUT_TAG}"
           else
-            VER=$(grep '^version' Cargo.toml | head -1 | sed 's/.*"\(.*\)".*/\1/')
             TAG="v${VER}"
+          fi
+          if [ "$TAG" != "v$VER" ]; then
+            echo "Release label differs from checked-out package version v$VER" >&2
+            exit 1
           fi
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 
@@ -191,14 +207,20 @@ jobs:
           chmod +x stage/herdr
           file stage/herdr
           HOST_ARCH="$(uname -m)"
+          check_version() {
+            local actual
+            actual=$(./stage/herdr --version)
+            echo "$actual"
+            test "$actual" = "herdr ${RELEASE_TAG#v}"
+          }
           if [ "${TARGET_TRIPLE}" = "x86_64-unknown-linux-gnu" ] || [ "${TARGET_TRIPLE}" = "x86_64-unknown-linux-musl" ]; then
-            ./stage/herdr --version
+            check_version
           elif [ "${TARGET_TRIPLE}" = "x86_64-apple-darwin" ] && [ "${HOST_ARCH}" = "x86_64" ]; then
-            ./stage/herdr --version
+            check_version
             otool -L stage/herdr
           elif [ "${TARGET_TRIPLE}" = "aarch64-apple-darwin" ]; then
             if [ "${HOST_ARCH}" = "arm64" ]; then
-              ./stage/herdr --version
+              check_version
             else
               file stage/herdr | grep -qi "arm64"
             fi
@@ -208,6 +230,11 @@ jobs:
             file stage/herdr | grep -Eqi "statically linked|static-pie linked"
           elif [ "${TARGET_TRIPLE}" = "x86_64-unknown-linux-gnu" ]; then
             ldd stage/herdr
+            # Keep the desktop archive usable on Ubuntu 24.04 even if the
+            # runner defaults or a cached native dependency change.
+            glibc=$(LC_ALL=C readelf --version-info stage/herdr | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)+' | sort -Vu | tail -1)
+            echo "Newest required glibc symbol version: $glibc"
+            test "$(printf '%s\n' "$glibc" GLIBC_2.39 | sort -V | tail -1)" = GLIBC_2.39
           fi
           export ARCHIVE="herdr-${RELEASE_TAG}-${ARTIFACT_SUFFIX}.tar.gz"
           tar -C stage -czf "dist-artifacts/${ARCHIVE}" herdr
@@ -232,7 +259,11 @@ jobs:
           $ErrorActionPreference = "Stop"
           New-Item -ItemType Directory -Force -Path dist-artifacts | Out-Null
           $exe = "target\x86_64-pc-windows-msvc\release\herdr.exe"
-          & $exe --version
+          $actual = & $exe --version
+          if ($LASTEXITCODE -ne 0 -or $actual -cne "herdr $($env:RELEASE_TAG.Substring(1))") {
+            throw "Windows executable version does not match release label"
+          }
+          Write-Host $actual
           $archiveName = "herdr-$($env:RELEASE_TAG)-windows-x86_64.zip"
           $outZip = Join-Path "dist-artifacts" $archiveName
           $package = Join-Path $env:RUNNER_TEMP "Microsoft.Windows.Console.ConPTY.nupkg"
