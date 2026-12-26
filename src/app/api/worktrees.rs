@@ -2526,6 +2526,10 @@ mod tests {
         app.state.ensure_test_terminals();
         app.pending_api_worktree_creates
             .insert(crate::worktree::canonical_or_original(&checkout), 7);
+        // A partially populated worktree can be dirty while creation is in
+        // flight. The busy error must take precedence over a force prompt.
+        let partial = checkout.join("incomplete.txt");
+        std::fs::write(&partial, b"still being populated").unwrap();
         let (respond_to, response_rx) = response_channel();
 
         assert!(app.handle_deferred_worktree_api_request(
@@ -2547,6 +2551,7 @@ mod tests {
         let error: ErrorResponse = serde_json::from_str(&response).unwrap();
         assert_eq!(error.error.code, "worktree_operation_in_progress");
         assert!(app.event_rx.try_recv().is_err());
+        assert_eq!(std::fs::read(&partial).unwrap(), b"still being populated");
         let remove = crate::worktree::build_worktree_remove_command(&repo, &checkout, true, false);
         let _ = crate::worktree::run_worktree_command(&remove);
         let _ = std::fs::remove_dir_all(repo);

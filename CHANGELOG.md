@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Fixed
+- 保护已有配置。保存设置、切换更新通道或重置快捷键前复核原始文件。发现配置损坏、被其他编辑器修改、文件具有多个硬链接或有未处理的恢复备份时，停止写入并给出提示。
+- GUI 长中文组合串跟随插入点滚动，避免候选框定位区域超出右侧边界。组合附标与基字一起显示，输入法重新启用时刷新定位。
+- 空的 `XDG_CONFIG_HOME` 和 `XDG_STATE_HOME` 不再覆盖便携标记，避免从其他目录启动时意外读写当前目录。
+- Windows 收到重复删除 Git 工作树的请求时，先检查正在进行的操作，避免把正在变化的文件误报为未提交修改并提示强制删除。正常的未提交文件保护仍然有效。
+
+### Changed
+- Windows 压缩包固定条目时间及属性，降低重打包造成的摘要变化。双仓同步会同时核对平台 SHA-256 和配套校验文件，拒绝跳过同名同大小但内容不同的附件。
+
 ## [0.10.7] - 2026-12-08
 
 Fork release. Entries of fork releases are written in chinese, because these releases are made for chinese-speaking users.

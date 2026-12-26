@@ -602,6 +602,12 @@
           "description": "Reload config.toml in the running app/server."
         },
         {
+          "key": "keys.switch_display_mode",
+          "type": "keybinding",
+          "default": "\"prefix+shift+u\"",
+          "description": "Switch the interactive client between the terminal and the native GUI while keeping the current server session."
+        },
+        {
           "key": "keys.open_notification_target",
           "type": "keybinding",
           "default": "\"prefix+o\"",
@@ -871,6 +877,46 @@
       "id": "ui",
       "title": "UI and sidebar",
       "keys": [
+        {
+          "key": "ui.mode",
+          "type": "enum",
+          "default": "\"tui\"",
+          "description": "Start the interactive client in the terminal (\"tui\") or native window (\"gui\"). The --tui and --gui flags take precedence.",
+          "values": [
+            "tui",
+            "gui"
+          ]
+        },
+        {
+          "key": "ui.gui.font_family",
+          "type": "string",
+          "default": "\"\"",
+          "description": "Preferred monospace font for the native window. Leave empty to use the built-in fallback list."
+        },
+        {
+          "key": "ui.gui.font_size",
+          "type": "float",
+          "default": "14.0",
+          "description": "Logical font size in points, clamped to 8 through 48."
+        },
+        {
+          "key": "ui.gui.line_height",
+          "type": "float",
+          "default": "1.25",
+          "description": "Line height as a multiple of the font size, clamped to 1 through 2."
+        },
+        {
+          "key": "ui.gui.window_width",
+          "type": "integer",
+          "default": "1280",
+          "description": "Initial window width in logical pixels, clamped to 320 through 7680."
+        },
+        {
+          "key": "ui.gui.window_height",
+          "type": "integer",
+          "default": "800",
+          "description": "Initial window height in logical pixels, clamped to 200 through 4320."
+        },
         {
           "key": "ui.sidebar_width",
           "type": "integer",

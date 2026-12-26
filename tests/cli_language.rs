@@ -417,6 +417,20 @@ fn portable_marker_redirects_config_and_logs_beside_binary_unless_xdg_overrides(
         "expected {expected_cfg:?} in:\n{text}"
     );
 
+    // Empty inherited variables are unset by the XDG convention. They must not
+    // redirect the portable config to a directory under the launch project.
+    let project = dir.root.join("unrelated-working-directory");
+    fs::create_dir(&project).unwrap();
+    let empty = cmd
+        .current_dir(&project)
+        .env("XDG_CONFIG_HOME", "")
+        .env("XDG_STATE_HOME", "")
+        .output()
+        .expect("run portable herdr with empty XDG values");
+    assert!(empty.status.success(), "{}", stderr(&empty));
+    assert!(stdout(&empty).contains(&expected_cfg.display().to_string()));
+    assert!(fs::read_dir(project).unwrap().next().is_none());
+
     let xdg_override = dir.root.join("xdg-custom");
     let mut override_cmd = Command::new(&portable_exe);
     override_cmd
@@ -679,6 +693,29 @@ fn windows_xdg_and_env_portable_modes_refuse_self_update_without_marker_file() {
         "unexpected stderr:\n{}",
         stderr(&env_out)
     );
+}
+
+#[test]
+fn config_reset_keys_preserves_damaged_config_byte_for_byte() {
+    let dir = CliLanguageConfig::new();
+    let path = dir.root.join("damaged.toml");
+    for original in [
+        b"\xEF\xBB\xBF[keys]\nprefix = \n".as_slice(),
+        b"[keys]\nprefix = \"ctrl+a\"\n\xff",
+    ] {
+        fs::write(&path, original).unwrap();
+        let result = Command::new(env!("CARGO_BIN_EXE_herdr"))
+            .args(["config", "reset-keys"])
+            .current_dir(&dir.root)
+            .env("HERDR_CONFIG_PATH", &path)
+            .env("XDG_CONFIG_HOME", &dir.root)
+            .env("XDG_STATE_HOME", &dir.root)
+            .env_remove("HERDR_SESSION")
+            .output()
+            .expect("run reset-keys on damaged config");
+        assert!(!result.status.success());
+        assert_eq!(fs::read(&path).unwrap(), original);
+    }
 }
 
 #[test]

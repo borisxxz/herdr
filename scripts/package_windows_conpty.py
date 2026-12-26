@@ -446,10 +446,17 @@ def archive_bundle(
 ) -> None:
     validate_stage(metadata_path, architecture, stage_dir)
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(output_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
-        for path in sorted(stage_dir.rglob("*")):
-            if path.is_file():
-                archive.write(path, path.relative_to(stage_dir).as_posix())
+    # A re-stage changes filesystem timestamps and attributes. Pin ZIP metadata
+    # so identical inputs in the same toolchain have the same distribution hash.
+    files = sorted(path.relative_to(stage_dir).as_posix() for path in stage_dir.rglob("*") if path.is_file())
+    with zipfile.ZipFile(output_path, "w") as archive:
+        for name in files:
+            entry = zipfile.ZipInfo(name, date_time=(2000, 1, 1, 0, 0, 0))
+            entry.create_system = 0  # MS-DOS
+            entry.external_attr = 0x20  # archive bit
+            archive.writestr(
+                entry, (stage_dir / name).read_bytes(), compress_type=zipfile.ZIP_DEFLATED, compresslevel=9
+            )
 
 
 def parse_args() -> argparse.Namespace:

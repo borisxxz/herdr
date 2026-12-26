@@ -952,15 +952,13 @@ where
                 }
             }
             WindowEvent::Ime(ime) => match ime {
-                Ime::Enabled => {
+                Ime::Enabled | Ime::Disabled => {
+                    // A restarted IME context no longer knows the previous
+                    // candidate rectangle, even if the terminal cursor is idle.
+                    self.last_ime_rect = None;
                     self.preedit = renderer::ImePreedit::default();
-                }
-                Ime::Disabled => {
-                    if !self.preedit.text.is_empty() {
-                        self.preedit = renderer::ImePreedit::default();
-                        if let Some(window) = self.window.as_ref() {
-                            window.request_redraw();
-                        }
+                    if let Some(window) = self.window.as_ref() {
+                        window.request_redraw();
                     }
                 }
                 Ime::Preedit(text, cursor) => {

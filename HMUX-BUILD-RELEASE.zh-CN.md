@@ -94,6 +94,14 @@ $outZip = "dist-artifacts\herdr-$tag-windows-x86_64.zip"
 4. `CHANGELOG.md` 与 `docs/next/CHANGELOG.md` 逐字节一致（`cmp -s` / SHA-256 相同）；
 5. 压缩包体积与 SHA-256 写入 `.sha256` 及 `latest.json`（保留历史版本 `releases["0.10.x"]` 条目以便旧客户端远端部署）。
 
+从项目根目录运行候选包验收脚本，传入本地可信的 Release 可执行文件与上一步打出的 ZIP：
+
+```powershell
+python -m scripts.check_hmux_windows $outZip --exe $exe --version $tag.TrimStart('v')
+```
+
+验收先核对 ZIP 内容、CRC、静态 CRT、ConPTY 组件、程序哈希、本机用户名和重复打包一致性。全部通过后才在带中文名称的临时目录运行解压后的程序。脚本检查命令行、损坏配置与跨目录便携模式，再启动随机命名的隔离服务器，默认进行 32 轮配置重载和快照重连，最后要求服务正常退出。可用 `--rounds` 指定轮数。该测试不模拟桌面输入法，也不替代真实 GUI 与 TUI 窗口切换验收。
+
 ---
 
 ## 3. Linux 与 macOS 平台构建要点
@@ -141,7 +149,7 @@ $outZip = "dist-artifacts\herdr-$tag-windows-x86_64.zip"
 - **当前发布自动化边界**：GitHub Actions 的 [hmux-release-artifacts.yml](.github/workflows/hmux-release-artifacts.yml) 仅使用内置 `GITHUB_TOKEN` 将产物上传至 GitHub Release（默认不在 GitHub Secrets 中存放 CNB Token）。双仓 Release 附件的镜像同步通过仓库内置的 **[scripts/sync_release_github_to_cnb.py](scripts/sync_release_github_to_cnb.py)** 完成（纯 Python 3 标准库，自动读取环境变量 `CNB_TOKEN` / `GITHUB_TOKEN` 或系统 `git credential`，永不落盘或打印令牌）：
 
 ```bash
-# 1. 仅核验双仓 Release 附件数量、字节大小与匿名 .sha256 是否完全一致
+# 1. 核验双仓附件名称、大小、平台 SHA-256 元数据与公开校验文件
 python3 scripts/sync_release_github_to_cnb.py --tag v0.10.7 --verify-only
 
 # 2. 预演差异（不下载也不上传）
@@ -152,7 +160,9 @@ python3 scripts/sync_release_github_to_cnb.py --tag v0.10.8 --dry-run
 python3 scripts/sync_release_github_to_cnb.py --tag v0.10.8 --create-missing-release
 ```
 
-- 脚本默认安全策略：跳过 CNB 上已存在且字节大小一致的文件；若同名文件大小冲突则立即报错退出，绝不静默覆盖已有资产；上传前强制校验伴随 `.sha256`，上传后自动复核双仓一致性。
+- 脚本要求每个归档均有配套的 `.sha256`。GitHub 的 `digest` 与 CNB 的 `hash_algo`、`hash_value` 必须提供 SHA-256。空发布、缺配对、同名同大小但摘要不同、CNB 有多余文件都会中止同步。只有文件名、字节数和平台摘要都一致时才跳过上传。
+- 补传遗漏的校验文件时也会下载对应归档并核验。上传后或仅验证时，再匿名读取两站校验文件，检查内容逐字节相同且与归档的摘要一致。遇到历史版本缺元数据时，应独立核对原始制品，不能把缺失值当作已经匹配。
+- Windows ZIP 固定条目顺序、时间戳和文件属性。在同一打包工具链下，对相同输入重复打包应该得到相同的字节流。不同主机独立编译的可执行文件仍可能不同，双站发布必须上传同一份已验证的包。
 - 回填某已有版本（例如 `v0.10.7`）的 Linux / macOS 预编译包时：
   1. 在 GitHub Actions 手动触发 `hmux Release Artifacts`，填入 `tag_name = v0.10.7`、`source_ref = v0.10.7`、`upload_to_release = true`（确保 Linux / macOS 二进制与已发布的 Windows 包严格同源；单目标重试可填 `target_filter`）；
   2. 工作流自动跳过已有的 `herdr-v0.10.7-windows-x86_64.zip` 与 `.sha256`，仅补传缺失的 Linux / macOS `.tar.gz` 与 `.sha256`；
@@ -190,7 +200,7 @@ python3 scripts/sync_release_github_to_cnb.py --tag v0.10.8 --create-missing-rel
 
 - **三平台双仓发布**：`v0.10.7` 已在 CNB 与 GitHub Releases 双边同步全部 10 个资产（Windows ConPTY zip、Linux glibc GUI、Linux musl 静态 CLI、macOS arm64、macOS x86_64 及对应 5 份 `.sha256`，逐字节一致）。
 - **三平台自动化 CI 全绿**：GitHub Actions `hmux CI` 在真实 Linux / macOS / Windows 宿主 Runner 上全部通过双特性 Clippy、双特性原生链接、标志冒烟、集成测试与单元测试；CNB 云原生卫生流水线全绿。
-- **分支 `hmux` 上待随下版发布的增量修复**：`src/config/write.rs` 已补齐“原配置文件本身是损坏 TOML 时拒绝覆盖写盘”的保护与单元测试（尚未打包进 `v0.10.7`，将在下一版一起发布）。
+- **分支 `hmux` 上的后续修复**：损坏配置保护、中文组合串和便携目录的变更及验证边界见 [v0.10.8 验收记录](HMUX-0.10.8.zh-CN.md)。
 
 ### 7.2 尚未完成的真机 / 桌面人工验收清单
 

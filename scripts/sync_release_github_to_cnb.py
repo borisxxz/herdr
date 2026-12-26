@@ -107,6 +107,38 @@ def plan_asset_sync(
     )
 
 
+def release_digests(assets: Iterable[dict], *, github: bool) -> Dict[str, str]:
+    """Require unambiguous provider checksums before skipping equal-size assets."""
+    digests: Dict[str, str] = {}
+    for asset in assets:
+        name = asset["name"]
+        if not name or pathlib.PureWindowsPath(name).name != name or name in (".", ".."):
+            raise ValueError(f"invalid release filename: {name!r}")
+        if name in digests:
+            raise ValueError(f"duplicate release filename: {name}")
+        if github:
+            algorithm, _, value = (asset.get("digest") or "").partition(":")
+        else:
+            algorithm, value = asset.get("hash_algo") or "", asset.get("hash_value") or ""
+        if algorithm.lower() != "sha256" or len(value) != 64:
+            raise ValueError(f"missing SHA-256 metadata for {name}")
+        digests[name] = parse_sha256_text(value)
+    return digests
+
+
+def verify_common_assets(expected: Dict[str, str], assets: Iterable[dict]) -> None:
+    actual = release_digests(assets, github=False)
+    for name, digest in actual.items():
+        if name not in expected:
+            raise ValueError(f"unexpected asset on CNB: {name}")
+        if expected[name] != digest:
+            raise ValueError(f"SHA-256 conflict for {name}: existing CNB asset left untouched")
+
+
+def companion(name: str) -> str:
+    return name.removesuffix(".sha256") if name.endswith(".sha256") else name + ".sha256"
+
+
 def verify_downloaded_sha256_pairs(
     directory: pathlib.Path,
     filenames: Iterable[str],
@@ -270,9 +302,9 @@ def verify_sha256_parity_anonymously(
     gh_repo: str,
     cnb_repo: str,
     tag: str,
-    asset_names: Iterable[str],
+    digests: Dict[str, str],
 ) -> None:
-    for name in sorted(n for n in asset_names if n.endswith(".sha256")):
+    for name in sorted(n for n in digests if n.endswith(".sha256")):
         gh_url = f"https://github.com/{gh_repo}/releases/download/{tag}/{name}"
         cnb_url = f"https://cnb.cool/{cnb_repo}/-/releases/download/{tag}/{name}"
         _, gh_bytes = _urlopen_with_retry(
@@ -286,6 +318,10 @@ def verify_sha256_parity_anonymously(
         if gh_bytes != cnb_bytes:
             raise RuntimeError(f"anonymous .sha256 mismatch between GitHub and CNB for {name}")
         digest = parse_sha256_text(gh_bytes.decode("ascii"))
+        if hashlib.sha256(gh_bytes).hexdigest() != digests[name]:
+            raise RuntimeError(f"checksum file differs from release metadata: {name}")
+        if digest != digests[name.removesuffix(".sha256")]:
+            raise RuntimeError(f"checksum does not match the published archive: {name}")
         print(f"  OK .sha256 (GH == CNB): {name} ({digest[:16]}...)")
 
 
@@ -311,7 +347,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument(
         "--verify-only",
         action="store_true",
-        help="Verify GitHub and CNB Releases already have identical asset names, sizes, and .sha256 files",
+        help="Verify asset names, sizes, provider SHA-256 digests, and published checksum files",
     )
     args = parser.parse_args(argv)
 
@@ -320,6 +356,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     cnb_token = resolve_token("CNB_TOKEN", "cnb.cool", required=needs_write)
 
     gh_rel = fetch_github_release(args.github_repo, args.tag, gh_token)
+    gh_digests = release_digests(gh_rel.get("assets") or [], github=True)
+    if not gh_digests:
+        raise ValueError("empty GitHub release, refusing to sync")
+    for name in gh_digests:
+        partner = companion(name)
+        if partner not in gh_digests:
+            raise ValueError(f"missing release asset or checksum: {partner}")
     cnb_rel = fetch_cnb_release(args.cnb_repo, args.tag, cnb_token)
 
     if cnb_rel is None:
@@ -330,10 +373,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(f"DRY-RUN: CNB release {args.tag} does not exist yet")
             cnb_assets: Dict[str, int] = {}
         elif args.create_missing_release:
-            assert cnb_token is not None
-            cnb_rel = create_cnb_release(args.cnb_repo, gh_rel, cnb_token)
-            print(f"Created CNB release {args.tag} (id={cnb_rel['id']})")
-            cnb_assets = {a["name"]: int(a["size"]) for a in cnb_rel.get("assets", [])}
+            # Verify every source download before making a new release visible.
+            cnb_assets = {}
         else:
             print(
                 f"ERROR: CNB release {args.tag} does not exist (pass --create-missing-release to create it)",
@@ -341,13 +382,14 @@ def main(argv: Optional[List[str]] = None) -> int:
             )
             return 1
     else:
-        cnb_assets = {a["name"]: int(a["size"]) for a in cnb_rel.get("assets", [])}
+        cnb_assets = {a["name"]: int(a["size"]) for a in cnb_rel.get("assets") or []}
 
     gh_assets_by_name = {a["name"]: a for a in gh_rel.get("assets", [])}
     gh_sizes = {name: int(asset["size"]) for name, asset in gh_assets_by_name.items()}
     plan = plan_asset_sync(gh_sizes, cnb_assets)
 
-    extra_on_cnb = sorted(set(cnb_assets) - set(gh_sizes))
+    if cnb_rel is not None:
+        verify_common_assets(gh_digests, cnb_rel.get("assets") or [])
     print(
         f"Release {args.tag}: GitHub={len(gh_sizes)} assets, CNB={len(cnb_assets)} assets, "
         f"synced={len(plan.already_synced)}, missing={len(plan.to_upload)}, conflicts={len(plan.size_conflicts)}"
@@ -362,14 +404,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 1
 
     if args.verify_only:
-        if plan.to_upload or extra_on_cnb:
-            if plan.to_upload:
-                print(f"ERROR: missing on CNB: {', '.join(plan.to_upload)}", file=sys.stderr)
-            if extra_on_cnb:
-                print(f"ERROR: extra on CNB: {', '.join(extra_on_cnb)}", file=sys.stderr)
+        if plan.to_upload:
+            print(f"ERROR: missing on CNB: {', '.join(plan.to_upload)}", file=sys.stderr)
             return 1
         verify_sha256_parity_anonymously(
-            args.github_repo, args.cnb_repo, args.tag, gh_sizes.keys()
+            args.github_repo, args.cnb_repo, args.tag, gh_digests
         )
         print(f"VERIFIED: {args.tag} matches across GitHub and CNB ({len(gh_sizes)} assets).")
         return 0
@@ -382,19 +421,16 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     if not plan.to_upload:
-        print(f"Nothing to upload: all {len(gh_sizes)} assets already exist on CNB with matching sizes.")
+        verify_sha256_parity_anonymously(args.github_repo, args.cnb_repo, args.tag, gh_digests)
+        print(f"Nothing to upload: all {len(gh_sizes)} assets already exist on CNB with matching SHA-256.")
         return 0
 
-    assert cnb_rel is not None and cnb_token is not None
-    cnb_release_id = str(cnb_rel["id"])
+    assert cnb_token is not None
 
     with tempfile.TemporaryDirectory(prefix="herdr-sync-") as tmp:
         tmp_dir = pathlib.Path(tmp)
         to_download = set(plan.to_upload)
-        for name in list(plan.to_upload):
-            sha_partner = f"{name}.sha256"
-            if sha_partner in gh_assets_by_name:
-                to_download.add(sha_partner)
+        to_download.update(companion(name) for name in plan.to_upload)
 
         for name in sorted(to_download):
             url = gh_assets_by_name[name]["browser_download_url"]
@@ -403,24 +439,31 @@ def main(argv: Optional[List[str]] = None) -> int:
                 raise RuntimeError(
                     f"downloaded size mismatch for {name}: got {size}, expected {gh_sizes[name]}"
                 )
+            if hashlib.sha256((tmp_dir / name).read_bytes()).hexdigest() != gh_digests[name]:
+                raise RuntimeError(f"downloaded SHA-256 differs from GitHub metadata: {name}")
             print(f"  Downloaded: {name} ({size} bytes)")
 
         verified = verify_downloaded_sha256_pairs(tmp_dir, to_download)
         for name, digest in verified.items():
             print(f"  Verified SHA-256: {name} == {digest}")
 
+        if cnb_rel is None:
+            cnb_rel = create_cnb_release(args.cnb_repo, gh_rel, cnb_token)
+            print(f"Created CNB release {args.tag} (id={cnb_rel['id']})")
+        cnb_release_id = str(cnb_rel["id"])
         for name in plan.to_upload:
             upload_asset_to_cnb(args.cnb_repo, cnb_release_id, tmp_dir / name, cnb_token)
             print(f"  Uploaded to CNB: {name} ({gh_sizes[name]} bytes)")
 
     cnb_after = fetch_cnb_release(args.cnb_repo, args.tag, cnb_token)
     assert cnb_after is not None
-    after_sizes = {a["name"]: int(a["size"]) for a in cnb_after.get("assets", [])}
+    verify_common_assets(gh_digests, cnb_after.get("assets") or [])
+    after_sizes = {a["name"]: int(a["size"]) for a in cnb_after.get("assets") or []}
     after_plan = plan_asset_sync(gh_sizes, after_sizes)
     if after_plan.to_upload or after_plan.size_conflicts:
         raise RuntimeError(f"post-upload verification failed: {after_plan}")
     verify_sha256_parity_anonymously(
-        args.github_repo, args.cnb_repo, args.tag, gh_sizes.keys()
+        args.github_repo, args.cnb_repo, args.tag, gh_digests
     )
     print(f"DONE: synced {len(plan.to_upload)} assets; GitHub and CNB now match ({len(gh_sizes)} assets).")
     return 0

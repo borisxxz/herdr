@@ -153,7 +153,7 @@ fn portable_sub_dir(bucket: &str) -> Option<PathBuf> {
 }
 
 pub fn config_dir() -> PathBuf {
-    if let Ok(dir) = std::env::var("XDG_CONFIG_HOME") {
+    if let Some(dir) = std::env::var_os("XDG_CONFIG_HOME").filter(|dir| !dir.is_empty()) {
         return PathBuf::from(dir).join(app_dir_name());
     }
     if let Some(dir) = portable_sub_dir("config") {
@@ -163,7 +163,7 @@ pub fn config_dir() -> PathBuf {
 }
 
 pub fn state_dir() -> PathBuf {
-    if let Ok(dir) = std::env::var("XDG_STATE_HOME") {
+    if let Some(dir) = std::env::var_os("XDG_STATE_HOME").filter(|dir| !dir.is_empty()) {
         return PathBuf::from(dir).join(app_dir_name());
     }
     if let Some(dir) = portable_sub_dir("state") {
@@ -231,7 +231,7 @@ fn platform_state_dir() -> PathBuf {
 /// line-oriented edit can displace a leading BOM into the middle of the file,
 /// so drop line-start BOMs that the TOML parser actually rejects. A U+FEFF that
 /// is valid string data is kept, because its parse error would not point at it.
-fn normalize_utf8_bom(content: &str) -> String {
+pub(super) fn normalize_utf8_bom(content: &str) -> String {
     let content = content.strip_prefix('\u{feff}').unwrap_or(content);
     if !content.contains('\u{feff}') {
         return content.to_owned();
@@ -250,12 +250,16 @@ fn normalize_utf8_bom(content: &str) -> String {
     normalized
 }
 
-pub(crate) fn read_optional_config(path: &Path) -> std::io::Result<Option<String>> {
+pub(super) fn read_raw_config(path: &Path) -> std::io::Result<Option<String>> {
     match std::fs::read_to_string(path) {
-        Ok(content) => Ok(Some(normalize_utf8_bom(&content))),
+        Ok(content) => Ok(Some(content)),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(err) => Err(err),
     }
+}
+
+fn read_optional_config(path: &Path) -> std::io::Result<Option<String>> {
+    Ok(read_raw_config(path)?.as_deref().map(normalize_utf8_bom))
 }
 
 impl Config {

@@ -1,3 +1,36 @@
+use std::path::Path;
+
+/// Preserve the exact input, including the distinction between an empty file and
+/// no file. Only the copy passed to the TOML editor has its BOM normalized.
+pub(crate) struct ConfigSnapshot<'a> {
+    path: &'a Path,
+    original: Option<String>,
+}
+
+impl<'a> ConfigSnapshot<'a> {
+    pub(crate) fn read(path: &'a Path) -> std::io::Result<Self> {
+        Ok(Self {
+            path,
+            original: super::io::read_raw_config(path)?,
+        })
+    }
+
+    pub(crate) fn content(&self) -> String {
+        super::io::normalize_utf8_bom(self.original.as_deref().unwrap_or_default())
+    }
+
+    // Optimistic check for edits made during parsing or validation. There is
+    // no cross-process lock between this comparison and the filesystem write.
+    pub(crate) fn save(self, updated: &str) -> std::io::Result<()> {
+        if super::io::read_raw_config(self.path)? != self.original {
+            return Err(std::io::Error::other(crate::i18n::tr(
+                "config changed on disk; reload it and retry",
+            )));
+        }
+        crate::integration::write_user_config(self.path, updated)
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(crate) enum ConfigEdit<'a> {
     Theme(&'a str),
@@ -117,16 +150,13 @@ fn update_file_at_checked(
             )
         })?;
     }
-    let content = match super::io::read_optional_config(path) {
-        Ok(Some(content)) => content,
-        Ok(None) => String::new(),
-        Err(error) => {
-            return Err(crate::i18n::trf(
-                "failed to read config before saving {0}: {1}",
-                &[&description, &error.to_string()],
-            ));
-        }
-    };
+    let snapshot = ConfigSnapshot::read(path).map_err(|error| {
+        crate::i18n::trf(
+            "failed to read config before saving {0}: {1}",
+            &[&description, &error.to_string()],
+        )
+    })?;
+    let content = snapshot.content();
     let before = toml::from_str::<toml::Table>(&content).map_err(|error| {
         crate::i18n::trf(
             "failed to save {0}: {1}",
@@ -148,7 +178,7 @@ fn update_file_at_checked(
             ));
         }
     }
-    std::fs::write(path, updated).map_err(|error| {
+    snapshot.save(&updated).map_err(|error| {
         crate::i18n::trf(
             "failed to save {0}: {1}",
             &[&description, &error.to_string()],
@@ -181,6 +211,58 @@ pub(crate) fn write_edit(edit: ConfigEdit<'_>) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn update_preserves_external_edits_creation_and_deletion() {
+        let dir = std::env::temp_dir().join(format!("herdr-snapshot-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.toml");
+        let original = "language = \"zh\"\n";
+        let changed = "\u{feff}language = \"zh\"\n";
+        std::fs::write(&path, original).unwrap();
+        let result = update_file_at(&path, "language setting", |_| {
+            std::fs::write(&path, changed).unwrap();
+            "language = \"en\"\n".to_owned()
+        });
+        assert!(result.is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), changed);
+
+        let snapshot = ConfigSnapshot::read(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        assert!(snapshot.save(original).is_err());
+        assert!(!path.exists());
+
+        let snapshot = ConfigSnapshot::read(&path).unwrap();
+        std::fs::write(&path, "").unwrap();
+        assert!(snapshot.save(original).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), b"");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn update_does_not_edit_invalid_utf8_or_multiply_linked_files() {
+        let dir = std::env::temp_dir().join(format!("herdr-io-guard-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.toml");
+        let damaged = b"language = \"en\"\n\xff";
+        std::fs::write(&path, damaged).unwrap();
+        let result = update_file_at(&path, "language setting", |_| panic!("must not edit"));
+        assert!(result.is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), damaged);
+
+        let original = "language = \"zh\"\n";
+        std::fs::write(&path, original).unwrap();
+        let alias = dir.join("also-config.toml");
+        if std::fs::hard_link(&path, &alias).is_ok() {
+            let result = update_file_at(&path, "language setting", |_| {
+                "language = \"en\"\n".to_owned()
+            });
+            assert!(result.is_err());
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
+            assert_eq!(std::fs::read_to_string(&alias).unwrap(), original);
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn update_file_at_does_not_move_a_leading_bom_into_the_file() {

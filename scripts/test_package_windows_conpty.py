@@ -187,6 +187,15 @@ class WindowsConptyPackageTests(unittest.TestCase):
                         package.load_metadata(metadata_path), "x86_64"
                     ),
                 )
+                self.assertIsNone(archive.testzip())
+
+            # Simulate a fresh staging directory with different timestamps.
+            for item in stage.rglob("*"):
+                if item.is_file():
+                    os.utime(item, (1_600_000_000, 1_600_000_000))
+            repacked = root / "second.zip"
+            package.archive_bundle(metadata_path, "x86_64", stage, repacked)
+            self.assertEqual(output.read_bytes(), repacked.read_bytes())
 
             local = root / "local" / "release"
             local.mkdir(parents=True)

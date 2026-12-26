@@ -968,6 +968,35 @@ fn terminal_control_scroll_command_maps_to_attach_scroll() {
 }
 
 #[test]
+fn session_thread_guard_repeated_switches_reap_every_worker() {
+    use std::sync::atomic::AtomicUsize;
+
+    let finished = Arc::new(AtomicUsize::new(0));
+    for round in 1..=32 {
+        let quit = Arc::new(AtomicBool::new(false));
+        let mut guard = SessionThreadGuard::new(quit.clone());
+        let start = Arc::new(std::sync::Barrier::new(4));
+        for _ in 0..3 {
+            let start = start.clone();
+            let wake = guard.wake_signal();
+            let finished = finished.clone();
+            let quit = quit.clone();
+            guard.register(std::thread::spawn(move || {
+                start.wait();
+                while !quit.load(Ordering::Acquire) {
+                    wake.wait_for(Duration::from_secs(1));
+                }
+                finished.fetch_add(1, Ordering::Release);
+            }));
+        }
+        start.wait();
+        drop(guard);
+        assert_eq!(finished.load(Ordering::Acquire), round * 3);
+        assert_eq!(Arc::strong_count(&quit), 1);
+    }
+}
+
+#[test]
 fn session_thread_guard_cancels_wakes_and_joins_background_threads_promptly() {
     let should_quit = Arc::new(AtomicBool::new(false));
     let exited = Arc::new(AtomicBool::new(false));

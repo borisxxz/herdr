@@ -11,6 +11,17 @@
     "windows-x86_64": "02f473e100d689369f1c044e2fb382355555584723ac1e1fbe8733b4d5c343cf"
   },
   "releases": {
+    "0.10.8": {
+      "assets": {
+        "windows-x86_64": {
+          "url": "https://cnb.cool/boris007/herdr/-/releases/download/v0.10.8/herdr-v0.10.8-windows-x86_64.zip",
+          "fallback_url": "https://github.com/borisxxz/herdr/releases/download/v0.10.8/herdr-v0.10.8-windows-x86_64.zip"
+        }
+      },
+      "sha256": {
+        "windows-x86_64": "d669e21ec5b1e035d2c83827b42271d2dca90c1bf65b4beaa37e6a3986257131"
+      }
+    },
     "0.10.6": {
       "assets": {
         "windows-x86_64": {

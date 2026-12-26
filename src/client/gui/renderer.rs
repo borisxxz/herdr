@@ -10,6 +10,7 @@ use cosmic_text::{
     Attrs, Buffer, Family, FontSystem, Metrics, Shaping, Style, SwashCache, SwashContent, Weight,
 };
 use ratatui::style::Modifier;
+use unicode_segmentation::UnicodeSegmentation as _;
 use unicode_width::UnicodeWidthStr as _;
 
 use crate::config::GuiConfig;
@@ -67,6 +68,58 @@ const UNDERLINE_STYLE_MASK: u16 = 0xF000;
 pub(super) struct ImePreedit {
     pub(super) text: String,
     pub(super) cursor_bytes: Option<(usize, usize)>,
+}
+
+struct PreeditLine<'a> {
+    visible: &'a str,
+    start: usize,
+    caret: usize,
+}
+
+fn preedit_span(grapheme: &str) -> usize {
+    grapheme.width().clamp(1, 2)
+}
+
+impl ImePreedit {
+    fn line(&self, anchor: u16, columns: usize) -> Option<PreeditLine<'_>> {
+        if columns == 0 {
+            return None;
+        }
+        // Winit reports UTF-8 byte offsets. Never slice inside a partially
+        // composed character, even when a platform reports an invalid offset.
+        let offset = self.cursor_bytes.map_or(0, |(start, _)| start);
+        let cursor = self
+            .text
+            .grapheme_indices(true)
+            .find(|(index, g)| index + g.len() > offset)
+            .map_or(self.text.len(), |(index, _)| index);
+        let mut left = cursor;
+        let mut before = 0;
+        for (index, g) in self.text[..cursor].grapheme_indices(true).rev() {
+            let span = preedit_span(g);
+            if before + span > columns {
+                break;
+            }
+            before += span;
+            left = index;
+        }
+        let mut right = cursor;
+        let mut used = before;
+        for g in self.text[cursor..].graphemes(true) {
+            let span = preedit_span(g);
+            if used + span > columns {
+                break;
+            }
+            used += span;
+            right += g.len();
+        }
+        let start = usize::from(anchor).min(columns - used.max(1));
+        Some(PreeditLine {
+            visible: &self.text[left..right],
+            start,
+            caret: start + before,
+        })
+    }
 }
 
 /// Physical pixel rectangle for positioning the OS IME candidate window.
@@ -653,12 +706,7 @@ impl GridRenderer {
             return None;
         }
         let max_cols = (self.buf_width / cw.max(1)) as usize;
-        let total_cols = preedit.text.width().max(1);
-        let start_col = if usize::from(anchor_col) + total_cols > max_cols {
-            max_cols.saturating_sub(total_cols)
-        } else {
-            usize::from(anchor_col)
-        };
+        let line = preedit.line(anchor_col, max_cols)?;
         let bg = if self.is_dark_surface() {
             PREEDIT_DARK_BG
         } else {
@@ -667,21 +715,10 @@ impl GridRenderer {
         let bg_packed = pack_rgb(bg);
         let accent_packed = pack_rgb(PREEDIT_ACCENT_RGB);
 
-        let mut col = start_col;
-        let caret_byte = preedit.cursor_bytes.map(|(start, _)| start);
-        let mut caret_x_px = (start_col as u32).saturating_mul(cw);
-
-        for (byte_idx, ch_val) in preedit.text.char_indices() {
-            if caret_byte == Some(byte_idx) {
-                caret_x_px = (col as u32).saturating_mul(cw);
-            }
-            let mut sym_buf = [0u8; 4];
-            let sym = ch_val.encode_utf8(&mut sym_buf);
-            let span = (sym.width().clamp(1, 2)) as u8;
+        let mut col = line.start;
+        for sym in line.visible.graphemes(true) {
+            let span = preedit_span(sym) as u8;
             let x_px = (col as u32).saturating_mul(cw);
-            if x_px >= self.buf_width {
-                break;
-            }
             let w_px = cw.saturating_mul(u32::from(span));
             fill_rect(
                 &mut self.backbuffer,
@@ -693,7 +730,7 @@ impl GridRenderer {
                 ch,
                 bg_packed,
             );
-            if !ch_val.is_control() && ch_val != ' ' {
+            if !sym.chars().any(char::is_control) && sym != " " {
                 self.ensure_glyph_cached(sym, false, false, span);
                 let key = GlyphCacheKey {
                     symbol: sym.to_owned(),
@@ -729,10 +766,12 @@ impl GridRenderer {
             );
             col += usize::from(span);
         }
-        if caret_byte.is_some_and(|b| b >= preedit.text.len()) {
-            caret_x_px = (col as u32).saturating_mul(cw);
-        }
-        if caret_x_px < self.buf_width {
+        // At the last insertion point the caret sits immediately after the
+        // final glyph. Keep its stroke and candidate rectangle on the surface.
+        let caret_x_px = (line.caret as u32)
+            .saturating_mul(cw)
+            .min(self.buf_width.saturating_sub(2));
+        if preedit.cursor_bytes.is_some() {
             fill_rect(
                 &mut self.backbuffer,
                 self.buf_width,
@@ -746,10 +785,10 @@ impl GridRenderer {
         }
 
         Some(PixelRect {
-            x: caret_x_px.min(self.buf_width.saturating_sub(1)) as i32,
+            x: caret_x_px as i32,
             y: y_px as i32,
-            width: cw,
-            height: ch,
+            width: cw.min(self.buf_width - caret_x_px),
+            height: ch.min(self.buf_height - y_px),
         })
     }
 
@@ -1651,6 +1690,53 @@ mod tests {
     }
 
     #[test]
+    fn preedit_keeps_the_caret_and_complete_graphemes_in_narrow_views() {
+        let mut preedit = ImePreedit {
+            text: "中文e\u{301}输入".into(),
+            cursor_bytes: Some((usize::MAX, usize::MAX)),
+        };
+        assert!(preedit.line(0, 0).is_none());
+        let line = preedit.line(19, 5).unwrap();
+        assert_eq!(line.visible, "e\u{301}输入");
+        assert_eq!((line.start, line.caret), (0, 5));
+
+        // The reported byte is inside the combining mark. Snap to the start
+        // of the grapheme instead of splitting the mark from its base.
+        let offset = "中文e".len() + 1;
+        preedit.cursor_bytes = Some((offset, offset));
+        let line = preedit.line(10, 8).unwrap();
+        assert_eq!(line.visible, "中文e\u{301}输");
+        assert_eq!((line.start, line.caret), (1, 5));
+
+        preedit.cursor_bytes = Some((1, 1));
+        let line = preedit.line(2, 3).unwrap();
+        assert_eq!(line.visible, "中");
+        assert_eq!((line.start, line.caret), (1, 1));
+        assert!(preedit.line(4, 1).unwrap().visible.is_empty());
+    }
+
+    #[test]
+    fn preedit_keeps_the_visible_suffix_at_the_end_of_a_long_phrase() {
+        let text = "甲乙丙丁戊己庚辛壬癸";
+        let mut preedit = ImePreedit {
+            text: text.into(),
+            cursor_bytes: None,
+        };
+        for (index, _) in text.char_indices().chain([(text.len(), ' ')]) {
+            preedit.cursor_bytes = Some((index, index));
+            for width in 1..=24 {
+                let line = preedit.line(18, width).unwrap();
+                assert!(line.caret <= width);
+                assert!(line.start + line.visible.width() <= width);
+                assert!(line.visible.width().is_multiple_of(2));
+                if width >= 2 && index >= 3 {
+                    assert!(line.visible.contains(&text[index - 3..index]));
+                }
+            }
+        }
+    }
+
+    #[test]
     fn ime_cursor_override_anchors_ime_when_frame_cursor_is_hidden() {
         let mut renderer = GridRenderer::new(&crate::config::GuiConfig::default(), 1.0, true);
         let (cw, ch) = renderer.cell_size();
@@ -1676,6 +1762,7 @@ mod tests {
         assert_eq!(rect.x, (u32::from(anchor.0) * cw) as i32);
         assert_eq!(rect.y, (u32::from(anchor.1) * ch) as i32);
 
+        let blank = target.clone();
         let preedit = ImePreedit {
             text: "搜索".to_string(),
             cursor_bytes: None,
@@ -1692,5 +1779,37 @@ mod tests {
             .expect("preedit rect should be reported at search bar anchor");
         assert_eq!(preedit_rect.y, (u32::from(anchor.1) * ch) as i32);
         assert!(preedit_rect.x >= (u32::from(anchor.0) * cw) as i32);
+
+        let long = "请在左侧窗口输入中文".repeat(5);
+        let preedit = ImePreedit {
+            cursor_bytes: Some((long.len(), long.len())),
+            text: long,
+        };
+        let rect = renderer
+            .render(
+                &frame,
+                Some((cols - 1, rows - 1)),
+                &preedit,
+                width_px,
+                height_px,
+                &mut target,
+            )
+            .unwrap();
+        assert!(rect.x as u32 + rect.width <= width_px);
+        assert!(rect.y as u32 + rect.height <= height_px);
+        assert_eq!(rect.x as u32, width_px - 2);
+        assert_ne!(target, blank);
+
+        // A cancelled composition must leave no underline or caret on the
+        // previous row, even if the frame's terminal cells never changed.
+        renderer.render(
+            &frame,
+            Some((0, 0)),
+            &ImePreedit::default(),
+            width_px,
+            height_px,
+            &mut target,
+        );
+        assert_eq!(target, blank);
     }
 }

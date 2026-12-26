@@ -14,6 +14,7 @@ mod version;
 pub(crate) use actions::{
     install_experimental_letta, install_target, uninstall_experimental_letta, uninstall_target,
 };
+pub(crate) use config_file::write_config as write_user_config;
 #[cfg(test)]
 pub(crate) use env::integration_env_lock;
 pub(crate) use env::{
