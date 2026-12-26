@@ -19,6 +19,46 @@ impl<'a> ConfigSnapshot<'a> {
         super::io::normalize_utf8_bom(self.original.as_deref().unwrap_or_default())
     }
 
+    /// Back up exactly the bytes we validated, including a possible BOM.
+    /// Never overwrite an earlier reset or follow a pre-existing backup link.
+    pub(crate) fn backup_keys_at(&self, timestamp: u64) -> std::io::Result<std::path::PathBuf> {
+        use std::io::{Error, ErrorKind, Write};
+
+        let contents = self.original.as_ref().ok_or(ErrorKind::NotFound)?;
+        let base = self.path.file_name().ok_or(ErrorKind::InvalidInput)?;
+        for sequence in 0..128 {
+            let mut name = base.to_os_string();
+            name.push(format!(".bak-keybind-v2-{timestamp}"));
+            if sequence != 0 {
+                name.push(format!("-{sequence}"));
+            }
+            let backup = self.path.with_file_name(name);
+            let mut file = match crate::platform::create_config_temporary(&backup, true) {
+                Ok(file) => file,
+                Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
+                Err(error) => return Err(error),
+            };
+            if let Err(error) = file
+                .write_all(contents.as_bytes())
+                .and_then(|()| file.sync_all())
+            {
+                drop(file);
+                let _ = std::fs::remove_file(&backup);
+                return Err(error);
+            }
+            let parent = backup
+                .parent()
+                .filter(|dir| !dir.as_os_str().is_empty())
+                .unwrap_or(Path::new("."));
+            crate::platform::sync_parent_directory(parent)?;
+            return Ok(backup);
+        }
+        Err(Error::new(
+            ErrorKind::AlreadyExists,
+            crate::i18n::tr("could not create a unique keybinding backup; retry the reset"),
+        ))
+    }
+
     // Optimistic check for edits made during parsing or validation. There is
     // no cross-process lock between this comparison and the filesystem write.
     pub(crate) fn save(self, updated: &str) -> std::io::Result<()> {
@@ -211,6 +251,46 @@ pub(crate) fn write_edit(edit: ConfigEdit<'_>) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reset_backups_never_replace_an_earlier_copy_and_preserve_raw_bytes() {
+        let dir = std::env::temp_dir().join(format!("herdr-key-reset-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("快捷键.toml");
+        let old = dir.join("快捷键.toml.bak-keybind-v2-100");
+        std::fs::write(&old, b"prior backup").unwrap();
+        let original = b"\xef\xbb\xbf[keys]\r\nprefix = \"ctrl+a\"\r\n";
+        std::fs::write(&path, original).unwrap();
+        let snapshot = ConfigSnapshot::read(&path).unwrap();
+        let backup = snapshot.backup_keys_at(100).unwrap();
+        assert_eq!(backup, dir.join("快捷键.toml.bak-keybind-v2-100-1"));
+        assert_eq!(std::fs::read(&backup).unwrap(), original);
+        assert_eq!(std::fs::read(&old).unwrap(), b"prior backup");
+
+        std::fs::write(&path, b"# external edit").unwrap();
+        let second = snapshot.backup_keys_at(100).unwrap();
+        assert_ne!(backup, second);
+        assert_eq!(std::fs::read(&second).unwrap(), original);
+        assert!(snapshot.save("").is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), b"# external edit");
+
+        // A full reservation set fails closed, without reusing any name.
+        for i in 3..128 {
+            std::fs::write(
+                dir.join(format!("快捷键.toml.bak-keybind-v2-100-{i}")),
+                b"busy",
+            )
+            .unwrap();
+        }
+        let latest = ConfigSnapshot::read(&path).unwrap();
+        assert_eq!(
+            latest.backup_keys_at(100).unwrap_err().kind(),
+            std::io::ErrorKind::AlreadyExists
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), b"# external edit");
+        assert_eq!(std::fs::read(&old).unwrap(), b"prior backup");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn update_preserves_external_edits_creation_and_deletion() {

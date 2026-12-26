@@ -682,6 +682,7 @@ fn zh_lookup(en: &str) -> Option<&'static str> {
         "failed to read config before saving {0}: {1}" => "读取配置失败，无法保存 {0}：{1}",
         "failed to save {0}: {1}" => "保存 {0} 失败：{1}",
         "config changed on disk; reload it and retry" => "配置文件已被修改，请重新加载后再试",
+        "could not create a unique keybinding backup; retry the reset" => "快捷键备份文件名冲突，请稍后重试重置",
         "{0}: {1}. Select a connected machine." => "{0}：{1}。请选择一台已连接的机器。",
         "Unknown endpoint" => "未知终端后端",
         "Confirm workspace first" => "请先确认工作区",

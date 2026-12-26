@@ -719,6 +719,46 @@ fn config_reset_keys_preserves_damaged_config_byte_for_byte() {
 }
 
 #[test]
+fn config_reset_keys_does_not_replace_existing_backups() {
+    let dir = CliLanguageConfig::new();
+    let path = dir.root.join("custom.toml");
+    let original = b"\xef\xbb\xbf[keys]\r\nprefix = \"ctrl+b\"\r\n[ui]\r\nmode = \"tui\"\r\n";
+    fs::write(&path, original).unwrap();
+    let start = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let prior = (start..start + 30)
+        .map(|time| dir.root.join(format!("custom.toml.bak-keybind-v2-{time}")))
+        .collect::<Vec<_>>();
+    for old in &prior {
+        fs::write(old, b"private prior backup").unwrap();
+    }
+    let result = Command::new(env!("CARGO_BIN_EXE_herdr"))
+        .args(["config", "reset-keys"])
+        .current_dir(&dir.root)
+        .env("HERDR_CONFIG_PATH", &path)
+        .env("XDG_CONFIG_HOME", &dir.root)
+        .env("XDG_STATE_HOME", &dir.root)
+        .env_remove("HERDR_SESSION")
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{}", stderr(&result));
+    for old in &prior {
+        assert_eq!(fs::read(old).unwrap(), b"private prior backup");
+    }
+    let backups = fs::read_dir(&dir.root)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|p| p.is_file() && *p != path && !prior.contains(p))
+        .collect::<Vec<_>>();
+    assert_eq!(backups.len(), 1);
+    assert_eq!(fs::read(&backups[0]).unwrap(), original);
+    assert!(stdout(&result).contains(&backups[0].display().to_string()));
+    assert!(!fs::read_to_string(path).unwrap().contains("[keys]"));
+}
+
+#[test]
 fn config_reset_keys_handles_utf8_bom_and_removes_first_keys_table() {
     let dir = CliLanguageConfig::new();
     let cfg_path = dir.root.join("bom-keys.toml");

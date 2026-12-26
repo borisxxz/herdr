@@ -13,6 +13,8 @@ use crate::protocol::FrameData;
 mod input;
 #[cfg(feature = "gui")]
 mod renderer;
+#[cfg(all(test, windows, feature = "gui"))]
+mod windows_smoke;
 
 /// Wake signal sent from the client worker thread to the GUI event loop.
 #[derive(Debug, Clone)]

@@ -505,8 +505,11 @@ fn config_reset_keys(args: &[String]) -> std::io::Result<i32> {
         return Ok(1);
     }
 
-    let backup_path = key_config_backup_path(&path);
-    std::fs::copy(&path, &backup_path)?;
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0);
+    let backup_path = snapshot.backup_keys_at(timestamp)?;
     snapshot.save(&updated)?;
 
     println!(
@@ -543,18 +546,6 @@ fn config_reset_keys(args: &[String]) -> std::io::Result<i32> {
         )
     );
     Ok(0)
-}
-
-fn key_config_backup_path(path: &std::path::Path) -> std::path::PathBuf {
-    let timestamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_secs())
-        .unwrap_or(0);
-    let file_name = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("config.toml");
-    path.with_file_name(format!("{file_name}.bak-keybind-v2-{timestamp}"))
 }
 
 fn run_terminal_command(args: &[String]) -> std::io::Result<i32> {

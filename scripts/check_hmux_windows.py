@@ -85,7 +85,17 @@ def check_candidate(exe: Path, temp: Path, version: str, rounds: int) -> None:
     cli("config", "reset-keys", status=1)
     require(config.read_bytes() == damaged, "damaged config changed")
     config.write_text('[keys]\nprefix = "ctrl+b"\n[ui]\nmode = "gui"\n', encoding="utf-8")
+    # Reproduce two resets within one second without relying on the test
+    # machine's precise process startup latency.
+    start = int(time.time())
+    occupied = {config.with_name(f"{config.name}.bak-keybind-v2-{start + i}") for i in range(30)}
+    for old in occupied:
+        old.write_bytes(b"earlier backup")
+    original = config.read_bytes()
     cli("config", "reset-keys")
+    require(all(p.read_bytes() == b"earlier backup" for p in occupied), "existing backup overwritten")
+    created = set(config.parent.glob(f"{config.name}.bak-keybind-v2-*")) - occupied
+    require(len(created) == 1 and created.pop().read_bytes() == original, "missing or incorrect backup")
     after = config.read_text(encoding="utf-8")
     require("[keys]" not in after and 'mode = "gui"' in after, "unsafe key reset")
     require(not any(project.iterdir()), "portable client wrote to the launch directory")
