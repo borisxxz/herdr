@@ -33,14 +33,18 @@ WINDOWS, = verify.archive_names(VERSION, "windows")
 def elf(dynamic: bool) -> bytes:
     data = bytearray(256)
     data[:7] = b"\x7fELF\x02\x01\x01"
-    struct.pack_into("<HHI", data, 16, 3, 62, 1)
-    struct.pack_into("<Q", data, 32, 64)
-    struct.pack_into("<HH", data, 54, 56, 2 if dynamic else 1)
-    struct.pack_into("<IIQQQQ", data, 64, 1, 5, 0, 0, 0, len(data))
+    base = 4096  # Virtual address and file offset are deliberately different.
+    struct.pack_into("<HHIQQ", data, 16, 3, 62, 1, base + 224, 64)
+    struct.pack_into("<HHH", data, 52, 64, 56, 2)
+    struct.pack_into("<II6Q", data, 64, 1, 5, 0, base, base, len(data), 512, 4096)
     if dynamic:
         loader = b"/lib64/ld-linux-x86-64.so.2\0"
-        struct.pack_into("<IIQQQQ", data, 120, 3, 4, 192, 0, 0, len(loader))
+        struct.pack_into("<II6Q", data, 120, 3, 4, 192, base + 192, 0, len(loader), len(loader), 1)
         data[192:192 + len(loader)] = loader
+    else:
+        # Rust static PIE contains a dynamic table but no DT_NEEDED entries.
+        struct.pack_into("<II6Q", data, 120, 2, 4, 192, base + 192, 0, 32, 32, 8)
+        struct.pack_into("<QQQQ", data, 192, 0x6FFFFFFB, 0x08000000, 0, 0)
     return bytes(data)
 
 
@@ -215,6 +219,29 @@ class VerifySetTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Windows pin"):
                 verify.source_release(self.repo, self.snapshot(invalid))
 
+    def test_existing_download_requires_a_pin_for_its_platform(self):
+        for candidate in (False, True):
+            doc = manifest("0.10.7", "9" * 64)
+            entry = doc.setdefault("releases", {}).setdefault(VERSION, {}) if candidate else doc
+            entry["assets"] = {verify.WINDOWS: {"url": "https://example.invalid/file.zip"}}
+            entry.pop("sha256", None)
+            with self.subTest(candidate=candidate), self.assertRaisesRegex(ValueError, "missing Windows pin"):
+                verify.source_release(self.repo, self.snapshot(doc))
+
+    def test_single_archive_check_requires_matching_pin_and_sidecar(self):
+        path = self.dist / WINDOWS
+        self.assertEqual(verify.audit_pinned_windows(self.commit, path, self.repo), self.pin)
+        missing = self.snapshot(manifest("0.10.7", "1" * 64))
+        with self.assertRaisesRegex(ValueError, "no Windows pin"):
+            verify.audit_pinned_windows(missing, path, self.repo)
+        sidecar = self.dist / (WINDOWS + ".sha256")
+        sidecar.write_text("2" * 64 + "  " + WINDOWS + "\n", encoding="ascii")
+        with self.assertRaisesRegex(ValueError, "checksum mismatch"):
+            verify.audit_pinned_windows(self.commit, path, self.repo)
+        path.write_bytes(b"wrong")
+        with self.assertRaisesRegex(ValueError, "pin mismatch"):
+            verify.audit_pinned_windows(self.commit, path, self.repo)
+
     def test_missing_list_and_inspect_remaining_files(self):
         leftover = {ARM, WINDOWS + ".sha256", "windows.json"}
         for path in self.dist.iterdir():
@@ -297,6 +324,54 @@ class VerifySetTests(unittest.TestCase):
         struct.pack_into("<H", other, 18, 183)
         with self.assertRaisesRegex(ValueError, "x86_64"):
             verify.check_elf(other, len(other), False)
+
+    def test_elf_requires_an_entry_in_file_backed_executable_code(self):
+        for dynamic in (False, True):
+            for label, offset, fmt, value in (
+                ("shared library without entry", 24, "Q", 0),
+                ("entry before mapping", 24, "Q", 4095),
+                ("entry in zero-filled tail", 24, "Q", 4096 + 256),
+                ("non-executable mapping", 68, "I", 4),
+                ("file exceeds memory", 104, "Q", 248),
+            ):
+                with self.subTest(label=label, dynamic=dynamic):
+                    data = bytearray(elf(dynamic))
+                    struct.pack_into("<" + fmt, data, offset, value)
+                    with self.assertRaisesRegex(ValueError, "ELF"):
+                        verify.check_elf(data, len(data), not dynamic)
+
+    def test_elf_static_pie_and_fixed_address_executable(self):
+        data = bytearray(elf(False))
+        verify.check_elf(data, len(data), True)
+        struct.pack_into("<H", data, 16, 2)  # ET_EXEC without PT_DYNAMIC
+        struct.pack_into("<H", data, 56, 1)
+        verify.check_elf(data, len(data), True)
+
+    def test_elf_rejects_invalid_static_dynamic_table(self):
+        for label, offset, value in (
+            ("DT_NEEDED", 192, 1), ("missing terminator", 208, 5),
+            ("misaligned table size", 152, 31), ("empty table", 152, 0),
+        ):
+            with self.subTest(label=label):
+                data = bytearray(elf(False))
+                struct.pack_into("<Q", data, offset, value)
+                with self.assertRaisesRegex(ValueError, "ELF"):
+                    verify.check_elf(data, len(data), True)
+
+    def test_elf_checks_static_pie_dependencies_beyond_header_buffer(self):
+        # The Rust musl artifacts place PT_DYNAMIC near the end of the image.
+        data = bytearray(elf(False))
+        offset = verify.MAX_METADATA + 64
+        data.extend(bytes(offset - len(data)))
+        data.extend(data[192:224])
+        struct.pack_into("<QQ", data, 96, len(data), len(data))
+        struct.pack_into("<QQ", data, 128, offset, 4096 + offset)
+        write_unix(self.dist / STATIC, data)
+        verify.check_unix(self.dist / STATIC)
+        struct.pack_into("<Q", data, offset, 1)
+        write_unix(self.dist / STATIC, data)
+        with self.assertRaisesRegex(ValueError, "DT_NEEDED"):
+            verify.check_unix(self.dist / STATIC)
 
     def test_macho_rejects_empty_header_and_invalid_commands(self):
         path = self.dist / ARM

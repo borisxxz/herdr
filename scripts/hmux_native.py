@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import gzip
 import hashlib
 import json
@@ -16,6 +17,7 @@ import sys
 import tarfile
 import tempfile
 
+from scripts import package_windows_conpty as conpty_tools
 from scripts.hmux_verify_set import CHECKS, archive_names, expected_binary_checks, source_release
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -60,12 +62,23 @@ def command(root, *args, capture=False, env=None, expected=0, timeout=None):
         stderr=subprocess.STDOUT if capture else None,
     )
     if result.returncode != expected:
+        if capture and result.stdout:
+            print(result.stdout.decode("utf-8", "replace")[-4096:], file=sys.stderr)
         raise ValueError(f"{args[0]} {args[1]} returned {result.returncode}, expected {expected}")
     return result.stdout.decode("utf-8", "replace").strip() if capture else ""
 
 
-def output(root, *args):
-    return command(root, *args, capture=True, timeout=90)
+def output(root, *args, env=None):
+    return command(root, *args, capture=True, env=env, timeout=90)
+
+
+def runtime_env():
+    """Release binaries must find their libraries outside the build SDK."""
+    env = os.environ.copy()
+    for name in list(env):
+        if name in ("LD_LIBRARY_PATH", "LD_PRELOAD", "LD_AUDIT") or name.startswith("DYLD_"):
+            del env[name]
+    return env
 
 
 def copy_source(source, commit, work):
@@ -107,7 +120,12 @@ def verify_tools(src, system, arch):
 
 STRICT_TESTS = """
 import sys, unittest
-suite = unittest.defaultTestLoader.loadTestsFromNames(sys.argv[1:])
+suite = unittest.TestSuite()
+for name in sys.argv[1:]:
+    cases = unittest.defaultTestLoader.loadTestsFromName(name)
+    if not cases.countTestCases():
+        sys.exit(f"no tests discovered in {name}")
+    suite.addTest(cases)
 result = unittest.TextTestRunner().run(suite)
 sys.exit(0 if result.wasSuccessful() and result.testsRun and not result.skipped else 1)
 """
@@ -133,10 +151,10 @@ def metadata(src):
 
 def smoke(src, binary, version, system):
     check_version(src, binary, version)
-    message = command(src, binary, "--gui", env={**os.environ, "HERDR_DISABLE_GUI": "1"},
+    message = command(src, binary, "--gui", env={**runtime_env(), "HERDR_DISABLE_GUI": "1"},
                       capture=True, expected=1, timeout=30)
     require("HERDR_DISABLE_GUI" in message, "missing GUI disable diagnostic")
-    command(src, binary, "--gui", "--tui", capture=True, expected=2, timeout=30)
+    command(src, binary, "--gui", "--tui", capture=True, env=runtime_env(), expected=2, timeout=30)
     if system == "windows":
         command(src, "powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
                 "$ErrorActionPreference='Stop';$tokens=$null;$e=$null;"
@@ -146,14 +164,23 @@ def smoke(src, binary, version, system):
 
 
 def check_version(src, binary, version):
-    require(output(src, binary, "--version") == "herdr " + version, "binary version mismatch")
+    require(output(src, binary, "--version", env=runtime_env()) == "herdr " + version,
+            "binary version mismatch")
+
+
+def check_test_summary(text, nextest):
+    if nextest:
+        pattern = r"(?m)^.*\bSummary\s+\[[^\]]+\]\s+[1-9]\d* tests? run: [1-9]\d* passed\b"
+    else:
+        pattern = r"(?m)^test result: ok\. [1-9]\d* passed; 0 failed;"
+    require(re.search(pattern, text), "no successful Rust tests found in the runner output")
 
 
 def native_checks(src, version, system):
     debug = src / "target/debug" / ("herdr.exe" if system == "windows" else "herdr")
     tests = (["test", "--locked", "--bin", "herdr", "--", "--test-threads=1", *WINDOWS_FILTERS]
              if system == "windows" else
-             ["nextest", "run", "--locked", "--bin", "herdr", "--status-level", "fail",
+             ["nextest", "run", "--locked", "--bin", "herdr", "--status-level", "leak",
               "--final-status-level", "slow", "--failure-output", "final", "--success-output", "never"])
     steps = {
         "fmt": ["fmt", "--check"],
@@ -172,6 +199,12 @@ def native_checks(src, version, system):
         print(f"Checking {key}", flush=True)
         if callable(step):
             step()
+        elif key in ("cli_language", "unit"):
+            # cargo test exits successfully even when a filter selects zero tests.
+            text = command(src, "cargo", *step, capture=True,
+                           env={**os.environ, "CARGO_TERM_COLOR": "never", "NO_COLOR": "1"})
+            print(text, flush=True)
+            check_test_summary(text, step[0] == "nextest")
         else:
             command(src, "cargo", *step)
         done[key] = True
@@ -199,7 +232,7 @@ def inspect_unix(src, binary, target, arch, version):
         require("statically linked" in description or "static-pie linked" in description,
                 "expected a static musl executable")
     else:
-        require("not found" not in output(src, "ldd", binary), "missing Linux shared library")
+        require("not found" not in output(src, "ldd", binary, env=runtime_env()), "missing Linux shared library")
         symbols = output(src, "readelf", "--version-info", binary)
         versions = [tuple(map(int, v.split("."))) for v in re.findall(r"GLIBC_(\d+(?:\.\d+)+)", symbols)]
         require(versions and max(versions) <= (2, 39), "unsupported glibc requirement")
@@ -216,6 +249,30 @@ def unix_archive(binary, archive):
             out.addfile(info, data)
 
 
+def release_flags(work, windows):
+    """Map temporary source/cache paths without accepting ambient Cargo flags."""
+    if windows:
+        # Keep the existing MSVC dependency flags and cache keys. The build
+        # root can be held fixed separately with --work-dir.
+        home = os.environ["USERPROFILE"]
+        require("\x1f" not in home, "unexpected Cargo argument separator in profile")
+        return "\x1f".join(["-C", "target-feature=+crt-static",
+                            "--remap-path-prefix=" + home + r"=C:\herdr-build"])
+    cargo = Path(os.environ.get("CARGO_HOME") or Path.home() / ".cargo")
+    require(cargo.is_absolute(), "CARGO_HOME must be absolute for release builds")
+    locations = [(work, "/build/hmux"), (cargo, "/build/cargo")]
+    flags = []
+    prefixes = {}
+    for path, replacement in locations:
+        for prefix in (str(path), str(path.resolve())):
+            require("\x1f" not in prefix, "unexpected Cargo argument separator in path")
+            prefixes[prefix] = replacement
+    # rustc uses the last matching prefix. Map nested roots after their parents.
+    for prefix in sorted(prefixes, key=len):
+        flags.append(f"--remap-path-prefix={prefix}={prefixes[prefix]}")
+    return "\x1f".join(flags)
+
+
 def build(src, work, system, arch, version, conpty):
     staged = work / "packages"
     staged.mkdir()
@@ -226,11 +283,14 @@ def build(src, work, system, arch, version, conpty):
         env = dict(os.environ)
         flags = ["--no-default-features"] if target.endswith("musl") else []
         windows = system == "windows"
+        env["CARGO_ENCODED_RUSTFLAGS"] = release_flags(work, windows)
         if windows:
-            env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(
-                ["-C", "target-feature=+crt-static",
-                 "--remap-path-prefix=" + os.environ["USERPROFILE"] + r"=C:\herdr-build"])
-        command(src, "cargo", "build", "--release", "--locked", "--target", target, *flags, env=env)
+            # Apply the linker option only to the final binary. Build scripts and
+            # third-party libraries must retain their own link configuration.
+            command(src, "cargo", "rustc", "--release", "--locked", "--target", target,
+                    "-p", "herdr", "--bin", "herdr", "--", "-C", "link-arg=/Brepro", env=env)
+        else:
+            command(src, "cargo", "build", "--release", "--locked", "--target", target, *flags, env=env)
         binary = src / "target" / target / "release" / ("herdr.exe" if windows else "herdr")
         name = f"herdr-v{version}-{suffix}" + (".zip" if windows else ".tar.gz")
         dest = staged / name
@@ -260,6 +320,86 @@ def build(src, work, system, arch, version, conpty):
     return staged, results, checks
 
 
+@contextmanager
+def build_environment(offline):
+    """Isolate the tool invocation without modifying the caller's configuration."""
+    previous = os.environ.copy()
+    try:
+        for name in previous:
+            if (name.startswith(("GH_", "GITHUB_", "CNB_", "GIT_", "HERDR_", "CARGO_PROFILE_"))
+                    or name in {"CARGO_ENCODED_RUSTFLAGS", "CARGO_REGISTRY_TOKEN", "RUSTFLAGS",
+                                "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER", "RUSTDOCFLAGS",
+                                "CARGO_BUILD_RUSTC_WRAPPER", "CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER",
+                                "CARGO_BUILD_RUSTFLAGS", "CARGO_BUILD_RUSTC", "RUSTC"}
+                    or re.fullmatch(r"CARGO_(?:REGISTRIES_.+_TOKEN|TARGET_.+_(?:RUNNER|RUSTFLAGS))", name)):
+                del os.environ[name]
+        os.environ.update(GIT_NO_REPLACE_OBJECTS="1", GIT_NO_LAZY_FETCH="1", GIT_TERMINAL_PROMPT="0")
+        if offline:
+            allowed = previous.get("GIT_ALLOW_PROTOCOL", "file").split(":")
+            require("file" in allowed, "local Git copies require the file protocol")
+            os.environ.update(CARGO_NET_OFFLINE="true", GIT_ALLOW_PROTOCOL="file")
+        elif "GIT_ALLOW_PROTOCOL" in previous:
+            os.environ["GIT_ALLOW_PROTOCOL"] = previous["GIT_ALLOW_PROTOCOL"]
+        yield
+    finally:
+        os.environ.clear()
+        os.environ.update(previous)
+
+
+def verify_inputs(args, system, release):
+    if args.conpty is not None:
+        require(system == "windows", "--conpty applies only to Windows")
+        require(args.conpty.is_file(), "ConPTY package not found")
+        require(conpty_tools.sha256_file(args.conpty) == release.metadata["package"]["sha256"],
+                "ConPTY package hash mismatch before build")
+    if args.offline:
+        packages = Path(os.environ.get("LIBGHOSTTY_VT_ZIG_SYSTEM_DIR", ""))
+        require(packages.is_absolute() and packages.is_dir() and any(packages.iterdir()),
+                "offline builds need LIBGHOSTTY_VT_ZIG_SYSTEM_DIR with the Zig packages")
+        require(system != "windows" or args.conpty is not None, "offline Windows builds need --conpty PATH")
+    require(not os.environ.get("CARGO_BUILD_TARGET"), "unset CARGO_BUILD_TARGET for native tests")
+
+
+def resolve_cargo(src, system, offline):
+    for suffix, triple in TARGETS[system].items():
+        flags = ["--no-default-features"] if suffix.endswith("-musl") else []
+        if offline:
+            flags.append("--offline")
+        command(src, "cargo", "metadata", "--format-version", "1", "--locked",
+                "--filter-platform", triple, *flags, capture=True)
+
+
+def resolve_zig(src, system):
+    """Resolve the same vendored graph as build.rs without building the terminal library."""
+    folder = src / "vendor/libghostty-vt"
+    version = (folder / "VERSION").read_text(encoding="utf8").strip()
+    system_dir = os.environ["LIBGHOSTTY_VT_ZIG_SYSTEM_DIR"]
+    extra = []
+    if system == "windows" and "LIBGHOSTTY_VT_WINDOWS_LIBC" in os.environ:
+        libc = Path(os.environ["LIBGHOSTTY_VT_WINDOWS_LIBC"])
+        require(libc.is_absolute() and libc.is_file(), "expected an absolute path to the Windows libc file")
+        extra = ["--libc", str(libc)]
+    for triple in TARGETS[system].values():
+        zig_target = triple.replace("-unknown-", "-").replace("-pc-", "-").replace("-apple-darwin", "-macos")
+        print("Resolving Zig dependencies for", zig_target, flush=True)
+        command(folder, os.environ.get("ZIG", "zig"), "build", "--prefix", src.parent / "zig-out",
+                "-Demit-lib-vt", "-Doptimize=ReleaseFast", "-Dsimd=true", "-Dtarget=" + zig_target,
+                "-Dversion-string=" + version, "-Demit-xcframework=false", *extra,
+                "--system", system_dir, "-j1", "--help", capture=True)
+
+
+@contextmanager
+def scratch_directory(path):
+    if path is None:
+        with tempfile.TemporaryDirectory(prefix="hmux-") as tmp:
+            yield Path(tmp).resolve()
+        return
+    # No recursive deletion at a user-supplied path. A failed build also keeps
+    # its evidence. A pre-existing directory is never adopted.
+    path.mkdir(mode=0o700, parents=True, exist_ok=False)
+    yield path
+
+
 def run(args):
     system, arch = host()
     source = args.source.resolve(strict=True)
@@ -270,28 +410,36 @@ def run(args):
         print("Native checks:", ", ".join(CHECKS))
         print("Targets:", ", ".join(TARGETS[system].values()))
         return
-    require(args.dist is not None and not os.path.lexists(args.dist), "--dist must be a new output directory")
-    require(not args.dist.resolve().is_relative_to(source), "keep --dist outside the source repository")
-    for name in list(os.environ):
-        if name.startswith(("GH_", "GITHUB_", "CNB_", "GIT_")):
-            del os.environ[name]
-    os.environ.update(GIT_NO_REPLACE_OBJECTS="1", GIT_NO_LAZY_FETCH="1", GIT_TERMINAL_PROMPT="0")
-    require(not os.environ.get("CARGO_BUILD_TARGET"), "unset CARGO_BUILD_TARGET for native tests")
-    if args.offline:
-        require(Path(os.environ.get("LIBGHOSTTY_VT_ZIG_SYSTEM_DIR", "")).is_absolute()
-                and Path(os.environ["LIBGHOSTTY_VT_ZIG_SYSTEM_DIR"]).is_dir(),
-                "offline builds need LIBGHOSTTY_VT_ZIG_SYSTEM_DIR with the Zig packages")
-        require(system != "windows" or (args.conpty and args.conpty.is_file()),
-                "offline Windows builds need --conpty PATH")
-        os.environ["CARGO_NET_OFFLINE"] = "true"
-    with tempfile.TemporaryDirectory(prefix="hmux-") as tmp:
-        work = Path(tmp).resolve()
+    preflight = getattr(args, "preflight", False)
+    if not preflight:
+        require(args.dist is not None and not os.path.lexists(args.dist), "--dist must be a new output directory")
+        require(not args.dist.resolve().is_relative_to(source), "keep --dist outside the source repository")
+    scratch = getattr(args, "work_dir", None)
+    if scratch is not None:
+        require(scratch.is_absolute() and not os.path.lexists(scratch),
+                "--work-dir must be a new absolute directory")
+        scratch = scratch.resolve()
+        require(not scratch.is_relative_to(source), "keep --work-dir outside the source repository")
+        if not preflight:
+            require(not args.dist.resolve().is_relative_to(scratch)
+                    and not scratch.is_relative_to(args.dist.resolve()), "use separate work and output paths")
+    verify_inputs(args, system, release)
+    with build_environment(args.offline), scratch_directory(scratch) as work:
         src = copy_source(source, args.commit, work)
         os.environ.update(CARGO_TARGET_DIR=str(src / "target"), LIBGHOSTTY_VT_OPTIMIZE="ReleaseFast",
                           CARGO_PROFILE_DEV_DEBUG="1", CARGO_PROFILE_TEST_DEBUG="1",
                           LIBGHOSTTY_VT_SIMD="true", ZIG_GLOBAL_CACHE_DIR=str(work / "zig-global"),
                           LC_ALL="C", PYTHONDONTWRITEBYTECODE="1")
         verify_tools(src, system, arch)
+        if args.offline or preflight:
+            resolve_cargo(src, system, args.offline)
+        if args.offline:
+            resolve_zig(src, system)
+        if preflight:
+            metadata(src)
+            clean_source(src, args.commit)
+            print("Preflight passed. No application build or release approval.")
+            return
         done = native_checks(src, version, system)
         staged, artifacts, checks = build(src, work, system, arch, version, args.conpty)
         clean_source(src, args.commit)
@@ -311,10 +459,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, default=ROOT, help="local trusted Git repository")
     parser.add_argument("--commit", required=True, help="full commit, identical on every builder")
-    parser.add_argument("--plan", action="store_true", help="show targets without building")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--plan", action="store_true", help="show targets without checking installed tools")
+    mode.add_argument("--preflight", action="store_true",
+                      help="check tools, input files, Cargo dependencies and metadata before compiling")
     parser.add_argument("--offline", action="store_true", help="require cached Cargo and Zig inputs")
     parser.add_argument("--conpty", type=Path, help="local pinned Windows ConPTY NuGet package")
-    parser.add_argument("--dist", type=Path, help="new directory for this platform's files")
+    parser.add_argument("--work-dir", type=Path,
+                        help="new absolute directory for a stable build path; preserved after exit")
+    mode.add_argument("--dist", type=Path, help="build in isolation and write to a new directory")
     try:
         run(parser.parse_args())
     except (OSError, ValueError, KeyError, subprocess.TimeoutExpired) as exc:

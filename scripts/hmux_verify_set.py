@@ -85,6 +85,9 @@ def git(source: Path, *args: str) -> bytes:
         ["git", "--no-pager", "--no-replace-objects", "-C", str(source), *args],
         env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=30,
     )
+    if result.returncode and b"dubious ownership" in result.stderr.lower():
+        raise ValueError("Git rejected repository ownership; use --source with a clone owned "
+                         "by the current account (for WSL, clone in its Linux home directory)")
     require(result.returncode == 0, f"local Git lookup failed: {args[-1]}")
     return result.stdout
 
@@ -101,7 +104,10 @@ def windows_digest(entry: dict) -> str | None:
     require(isinstance(entry, dict), "invalid latest.json release")
     pins = entry.get("sha256", {})
     require(isinstance(pins, dict), "invalid latest.json sha256")
+    assets = entry.get("assets", {})
+    require(isinstance(assets, dict), "invalid latest.json assets")
     if WINDOWS not in pins:
+        require(WINDOWS not in assets, "missing Windows pin for an existing download")
         return None
     pin = pins[WINDOWS]
     require(isinstance(pin, str) and SHA256.fullmatch(pin), "invalid Windows pin")
@@ -145,27 +151,53 @@ def source_release(source: Path, commit: str) -> Release:
     return Release(version, metadata, current, top)
 
 
-def check_elf(header: bytes, size: int, musl: bool) -> None:
+def check_elf(header: bytes, size: int, musl: bool, *,
+              stream: gzip.GzipFile | None = None, payload_start: int = 0) -> None:
     require(len(header) >= 64 and header[:7] == b"\x7fELF\x02\x01\x01", "expected a little-endian ELF64")
     kind, machine, version = struct.unpack_from("<HHI", header, 16)
     require(machine == 62 and kind in (2, 3) and version == 1, "expected an x86_64 ELF executable")
-    offset = struct.unpack_from("<Q", header, 32)[0]
+    entry, offset = struct.unpack_from("<QQ", header, 24)
     stride, count = struct.unpack_from("<HH", header, 54)
-    require(offset >= 64 and stride == 56 and count > 0 and offset + stride * count <= len(header),
+    require(offset >= 64 and stride == 56 and count > 0 and offset + stride * count <= min(size, len(header)),
             "invalid ELF program header table")
     loaders = []
-    executable = False
+    entry_mapped = False
+    dynamic = None
     for i in range(count):
-        kind, flags, start, _, _, length = struct.unpack_from("<IIQQQQ", header, offset + stride * i)
+        kind, flags, start, address, _, length, memory, _ = struct.unpack_from("<II6Q", header, offset + stride * i)
         require(start + length <= size, "ELF segment outside executable")
-        if kind == 1 and flags & 1 and length:
-            executable = True
-        if kind == 3:  # PT_INTERP. Static PIE may still contain PT_DYNAMIC.
+        if kind == 1:  # PT_LOAD. Entry is a virtual address, not a file offset.
+            require(length <= memory, "ELF load segment exceeds its memory mapping")
+            if flags & 1 and address <= entry < address + length:  # PF_X, excluding zero-filled memory
+                entry_mapped = True
+        elif kind == 2 and musl:  # PT_DYNAMIC
+            require(dynamic is None and 0 < length <= MAX_METADATA and length % 16 == 0,
+                    "invalid ELF dynamic table")
+            dynamic = start, length
+        elif kind == 3:  # PT_INTERP
             require(start + length <= len(header), "invalid ELF interpreter")
             loaders.append(header[start:start + length])
-    require(executable, "ELF lacks an executable load segment")
+    require(entry and entry_mapped, "ELF entry point is outside executable file data")
     if musl:
         require(not loaders, "static musl target has an ELF interpreter")
+        # Rust static PIE uses PT_DYNAMIC for relocations. Its table can be
+        # well beyond the initial header buffer, so read just that range.
+        if dynamic is not None:
+            start, length = dynamic
+            if start + length <= len(header):
+                table = header[start:start + length]
+            else:
+                if stream is None:
+                    raise ValueError("missing ELF dynamic table")
+                stream.seek(payload_start + start)
+                table = stream.read(length)
+                require(len(table) == length, "truncated ELF dynamic table")
+            for tag, _ in struct.iter_unpack("<qQ", table):
+                if tag == 0:  # DT_NULL
+                    break
+                require(tag != 1, "static musl ELF has a DT_NEEDED dependency")
+            else:
+                raise ValueError("unterminated ELF dynamic table")
     else:
         require(len(loaders) == 1 and loaders[0].endswith(b"/ld-linux-x86-64.so.2\0"),
                 "desktop target lacks the x86_64 glibc interpreter")
@@ -232,7 +264,8 @@ def check_unix(path: Path) -> None:
         stream.seek(member.offset_data)
         header = stream.read(min(member.size, MAX_METADATA))
         if path.name.endswith(TARGETS["linux"]):
-            check_elf(header, member.size, path.name.endswith("-cli-musl.tar.gz"))
+            check_elf(header, member.size, path.name.endswith("-cli-musl.tar.gz"),
+                      stream=stream, payload_start=member.offset_data)
         else:
             check_macho(header, member.size, path.name.endswith("-aarch64.tar.gz"))
         end = member.offset_data + member.size
@@ -303,6 +336,29 @@ def safe_entry(path: Path, directory: bool = False) -> bool:
     return expected_type(info.st_mode) and not getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
 
 
+def read_checksum(path: Path, archive: str) -> str:
+    require(safe_entry(path) and path.stat().st_size <= 512, "unsafe or oversized checksum")
+    data = path.read_bytes().decode("ascii")
+    require(re.fullmatch(r"[0-9a-f]{64}  " + re.escape(archive) + r"\r?\n", data),
+            "invalid checksum line or filename")
+    return data[:64]
+
+
+def audit_pinned_windows(commit: str, path: Path, source: Path = ROOT) -> str:
+    """Inspect an already pinned ZIP without running it or producing a host report."""
+    release = source_release(source, commit.lower())
+    archive, = archive_names(release.version, "windows")
+    require(path.name == archive and safe_entry(path), "expected a regular Windows archive for this version")
+    require(release.windows_pin is not None, "this version has no Windows pin")
+    require(release.windows_pin != release.old_pin, "reused Windows pin from a different stable version")
+    digest = conpty.sha256_file(path)
+    require(digest == release.windows_pin, "Windows pin mismatch")
+    require(read_checksum(path.with_name(archive + ".sha256"), archive) == digest,
+            "archive checksum mismatch")
+    check_windows(path, release.metadata)
+    return digest
+
+
 def verify_set(commit: str, dist: Path, source: Path = ROOT) -> list[str]:
     commit = commit.lower()
     release = source_release(source, commit)
@@ -336,13 +392,9 @@ def verify_set(commit: str, dist: Path, source: Path = ROOT) -> list[str]:
         checksum = name + ".sha256"
         if checksum in files:
             try:
-                path = files[checksum]
-                require(path.stat().st_size <= 512, "oversized checksum")
-                data = path.read_bytes().decode("ascii")
-                require(re.fullmatch(r"[0-9a-f]{64}  " + re.escape(name) + r"\r?\n", data),
-                        "invalid checksum line or filename")
-                require(name not in digests or data[:64] == digests[name], "archive checksum mismatch")
-                digests.setdefault(name, data[:64])
+                digest = read_checksum(files[checksum], name)
+                require(name not in digests or digest == digests[name], "archive checksum mismatch")
+                digests.setdefault(name, digest)
             except (OSError, ValueError) as exc:
                 errors.append(f"{checksum}: {exc}")
 
@@ -367,12 +419,21 @@ def verify_set(commit: str, dist: Path, source: Path = ROOT) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--commit", required=True, help="full local Git commit SHA")
-    parser.add_argument("--dist", required=True, type=Path)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--dist", type=Path, help="verify the complete five-target distribution")
+    mode.add_argument("--audit-windows", type=Path, metavar="ZIP",
+                      help="inspect one already pinned Windows ZIP and its sidecar only")
     parser.add_argument("--source", type=Path, default=ROOT)
     args = parser.parse_args(argv)
     try:
+        if args.audit_windows is not None:
+            digest = audit_pinned_windows(args.commit, args.audit_windows, args.source)
+            print(f"Pinned ZIP verified against {args.commit}: {digest}")
+            print("Archive check only. No build provenance or release approval.")
+            return 0
         errors = verify_set(args.commit, args.dist, args.source)
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError, subprocess.SubprocessError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError, RuntimeError,
+            zipfile.BadZipFile, zlib.error, struct.error, subprocess.SubprocessError) as exc:
         errors = [f"invalid local source or distribution: {exc}"]
     if errors:
         for error in errors:

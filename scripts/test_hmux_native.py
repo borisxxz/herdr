@@ -78,10 +78,55 @@ class NativeChecks(unittest.TestCase):
             self.assertEqual(names, set(gate.archive_names("1.2.3", system)))
         self.assertEqual(sum(map(len, native.TARGETS.values())), 5)
 
+    def test_explicit_scratch_is_exclusive_and_never_removed(self):
+        scratch = self.home / "chosen path"
+        with native.scratch_directory(scratch) as path:
+            self.assertEqual(path, scratch)
+            (path / "keep").write_text("test", encoding="ascii")
+        with self.assertRaises(FileExistsError), native.scratch_directory(scratch):
+            self.fail("adopted an existing folder")
+        self.assertEqual((scratch / "keep").read_text(), "test")
+
+    def test_overlapping_work_and_results_rejected_before_build(self):
+        rev = self.repository()
+        for work, out in [(self.src / "x", self.out), (self.out, self.out / "zip"),
+                          (self.out / "job", self.out), (Path("relative"), self.out)]:
+            args = argparse.Namespace(source=self.src, commit=rev, work_dir=work, dist=out,
+                                      conpty=None, offline=False, plan=False)
+            with self.subTest(work=work), self.assertRaisesRegex(ValueError, "work"):
+                native.run(args)
+        self.assertFalse(self.out.exists())
+
+    def test_release_paths_use_controlled_flags_and_keep_nested_roots_last(self):
+        cargo = self.home / "cargo cache"
+        os.environ.update(CARGO_HOME=str(cargo), RUSTFLAGS="untrusted", CARGO_ENCODED_RUSTFLAGS="other")
+        args = native.release_flags(self.home, False).split("\x1f")
+        self.assertEqual(args, [f"--remap-path-prefix={self.home}=/build/hmux",
+                                f"--remap-path-prefix={cargo}=/build/cargo"])
+        for invalid in ("relative", str(self.home) + "\x1farg"):
+            os.environ["CARGO_HOME"] = invalid
+            with self.assertRaises(ValueError):
+                native.release_flags(self.home, False)
+
+    def test_windows_repro_applies_to_final_link_only(self):
+        os.environ["USERPROFILE"] = r"C:\Users\Build Account"
+        with mock.patch.object(native, "command", side_effect=ValueError("stop after build")) as cmd:
+            with self.assertRaisesRegex(ValueError, "stop after build"):
+                native.build(self.src, self.home, "windows", "x86_64", "0.10.9", None)
+        self.assertEqual(cmd.call_args.args[1:], (
+            "cargo", "rustc", "--release", "--locked", "--target", "x86_64-pc-windows-msvc",
+            "-p", "herdr", "--bin", "herdr", "--", "-C", "link-arg=/Brepro",
+        ))
+        flags = cmd.call_args.kwargs["env"]["CARGO_ENCODED_RUSTFLAGS"].split("\x1f")
+        self.assertEqual(flags, ["-C", "target-feature=+crt-static",
+                                 r"--remap-path-prefix=C:\Users\Build Account=C:\herdr-build"])
+
     def test_ci_keeps_both_features_and_real_test_runners(self):
         for system in native.TARGETS:
             with self.subTest(system=system), mock.patch.object(native, "metadata"), \
                     mock.patch.object(native, "smoke") as smoke, mock.patch.object(native, "command") as cmd:
+                cmd.return_value = ("test result: ok. 1 passed; 0 failed; 0 ignored;\n"
+                                    "Summary [ 0.314s] 1 test run: 1 passed\n")
                 result = native.native_checks(self.src, "0.10.9", system)
                 self.assertEqual(result, dict.fromkeys(gate.CHECKS, True))
                 steps = [x.args[2:] for x in cmd.call_args_list]
@@ -104,6 +149,103 @@ class NativeChecks(unittest.TestCase):
             fixture.write_text(working + line, encoding="utf8")
             native.command(self.src, sys.executable, "-B", "-c", native.STRICT_TESTS,
                            "test_probe", capture=True, expected=status)
+
+    def test_metadata_rejects_missing_tests_even_if_other_modules_pass(self):
+        (self.src / "test_empty.py").write_text("# no test cases\n", encoding="utf8")
+        (self.src / "test_other.py").write_text(
+            "import unittest\nclass Suite(unittest.TestCase):\n    def test_ok(self): pass\n",
+            encoding="utf8")
+        native.command(self.src, sys.executable, "-B", "-c", native.STRICT_TESTS,
+                       "test_other", "test_empty", capture=True, expected=1)
+
+    def test_cargo_success_with_no_selected_tests_is_rejected(self):
+        for text, nextest in [("", False), ("test result: ok. 0 passed; 0 failed; 43 filtered out", False),
+                              ("Summary [ 0.1s] 0 tests run: 0 passed", True)]:
+            with self.subTest(output=text), self.assertRaisesRegex(ValueError, "no successful"):
+                native.check_test_summary(text, nextest)
+        native.check_test_summary("test result: ok. 114 passed; 0 failed; 1 ignored;", False)
+        native.check_test_summary(" Summary [ 101.072s] 3824 tests run: 3824 passed, 12 skipped", True)
+
+    def test_build_environment_local_only_and_restored(self):
+        overrides = dict(HERDR_BUILD_CHANNEL="preview", HERDR_SESSION="fixture",
+                         CARGO_REGISTRY_TOKEN="fixture", CARGO_REGISTRIES_OTHER_TOKEN="fixture",
+                         CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUNNER="fixture",
+                         RUSTFLAGS="fixture", RUSTC_WRAPPER="fixture", GITHUB_TOKEN="fixture")
+        os.environ.update(overrides)
+        previous = os.environ.copy()
+        with native.build_environment(True):
+            self.assertEqual(os.environ["CARGO_NET_OFFLINE"], "true")
+            self.assertEqual(os.environ["GIT_ALLOW_PROTOCOL"], "file")
+            self.assertFalse(overrides.keys() & os.environ.keys())
+        self.assertEqual(os.environ, previous)
+        os.environ["GIT_ALLOW_PROTOCOL"] = ""
+        with self.assertRaisesRegex(ValueError, "file protocol"), native.build_environment(True):
+            self.fail("unexpectedly enabled local Git")
+        self.assertEqual(os.environ["GIT_ALLOW_PROTOCOL"], "")
+
+    def test_windows_package_rejected_before_source_copy(self):
+        rev = self.repository()
+        bad = self.home / "wrong.nupkg"
+        bad.write_bytes(b"wrong file")
+        args = argparse.Namespace(source=self.src, commit=rev, offline=True, conpty=bad,
+                                  plan=False, dist=self.out)
+        with mock.patch.object(native, "host", return_value=("windows", "x86_64")), \
+                mock.patch.object(native, "copy_source") as clone, \
+                self.assertRaisesRegex(ValueError, "hash mismatch before build"):
+            native.run(args)
+        clone.assert_not_called()
+        self.assertFalse(self.out.exists())
+
+    def test_preflight_checks_dependencies_without_building(self):
+        rev = self.repository()
+        args = argparse.Namespace(source=self.src, commit=rev, offline=False, conpty=None,
+                                  plan=False, preflight=True, dist=None)
+        with mock.patch.object(native, "verify_tools"), mock.patch.object(native, "metadata") as meta, \
+                mock.patch.object(native, "resolve_cargo") as resolve, mock.patch.object(native, "build") as build:
+            native.run(args)
+            meta.assert_called_once()
+            resolve.assert_called_once()
+            build.assert_not_called()
+        with mock.patch.object(native, "command") as cmd:
+            native.resolve_cargo(self.src, "linux", True)
+            self.assertEqual(cmd.call_count, 2)
+            for call in cmd.call_args_list:
+                self.assertIn("--offline", call.args)
+                self.assertIn("--locked", call.args)
+                self.assertEqual("--no-default-features" in call.args,
+                                 "x86_64-unknown-linux-musl" in call.args)
+
+    def test_linux_sdk_paths_only_used_for_build(self):
+        os.environ.update(LD_LIBRARY_PATH="/some/sdk", LD_PRELOAD="test.so", LD_AUDIT="audit.so")
+        with mock.patch.object(native, "output", side_effect=["libc", "GLIBC_2.39", "herdr 1.2.3"]) as tool:
+            native.inspect_unix(self.src, "herdr", "x86_64-unknown-linux-gnu", "x86_64", "1.2.3")
+            for i in (0, 2):
+                env = tool.call_args_list[i].kwargs["env"]
+                self.assertFalse({"LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT"} & env.keys())
+            self.assertEqual(os.environ["LD_LIBRARY_PATH"], "/some/sdk")
+
+    def test_offline_zig_resolves_all_release_targets(self):
+        zig = self.src / "vendor/libghostty-vt"
+        zig.mkdir(parents=True)
+        (zig / "VERSION").write_text("1.3.2-test\n", encoding="utf8")
+        os.environ["LIBGHOSTTY_VT_ZIG_SYSTEM_DIR"] = str(self.home)
+        libc = self.home / "libc.txt"
+        libc.write_text("fixture", encoding="utf8")
+        os.environ["LIBGHOSTTY_VT_WINDOWS_LIBC"] = str(libc)
+        for os_name, targets in {
+            "windows": ("x86_64-windows-msvc",),
+            "linux": ("x86_64-linux-gnu", "x86_64-linux-musl"),
+            "macos": ("aarch64-macos", "x86_64-macos"),
+        }.items():
+            with mock.patch.object(native, "command") as cmd:
+                native.resolve_zig(self.src, os_name)
+                self.assertEqual(cmd.call_count, len(targets))
+                for target, call in zip(targets, cmd.call_args_list, strict=True):
+                    self.assertEqual(call.args[0], zig)
+                    self.assertEqual(call.args[-4:], ("--system", str(self.home), "-j1", "--help"))
+                    self.assertIn("-Dtarget=" + target, call.args)
+                    self.assertIn("-Dversion-string=1.3.2-test", call.args)
+                    self.assertEqual(str(libc) in call.args, os_name == "windows")
 
     def test_short_windows_usernames_do_not_match_unrelated_binary_text(self):
         for encoding in ("utf-8", "utf-16le"):

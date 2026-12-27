@@ -41,11 +41,14 @@
 
 ### 在各主机执行
 
-先用 `--plan` 确认这一台机器将处理的目标。每台主机选择仓库外不存在的输出目录。进入仓库根目录后，Windows 使用以下命令。
+先用 `--plan` 查看本机目标。它只列出计划，不检查工具和本地缓存。用 `--preflight` 提前核对工具版本、目标标准库、Cargo 依赖及维护测试。只有 `--dist` 会构建应用并尝试写入完整制品。输出目录必须尚不存在，并且位于仓库外。
+
+进入仓库根目录后，Windows 使用以下命令。
 
 ```powershell
 $rev = '92b7c6a2ab4e18827bf8429c3e05c91c624a4207'
 python -m scripts.hmux_native --commit $rev --plan
+python -m scripts.hmux_native --commit $rev --preflight
 python -m scripts.hmux_native --commit $rev --dist ..\hmux-windows
 ```
 
@@ -54,10 +57,27 @@ Linux 和 macOS 分别运行以下命令。两台机器各自拥有独立目录�
 ```bash
 rev=92b7c6a2ab4e18827bf8429c3e05c91c624a4207
 python3 -m scripts.hmux_native --commit "$rev" --plan
+python3 -m scripts.hmux_native --commit "$rev" --preflight
 python3 -m scripts.hmux_native --commit "$rev" --dist "../hmux-$(uname -s)"
 ```
 
 如果源码对象在另一个本地克隆中，可以追加 `--source` 指向其根目录。已有离线缓存时，设置 `LIBGHOSTTY_VT_ZIG_SYSTEM_DIR` 为 Zig 包目录的绝对路径并追加 `--offline`，Rust 和 Zig 依赖需预先备齐。Windows 还需追加 `--conpty` 指向受信的 NuGet 包。NuGet 和 Windows 代码签名验证仍按主机的证书策略执行。内存不足时可限制 `CARGO_BUILD_JOBS` 和 `NEXTEST_TEST_THREADS`。
+
+离线预检会在编译应用前验证 ConPTY 文件摘要，解析各目标的 Cargo 和 Zig 依赖图。Zig 可能编译本地构建工具。选择错误的缓存上层目录、缺少实际依赖或使用空目录时应先补齐依赖。此选项只约束工具的依赖获取，不提供操作系统级网络隔离。请使用受信任的源码与工具链。WSL 如遇 Git 仓库所有者检查失败，请在 Linux 用户自己的目录中克隆，或从可信本地仓库生成 Git bundle 后在 WSL 用户目录克隆，不要关闭全局仓库信任检查。
+
+需要排查两次重建的差异时，可用 `--work-dir` 选择仓库外尚不存在的绝对路径。它与 `--dist` 必须相互独立。工具保留指定工作目录和失败证据，绝不会复用或递归清空已有目录。未传此参数时仍使用自动清理的临时目录。将首次构建材料另存后再用同一路径进行独立复测。原生检查忽略外部 Cargo 运行器、构建包装器、发布通道和常见的凭据环境变量。Unix 程序运行与 Linux 动态链接检查会临时去除 SDK 加载路径。
+
+Windows 仅在最终 MSVC 链接阶段加入 `/Brepro`，不改变已有的静态 CRT 选项。在小型链接对照中该参数可消除时间戳和调试标识差异。实际 Zig 组件的独立编译仍可能产生不同机器码，相同的工作路径或去除调试信息均不能保证字节一致。新旧压缩工具也可能生成不同的压缩流。发布镜像务必从原站下载同一份已验证成品。
+
+### 只核对原先登记的 Windows 包
+
+使用原包及其相邻的 `.sha256` 文件。以下命令按所选提交中的候选摘要和 ConPTY 组件清单做静态检查，不启动解压后的程序。
+
+```powershell
+python -m scripts.hmux_verify_set --commit $rev --audit-windows ..\archive\herdr-v0.10.9-windows-x86_64.zip
+```
+
+此模式不会产生新的主机构建报告。通过表示包与该提交的已登记内容一致，不能证明该包由该提交编译，也不能据此跳过任一平台的正式检查。若清单中已有 Windows 下载项但缺少摘要，先恢复经核验的清单再继续。
 
 检查顺序为格式、清单与打包脚本、两种特性的 Clippy 和构建、启动选项、CLI 集成和本机单元测试。Windows 另验安装脚本语法、ConPTY 包的签名和隔离运行结果。Linux 桌面版要求 glibc 不高于 2.39，静态版禁止动态加载器。Mac 会核对两份程序的架构、系统库和最低部署版本。只有宿主架构会执行原生版本检查，交叉构建的另一份只验证架构和链接。需要复核 Intel 原生行为时另用 Intel Mac。
 
