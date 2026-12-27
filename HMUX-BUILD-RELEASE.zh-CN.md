@@ -207,7 +207,7 @@ python3 scripts/sync_release_github_to_cnb.py --tag v0.10.8 --create-missing-rel
 - Windows ZIP 固定条目顺序、时间戳和文件属性。在同一打包工具链下，对相同输入重复打包应该得到相同的字节流。不同主机独立编译的可执行文件仍可能不同，双站发布必须上传同一份已验证的包。
 - 回填某已有版本（例如 `v0.10.7`）的 Linux / macOS 预编译包时：
   1. 在 GitHub Actions 手动触发 `hmux Release Artifacts`，填入 `tag_name = v0.10.7`、`source_ref = v0.10.7`、`upload_to_release = true`（确保 Linux / macOS 二进制与已发布的 Windows 包严格同源；单目标重试可填 `target_filter`）；
-  2. 工作流自动跳过已有的 `herdr-v0.10.7-windows-x86_64.zip` 与 `.sha256`，仅补传缺失的 Linux / macOS `.tar.gz` 与 `.sha256`；
+  2. 工作流按所选目标核对全部归档、文件名和校验值，原样保留 GitHub 上已成对的归档和 `.sha256`。若只剩其中一个文件，工作流会将 GitHub 记录的 SHA-256 与本次同名文件的摘要比较，一致才补传缺件。摘要缺失或不符时，整批上传会在首次写入前中止，此时应找回原始构建文件并核对。
   3. 运行 `python3 scripts/sync_release_github_to_cnb.py --tag v0.10.7` 完成 CNB 同步与双仓匿名核验。
 - 若未来希望推送 `v*` 标签后云端全自动同步双仓（免去本机执行同步脚本），可在 GitHub 仓库 Secrets 中配置最小权限的 `CNB_TOKEN`，并在 `hmux-release-artifacts.yml` 的 `publish-github-release` 之后增加一步调用上述同步脚本的 Job。
 

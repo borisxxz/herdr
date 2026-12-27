@@ -286,7 +286,7 @@ jobs:
 
   publish-github-release:
     name: Attach artifacts to GitHub Release
-    needs: build
+    needs: [plan, build]
     if: >-
       github.repository != 'herdrdev/herdr' &&
       (
@@ -307,6 +307,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           INPUT_TAG: ${{ inputs.tag_name }}
+          BUILD_MATRIX: ${{ needs.plan.outputs.matrix }}
         run: |
           set -euo pipefail
           if [ "${GITHUB_EVENT_NAME}" = "push" ]; then
@@ -314,23 +315,64 @@ jobs:
           else
             TAG="${INPUT_TAG}"
           fi
-          ls -lh all-artifacts
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            EXISTING=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
-            for f in all-artifacts/*; do
-              name=$(basename "$f")
-              if printf '%s\n' "$EXISTING" | grep -Fxq "$name"; then
-                echo "Skipping existing release asset (preserving pinned checksum): $name"
-              else
-                echo "Uploading new asset: $name"
-                gh release upload "$TAG" "$f" --repo "$GITHUB_REPOSITORY"
-              fi
-            done
-          else
-            echo "Creating draft release $TAG with all platform artifacts"
-            gh release create "$TAG" all-artifacts/* \
+          create=false
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets > release.json 2> lookup.err; then
+            if ! grep -Fxq 'release not found' lookup.err; then
+              cat lookup.err >&2
+              exit 1
+            fi
+            create=true
+            echo '{"assets":[]}' > release.json
+          fi
+
+          # Validate every target before the first write. A retry may have rebuilt
+          # a different archive even though its version and filename are unchanged.
+          python3 - "$TAG" <<'PY'
+          import hashlib, json, os, sys
+          from pathlib import Path
+
+          root = Path("all-artifacts")
+          archives = []
+          for target in json.loads(os.environ["BUILD_MATRIX"])["include"]:
+              ext = "zip" if target["kind"] == "windows" else "tar.gz"
+              archives.append(f"herdr-{sys.argv[1]}-{target['artifact_suffix']}.{ext}")
+          expected = {name for archive in archives for name in (archive, archive + ".sha256")}
+          unexpected = expected ^ {p.name for p in root.iterdir()}
+          if not archives or unexpected:
+              raise SystemExit(f"Missing or unexpected release files: {sorted(unexpected)}")
+
+          assets = json.loads(Path("release.json").read_text(encoding="utf-8"))["assets"]
+          existing = {a["name"]: a.get("digest") for a in assets}
+          pending = []
+          for archive in archives:
+              checksum = archive + ".sha256"
+              digest = hashlib.sha256((root / archive).read_bytes()).hexdigest()
+              data = (root / checksum).read_bytes()
+              line = f"{digest}  {archive}".encode("ascii")
+              if data not in (line + b"\n", line + b"\r\n"):
+                  raise SystemExit(f"Invalid local checksum or filename: {checksum}")
+              if archive in existing and checksum in existing:
+                  print(f"Preserving existing archive and checksum: {archive}")
+                  continue
+              for name, sha in ((archive, digest), (checksum, hashlib.sha256(data).hexdigest())):
+                  if name not in existing:
+                      pending.append((root / name).as_posix())
+                  elif existing[name] != "sha256:" + sha:
+                      raise SystemExit(f"Missing or conflicting SHA-256 for {name}. Retry with the original files.")
+          Path("uploads").write_text("".join(path + "\n" for path in pending), encoding="ascii", newline="\n")
+          PY
+
+          mapfile -t files < uploads
+          if [ "$create" = true ]; then
+            echo "Creating draft release $TAG with the selected artifacts"
+            gh release create "$TAG" "${files[@]}" \
               --repo "$GITHUB_REPOSITORY" \
               --draft \
               --title "$TAG" \
               --generate-notes
+          else
+            for f in "${files[@]}"; do
+              echo "Uploading new asset: $f"
+              gh release upload "$TAG" "$f" --repo "$GITHUB_REPOSITORY"
+            done
           fi
