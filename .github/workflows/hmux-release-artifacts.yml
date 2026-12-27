@@ -17,12 +17,12 @@ on:
         default: ""
         type: string
       target_filter:
-        description: Optional artifact_suffix filter (e.g. linux-x86_64-cli-musl) to build a single target; empty builds all 5
+        description: Single target for internal testing only (e.g. linux-x86_64-cli-musl). Leave empty for all 5.
         required: false
         default: ""
         type: string
       upload_to_release:
-        description: Upload built archives to GitHub Release (creates a draft release if missing; skips existing asset names)
+        description: Attach all five targets to an existing tag. Create a draft release if needed and preserve verified pairs.
         required: false
         default: false
         type: boolean
@@ -42,11 +42,15 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.select.outputs.matrix }}
+      commit: ${{ steps.source.outputs.commit }}
+      tag: ${{ steps.meta.outputs.tag }}
     steps:
       - name: Select targets
         id: select
         env:
           TARGET_FILTER: ${{ inputs.target_filter }}
+          REQUEST_UPLOAD: ${{ inputs.upload_to_release }}
+          INPUT_TAG: ${{ inputs.tag_name }}
         run: |
           python3 - <<'PY'
           import json, os
@@ -100,6 +104,11 @@ jobs:
           ]
 
           flt = os.environ.get("TARGET_FILTER", "").strip()
+          if os.environ.get("REQUEST_UPLOAD", "").lower() == "true":
+              if flt:
+                  raise SystemExit("Release uploads require all five targets. Clear target_filter.")
+              if not os.environ.get("INPUT_TAG"):
+                  raise SystemExit("Release uploads require an explicit tag_name.")
           selected = [t for t in all_targets if not flt or t["artifact_suffix"] == flt]
           if not selected:
               raise SystemExit(f"unknown target_filter: {flt}")
@@ -110,21 +119,20 @@ jobs:
           print("Selected targets:", [t["artifact_suffix"] for t in selected])
           PY
 
-  build:
-    name: Build ${{ matrix.label }}
-    needs: plan
-    if: github.repository != 'herdrdev/herdr'
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
-    steps:
-      - name: Checkout
+      # Resolve a moving input ref once, before any matrix jobs start.
+      - name: Checkout selected build source
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
-          ref: ${{ inputs.source_ref }}
+          ref: ${{ inputs.source_ref || github.sha }}
           persist-credentials: false
+
+      - name: Lock build commit
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          commit=$(git rev-parse --verify HEAD^{commit})
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
 
       - name: Resolve release label
         id: meta
@@ -157,6 +165,30 @@ jobs:
             exit 1
           fi
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.label }}
+    needs: plan
+    if: github.repository != 'herdrdev/herdr'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          persist-credentials: false
+
+      - name: Verify build commit
+        shell: bash
+        env:
+          BUILD_COMMIT: ${{ needs.plan.outputs.commit }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse --verify HEAD^{commit})" = "$BUILD_COMMIT"
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # v1
@@ -195,7 +227,7 @@ jobs:
         if: matrix.kind == 'unix'
         shell: bash
         env:
-          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
           ARTIFACT_SUFFIX: ${{ matrix.artifact_suffix }}
           TARGET_TRIPLE: ${{ matrix.target }}
           NEEDS_MUSL: ${{ matrix.needs_musl }}
@@ -254,7 +286,7 @@ jobs:
         if: matrix.kind == 'windows'
         shell: pwsh
         env:
-          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
         run: |
           $ErrorActionPreference = "Stop"
           New-Item -ItemType Directory -Force -Path dist-artifacts | Out-Null
@@ -280,7 +312,7 @@ jobs:
       - name: Upload build artifact
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: herdr-${{ steps.meta.outputs.tag }}-${{ matrix.artifact_suffix }}
+          name: herdr-${{ needs.plan.outputs.tag }}-${{ matrix.artifact_suffix }}
           path: dist-artifacts/*
           retention-days: 30
 
@@ -297,6 +329,15 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Run only the workflow revision's verifier, even when source_ref
+      # selects an older tag. Read that tag's metadata from its Git objects.
+      - name: Checkout verifier and tags
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
       - name: Download all built artifacts
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
         with:
@@ -306,73 +347,30 @@ jobs:
       - name: Upload missing assets to GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          INPUT_TAG: ${{ inputs.tag_name }}
-          BUILD_MATRIX: ${{ needs.plan.outputs.matrix }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          BUILD_COMMIT: ${{ needs.plan.outputs.commit }}
         run: |
           set -euo pipefail
-          if [ "${GITHUB_EVENT_NAME}" = "push" ]; then
-            TAG="${GITHUB_REF_NAME}"
-          else
-            TAG="${INPUT_TAG}"
-          fi
-          create=false
-          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets > release.json 2> lookup.err; then
-            if ! grep -Fxq 'release not found' lookup.err; then
-              cat lookup.err >&2
-              exit 1
-            fi
-            create=true
-            echo '{"assets":[]}' > release.json
+          existing=()
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName,assets > release.json 2> lookup.err; then
+            existing=(--existing release.json)
+          elif ! grep -Fxq 'release not found' lookup.err; then
+            cat lookup.err >&2
+            exit 1
           fi
 
-          # Validate every target before the first write. A retry may have rebuilt
-          # a different archive even though its version and filename are unchanged.
-          python3 - "$TAG" <<'PY'
-          import hashlib, json, os, sys
-          from pathlib import Path
-
-          root = Path("all-artifacts")
-          archives = []
-          for target in json.loads(os.environ["BUILD_MATRIX"])["include"]:
-              ext = "zip" if target["kind"] == "windows" else "tar.gz"
-              archives.append(f"herdr-{sys.argv[1]}-{target['artifact_suffix']}.{ext}")
-          expected = {name for archive in archives for name in (archive, archive + ".sha256")}
-          unexpected = expected ^ {p.name for p in root.iterdir()}
-          if not archives or unexpected:
-              raise SystemExit(f"Missing or unexpected release files: {sorted(unexpected)}")
-
-          assets = json.loads(Path("release.json").read_text(encoding="utf-8"))["assets"]
-          existing = {a["name"]: a.get("digest") for a in assets}
-          pending = []
-          for archive in archives:
-              checksum = archive + ".sha256"
-              digest = hashlib.sha256((root / archive).read_bytes()).hexdigest()
-              data = (root / checksum).read_bytes()
-              line = f"{digest}  {archive}".encode("ascii")
-              if data not in (line + b"\n", line + b"\r\n"):
-                  raise SystemExit(f"Invalid local checksum or filename: {checksum}")
-              if archive in existing and checksum in existing:
-                  print(f"Preserving existing archive and checksum: {archive}")
-                  continue
-              for name, sha in ((archive, digest), (checksum, hashlib.sha256(data).hexdigest())):
-                  if name not in existing:
-                      pending.append((root / name).as_posix())
-                  elif existing[name] != "sha256:" + sha:
-                      raise SystemExit(f"Missing or conflicting SHA-256 for {name}. Retry with the original files.")
-          Path("uploads").write_text("".join(path + "\n" for path in pending), encoding="ascii", newline="\n")
-          PY
-
+          (
+            unset GH_TOKEN
+            python3 -B -m scripts.hmux_publish \
+              --commit "$BUILD_COMMIT" --tag "$TAG" --dist all-artifacts "${existing[@]}"
+          ) > uploads
           mapfile -t files < uploads
-          if [ "$create" = true ]; then
-            echo "Creating draft release $TAG with the selected artifacts"
+          if [ "${#existing[@]}" -eq 0 ]; then
             gh release create "$TAG" "${files[@]}" \
               --repo "$GITHUB_REPOSITORY" \
-              --draft \
-              --title "$TAG" \
-              --generate-notes
+              --draft --verify-tag --title "$TAG" --generate-notes
           else
             for f in "${files[@]}"; do
-              echo "Uploading new asset: $f"
               gh release upload "$TAG" "$f" --repo "$GITHUB_REPOSITORY"
             done
           fi

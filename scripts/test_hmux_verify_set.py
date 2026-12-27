@@ -97,7 +97,8 @@ def manifest(version: str, stable: str, candidate: str | None = None) -> dict:
     return {"version": version, "sha256": {verify.WINDOWS: stable}, "releases": releases}
 
 
-class VerifySetTests(unittest.TestCase):
+class ReleaseFixtures:
+    """Temporary Git source, synthetic cross-platform archives and host reports."""
     @classmethod
     def git(cls, *args, data=None):
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
@@ -167,6 +168,8 @@ class VerifySetTests(unittest.TestCase):
             }
             (cls.base / f"{platform}.json").write_text(json.dumps(report), encoding="utf-8")
 
+
+class VerifySetTests(ReleaseFixtures, unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

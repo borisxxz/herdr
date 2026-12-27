@@ -253,8 +253,8 @@ Linux 桌面包直接依赖构建机的 glibc。旧版 v0.10.7 的 Linux 桌面�
 | 文件 | 平台与触发条件 | 职责与经验要点 |
 |---|---|---|
 | [.github/workflows/hmux-ci.yml](.github/workflows/hmux-ci.yml) | GitHub Actions（`push` / `pull_request` 到 `hmux` 或手动触发） | `Hygiene & metadata` + Linux / macOS / Windows 三平台原生双特性 Clippy、双特性原生链接、标志冒烟、`cli_language` 集成、Unix 全量 `cargo nextest` 与 Windows 定向单测 + `install.ps1` AST 校验 |
-| [.github/workflows/hmux-release-artifacts.yml](.github/workflows/hmux-release-artifacts.yml) | GitHub Actions（推送 `v*` 标签或手动 `workflow_dispatch`） | 并行构建五目标三平台发布归档并生成 `.sha256`；支持指定 `source_ref` 精确回溯标签源码补打包；回传 GitHub Release 时**自动跳过已有同名资产**，绝不覆盖已定稿的 Windows 校验和 |
-| [.cnb.yml](.cnb.yml) | CNB 云原生构建（`push` / `pull_request` 到 `hmux`） | 快速卫生门禁（`cargo fmt --check`、双 `CHANGELOG` 校验、`latest.json` 校验、`test_package_windows_conpty.py`）。实测 CNB 机房出口访问 `codeberg.org` 拉取 `libghostty-vt` 的 `translate-c` 依赖会稳定返回 `429`，故完整 Rust + Zig 原生编译交由 GitHub Actions 承担 |
+| [.github/workflows/hmux-release-artifacts.yml](.github/workflows/hmux-release-artifacts.yml) | GitHub Actions（推送 `v*` 标签或手动 `workflow_dispatch`） | 将 `source_ref` 固定到一个提交，所有平台使用同一份源码。单目标可供内部检查。上传 GitHub Release 前核对已有标签、五个归档及其校验文件，保留通过核验的已有附件。 |
+| [.cnb.yml](.cnb.yml) | CNB 云原生构建（`push` / `pull_request` 到 `hmux`） | 执行格式、变更日志、更新清单、ConPTY、发布工作流、双仓同步及原生工具的离线回归。原生编译和交互检查可在各平台受信主机运行。 |
 
 ### CI 踩坑备忘
 
@@ -267,33 +267,44 @@ Linux 桌面包直接依赖构建机的 glibc。旧版 v0.10.7 的 Linux 桌面�
 
 ## 5. 双仓同步与 `latest.json` 资产边界
 
-### 5.1 双仓完全一致原则与一键同步脚本
+### 5.1 检查 GitHub Release 和补传旧版本
+
+**只做内部检查时**，手动运行 `hmux Release Artifacts`，关闭 `upload_to_release`。可以指定 `source_ref` 为完整提交号，或填写 `target_filter` 单独检查一个目标。上传开关与单目标筛选不能同时使用。
+
+**给已有版本补传时**，以 `v0.10.7` 为例，从包含当前工具的 `hmux` 分支手动运行工作流。填写 `tag_name = v0.10.7`、`source_ref = refs/tags/v0.10.7`，留空 `target_filter`，确认发布授权后选择 `upload_to_release = true`。推送 `v*` 标签也会进入上传流程。上传前会检查以下条件。
+
+1. 所有构建任务的实际 HEAD 必须等于计划阶段选定的提交。指定标签必须已存在，剥离附注标签后须指向该提交。即使版本号相同，也不能给另一个提交的标签补包。Release 不存在时，工作流只能为现有标签创建草稿。
+2. 五个归档和五个同名 `.sha256` 必须齐全。工作流检查文件名、摘要、可执行文件架构与 Windows ConPTY 内容。Windows 包须符合构建提交和工作流提交中为该版本登记的 SHA-256。
+3. 远端已有完整一对时，工作流核对两份附件的上传状态和摘要，确保校验文件指向原归档。若 GitHub 已有正确的 Windows 原包及校验文件，重建包字节不同也不会替换原包。若只有一件，必须与待补文件匹配。遇到冲突时整批停止，应找回原构建产物。若两件都缺失，必须核对待上传的包，不能用重建结果改写已登记的摘要。
+
+工作流使用 [上传检查工具](scripts/hmux_publish.py) 在首次写入前完成这些检查。检查本身不修改标签和更新指针。单独验证离线回归可在仓库根目录运行 `python3 -B -m unittest scripts.test_hmux_release_workflow scripts.test_sync_release_github_to_cnb`，其中的远端读写均使用测试替身。
+
+### 5.2 从 GitHub 镜像到 CNB
 
 - `cnb`（`https://cnb.cool/boris007/herdr`）与 `fork`（`https://github.com/borisxxz/herdr`）必须保持分支提交、附注标签、Release 正文与全部发布附件（逐字节一致，同一 SHA-256）同步；切勿向 `origin`（上游 `herdrdev/herdr`）推送。
 - **当前发布自动化边界**：GitHub Actions 的 [hmux-release-artifacts.yml](.github/workflows/hmux-release-artifacts.yml) 仅使用内置 `GITHUB_TOKEN` 将产物上传至 GitHub Release（默认不在 GitHub Secrets 中存放 CNB Token）。双仓 Release 附件的镜像同步通过仓库内置的 **[scripts/sync_release_github_to_cnb.py](scripts/sync_release_github_to_cnb.py)** 完成（纯 Python 3 标准库，自动读取环境变量 `CNB_TOKEN` / `GITHUB_TOKEN` 或系统 `git credential`，永不落盘或打印令牌）：
 
+同步命令会访问两站。请从包含发布工具和相应提交对象的受信本地仓库运行。两站必须已存在同名 Git 标签，解析出的提交必须相同。若本地也有该标签，它必须指向同一提交。脚本读取该提交的 `Cargo.toml` 和 `latest.json` 核对版本与 Windows 摘要，同时检查本地 HEAD 已登记的同版摘要。它不会从工作区的未提交修改取得校验值。
+
 ```bash
-# 1. 核验双仓附件名称、大小、平台 SHA-256 元数据与公开校验文件
-python3 scripts/sync_release_github_to_cnb.py --tag v0.10.7 --verify-only
+# 核对已发布的五对附件及公开校验文件
+python3 -m scripts.sync_release_github_to_cnb --tag v0.10.7 --verify-only
 
-# 2. 预演差异（不下载也不上传）
-python3 scripts/sync_release_github_to_cnb.py --tag v0.10.8 --dry-run
+# 只比较标签及附件元数据，不下载或上传制品
+python3 -m scripts.sync_release_github_to_cnb --tag v0.10.7 --dry-run
 
-# 3. 正式把 GitHub Release 中 CNB 缺失的附件校验 SHA-256 后原字节同步到 CNB
-#    若 CNB 尚无该标签对应的 Release，追加 --create-missing-release 自动按 GitHub 正文创建
-python3 scripts/sync_release_github_to_cnb.py --tag v0.10.8 --create-missing-release
+# 确认授权后只补传 CNB 缺失的附件
+python3 -m scripts.sync_release_github_to_cnb --tag v0.10.7
 ```
 
-- 脚本要求每个归档均有配套的 `.sha256`。GitHub 的 `digest` 与 CNB 的 `hash_algo`、`hash_value` 必须提供 SHA-256。空发布、缺配对、同名同大小但摘要不同、CNB 有多余文件都会中止同步。只有文件名、字节数和平台摘要都一致时才跳过上传。
+- 若 CNB 只有 Git 标签、尚无 Release，可在最后一条命令追加 `--create-missing-release`。这个选项只创建 CNB Release，不创建或移动 Git 标签，也不将补发版本设为最新。写入前会再次确认两站标签仍指向原提交。
+- GitHub 必须有且仅有同版五个归档和五个同名校验文件。校验行使用小写 SHA-256、两个空格和精确文件名，末尾支持 LF 或 CRLF。GitHub 的 `digest` 与 CNB 的 `hash_algo`、`hash_value` 必须提供 SHA-256。只有文件名、字节数和平台摘要都一致时才跳过上传。摘要不符或 CNB 有多余文件都会中止同步。
 - 补传遗漏的校验文件时也会下载对应归档并核验。上传后或仅验证时，再匿名读取两站校验文件，检查内容逐字节相同且与归档的摘要一致。遇到历史版本缺元数据时，应独立核对原始制品，不能把缺失值当作已经匹配。
 - Windows ZIP 固定条目顺序、时间戳和文件属性。在同一打包工具链下，对相同输入重复打包应该得到相同的字节流。不同主机独立编译的可执行文件仍可能不同，双站发布必须上传同一份已验证的包。
-- 回填某已有版本（例如 `v0.10.7`）的 Linux / macOS 预编译包时：
-  1. 在 GitHub Actions 手动触发 `hmux Release Artifacts`，填入 `tag_name = v0.10.7`、`source_ref = v0.10.7`、`upload_to_release = true`（确保 Linux / macOS 二进制与已发布的 Windows 包严格同源；单目标重试可填 `target_filter`）；
-  2. 工作流按所选目标核对全部归档、文件名和校验值，原样保留 GitHub 上已成对的归档和 `.sha256`。若只剩其中一个文件，工作流会将 GitHub 记录的 SHA-256 与本次同名文件的摘要比较，一致才补传缺件。摘要缺失或不符时，整批上传会在首次写入前中止，此时应找回原始构建文件并核对。
-  3. 运行 `python3 scripts/sync_release_github_to_cnb.py --tag v0.10.7` 完成 CNB 同步与双仓匿名核验。
+- `--verify-only` 验证双站附件是否一致。独立构建还需要前文所述的三份原生检查报告。
 - 若未来希望推送 `v*` 标签后云端全自动同步双仓（免去本机执行同步脚本），可在 GitHub 仓库 Secrets 中配置最小权限的 `CNB_TOKEN`，并在 `hmux-release-artifacts.yml` 的 `publish-github-release` 之后增加一步调用上述同步脚本的 Job。
 
-### 5.2 `latest.json` 与 Unix 自动更新格式约束（重要）
+### 5.3 `latest.json` 与 Unix 自动更新格式约束（重要）
 
 - Windows 端 `herdr update` 与 `install.ps1` 按 `.zip` 解压安装并核对 `latest.json` 中的 `windows-x86_64` SHA-256。
 - **Unix 端 `src/update.rs`（`#[cfg(not(windows))]`）与 `herdr --remote` 直接将下载文件 `chmod 0755` 并原子替换可执行文件，不会自动解压 `.tar.gz`。**

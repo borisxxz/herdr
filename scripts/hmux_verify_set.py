@@ -151,6 +151,23 @@ def source_release(source: Path, commit: str) -> Release:
     return Release(version, metadata, current, top)
 
 
+def check_published_windows_digest(source: Path, release: Release, digest: str) -> None:
+    """For uploads and mirrors, honor pins recorded after a historical tag too."""
+    feed = json_object(git(source, "show", "--no-textconv", "--no-ext-diff", "HEAD:latest.json"))
+    releases = feed.get("releases", {})
+    require(isinstance(releases, dict), "invalid latest.json releases")
+    pins = [release.windows_pin, windows_digest(releases.get(release.version, {}))]
+    if feed["version"] == release.version:
+        pins.append(windows_digest(feed))
+    require(digest != release.old_pin and all(pin is None or pin == digest for pin in pins),
+            f"Windows pin mismatch for v{release.version}")
+
+
+def checksum_lines(name: str, digest: str) -> tuple[bytes, bytes]:
+    line = f"{digest}  {name}".encode("ascii")
+    return line + b"\n", line + b"\r\n"
+
+
 def check_elf(header: bytes, size: int, musl: bool, *,
               stream: gzip.GzipFile | None = None, payload_start: int = 0) -> None:
     require(len(header) >= 64 and header[:7] == b"\x7fELF\x02\x01\x01", "expected a little-endian ELF64")

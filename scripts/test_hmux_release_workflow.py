@@ -11,6 +11,8 @@ import tempfile
 import textwrap
 import unittest
 
+from scripts import test_hmux_verify_set as fixtures
+
 
 WORKFLOW = Path(__file__).resolve().parents[1] / ".github/workflows/hmux-release-artifacts.yml"
 
@@ -26,7 +28,7 @@ def step_script(name: str) -> str:
     return textwrap.dedent("\n".join(lines))
 
 
-class HmuxReleaseWorkflow(unittest.TestCase):
+class GitBashTests(unittest.TestCase):
     def setUp(self):
         if os.name == "nt":
             git = shutil.which("git")
@@ -39,6 +41,8 @@ class HmuxReleaseWorkflow(unittest.TestCase):
             bash = "bash"
         self.bash = bash
 
+
+class HmuxReleaseWorkflow(GitBashTests):
     def test_release_label_matches_source_before_packaging(self):
         script = step_script("Resolve release label")
         cases = [
@@ -90,6 +94,28 @@ class HmuxReleaseWorkflow(unittest.TestCase):
         self.assertEqual(targets["x86_64-unknown-linux-gnu"]["os"], "ubuntu-24.04")
         self.assertEqual(targets["x86_64-unknown-linux-musl"]["features_args"], "--no-default-features")
 
+    def test_target_filter_is_for_internal_builds_only(self):
+        select = step_script("Select targets")
+        code = select.split("<<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
+        for target, upload, tag, count in [
+            ("windows-x86_64", "false", "", 1),
+            ("windows-x86_64", "true", "v0.10.9", 0),
+            ("", "true", "", 0),
+            ("", "true", "v0.10.9", 5),
+            ("unknown", "false", "", 0),
+        ]:
+            with self.subTest(target=target, upload=upload, tag=tag), tempfile.TemporaryDirectory() as tmp:
+                result = subprocess.run(
+                    [sys.executable, "-c", code], cwd=tmp, text=True, capture_output=True, timeout=15,
+                    env={**os.environ, "TARGET_FILTER": target, "REQUEST_UPLOAD": upload,
+                         "INPUT_TAG": tag, "GITHUB_OUTPUT": "output"},
+                )
+                output = Path(tmp, "output")
+                self.assertEqual(result.returncode == 0, bool(count), result.stderr)
+                self.assertEqual(output.exists(), bool(count))
+                if count:
+                    self.assertEqual(len(json.loads(output.read_text().removeprefix("matrix="))["include"]), count)
+
     def test_actual_glibc_gate_rejects_newer_symbols(self):
         # Keep the real Bash comparison, including version sort. Stub only
         # readelf so this runs even without a Linux build on the test host.
@@ -110,109 +136,173 @@ class HmuxReleaseWorkflow(unittest.TestCase):
                 self.assertEqual(result.returncode == 0, ok, result.stderr)
                 self.assertIn(symbol, result.stdout)
 
-    def run_publish(self, files, existing, *, targets=("windows-x86_64",), lookup_error="release not found"):
-        # Stub gh in the shell so even unexpected invocations cannot reach a real release.
-        script = r"""
-        python3() { "$PYTHON" "$@"; }
+
+class HmuxPublishWorkflow(fixtures.ReleaseFixtures, GitBashTests):
+    tag = "v" + fixtures.VERSION
+    win = fixtures.WINDOWS
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        # Like a manual backfill, the verifier is from a different revision
+        # than the tested tag. Never import the verifier from the source ref.
+        scripts = cls.repo / "scripts"
+        scripts.mkdir()
+        for name in ("__init__.py", "hmux_publish.py", "hmux_verify_set.py", "package_windows_conpty.py"):
+            shutil.copyfile(Path(__file__).with_name(name), scripts / name)
+        cls.git("update-ref", "HEAD", cls.commit)
+        cls.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                "tag", "-a", cls.tag, "-m", "fixture", cls.commit)
+        cls.later = cls.snapshot(fixtures.manifest("0.10.7", "0" * 64, "9" * 64),
+                                 message="later registration conflicts with the tagged pin")
+        cls.git("update-ref", "HEAD", cls.other)
+        (cls.repo / "latest.json").write_text("not the tagged manifest")
+
+    def setUp(self):
+        super().setUp()
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.work = shutil.copytree(self.repo, Path(tmp.name, "work"))
+        self.dist = shutil.copytree(self.base, self.work / "all-artifacts", ignore=shutil.ignore_patterns("*.json"))
+
+    def shell(self, script, **settings):
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("GH_", "GITHUB_", "GIT_", "PYTHON"))}
+        env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_ALLOW_PROTOCOL="file",
+                   PYTHON=Path(sys.executable).as_posix(), GITHUB_REPOSITORY="example/offline",
+                   GH_TOKEN="fixture", **settings)
+        return subprocess.run([self.bash, "--noprofile", "--norc", "-c", script],
+                              cwd=self.work, text=True, capture_output=True, timeout=25, env=env)
+
+    def publish(self, assets=None, *, commit=None, tag=None, remote_tag=None, error="release not found"):
+        # Exercise the actual Bash step. Only gh is stubbed, even on failure.
+        stub = r"""
+        python3() { [[ -z "${GH_TOKEN:-}" ]] || return 99; "$PYTHON" "$@"; }
         gh() {
           case "$1 $2" in
             "release view")
-              if [[ ! -f remote.json ]]; then
-                echo "$LOOKUP_ERROR" >&2
-                return 1
-              fi
+              if [[ ! -f remote.json ]]; then echo "$LOOKUP_ERROR" >&2; return 1; fi
               cat remote.json ;;
             "release upload"|"release create") echo "$2 ${*:3}" >> writes ;;
             *) exit 99 ;;
           esac
         }
-        """ + step_script("Upload missing assets to GitHub Release")
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            artifacts = root / "all-artifacts"
-            artifacts.mkdir()
-            for name, data in files.items():
-                (artifacts / name).write_bytes(data)
-            if existing is not None:
-                assets = [
-                    {"name": name, "digest": "sha256:" + hashlib.sha256(data).hexdigest() if data is not None else None}
-                    for name, data in existing.items()
-                ]
-                (root / "remote.json").write_text(json.dumps({"assets": assets}), encoding="ascii")
-            matrix = {"include": [
-                {"artifact_suffix": suffix, "kind": "windows" if suffix.startswith("windows") else "unix"}
-                for suffix in targets
-            ]}
-            result = subprocess.run(
-                [self.bash, "--noprofile", "--norc", "-c", script],
-                cwd=root, text=True, capture_output=True, timeout=15,
-                env={
-                    **os.environ, "PYTHON": Path(sys.executable).as_posix(),
-                    "LOOKUP_ERROR": lookup_error,
-                    "GITHUB_EVENT_NAME": "workflow_dispatch", "INPUT_TAG": "v1.2.3",
-                    "GITHUB_REPOSITORY": "example/offline", "BUILD_MATRIX": json.dumps(matrix),
-                },
-            )
-            writes = root / "writes"
-            return result, writes.read_text().splitlines() if writes.exists() else []
+        """
+        remote = self.work / "remote.json"
+        written = self.work / "writes"
+        written.unlink(missing_ok=True)
+        if assets is None:
+            remote.unlink(missing_ok=True)
+        else:
+            remote.write_text(json.dumps({"tagName": remote_tag or self.tag, "assets": assets}), encoding="ascii")
+        result = self.shell(stub + step_script("Upload missing assets to GitHub Release"),
+                            LOOKUP_ERROR=error, BUILD_COMMIT=commit or self.commit, TAG=tag or self.tag)
+        return result, written.read_text().splitlines() if written.exists() else []
 
-    def test_release_retry_checks_pinned_half_before_any_upload(self):
-        win = "herdr-v1.2.3-windows-x86_64.zip"
-        linux = "herdr-v1.2.3-linux-x86_64.tar.gz"
-        digest = hashlib.sha256(b"build").hexdigest()
-        files = {
-            win: b"build", win + ".sha256": f"{digest}  {win}\r\n".encode(),
-            linux: b"build", linux + ".sha256": f"{digest}  {linux}\n".encode(),
-        }
-        for name in (win, win + ".sha256"):
-            for pinned in (b"previous build", None):
-                with self.subTest(name=name, pinned=pinned):
-                    result, writes = self.run_publish(
-                        files, {name: pinned}, targets=("linux-x86_64", "windows-x86_64")
-                    )
-                    self.assertNotEqual(result.returncode, 0)
-                    self.assertIn(name, result.stderr)
-                    self.assertEqual(writes, [])
-
-    def test_release_retry_preserves_complete_pairs_and_repairs_matching_halves(self):
-        name = "herdr-v1.2.3-windows-x86_64.zip"
-        sidecar = name + ".sha256"
-        checksum = f"{hashlib.sha256(b'new').hexdigest()}  {name}\r\n".encode()
-        files = {name: b"new", sidecar: checksum}
-        old_checksum = f"{hashlib.sha256(b'old').hexdigest()}  {name}\r\n".encode()
-        for existing, expected in [
-            ({name: b"old", sidecar: old_checksum}, []),
-            ({name: b"new"}, [sidecar]),
-            ({sidecar: checksum}, [name]),
-            ({}, [name, sidecar]),
-        ]:
-            with self.subTest(expected=expected):
-                result, writes = self.run_publish(files, existing)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual([line.split()[2] for line in writes], ["all-artifacts/" + n for n in expected])
-
-    def test_draft_requires_all_planned_archives_and_exact_checksums(self):
-        name = "herdr-v1.2.3-windows-x86_64.zip"
-        sidecar = name + ".sha256"
-        digest = hashlib.sha256(b"archive").hexdigest()
-        files = {name: b"archive", sidecar: f"{digest}  {name}\r\n".encode()}
-        result, writes = self.run_publish(files, None, lookup_error="HTTP 503")
+    def rejected(self, message, *args, **kwargs):
+        result, writes = self.publish(*args, **kwargs)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("HTTP 503", result.stderr)
+        self.assertIn(message, result.stderr)
         self.assertEqual(writes, [])
-        for bad, targets in [
-            ({name: b"archive"}, ("windows-x86_64",)),
-            (dict(files, extra=b"unexpected"), ("windows-x86_64",)),
-            ({**files, name: b"corrupt"}, ("windows-x86_64",)),
-            ({**files, sidecar: f"{digest}  other.zip\n".encode()}, ("windows-x86_64",)),
-            (files, ("windows-x86_64", "linux-x86_64")),
-        ]:
-            with self.subTest(files=bad, targets=targets):
-                result, writes = self.run_publish(bad, None, targets=targets)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertEqual(writes, [])
-        result, writes = self.run_publish(files, None)
+
+    def asset(self, name, data=None):
+        if data is None:
+            data = (self.base / name).read_bytes()
+        return {"name": name, "state": "uploaded", "size": len(data),
+                "digest": "sha256:" + hashlib.sha256(data).hexdigest()}
+
+    def rebuild_windows(self):
+        # An independently packaged, structurally valid ZIP with a different executable.
+        exe = self.files["herdr.exe"] + b"rebuilt"
+        path = self.dist / self.win
+        fixtures.write_windows(path, {**self.files, "herdr.exe": exe})
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        self.assertNotEqual(digest, self.pin)
+        (self.dist / (self.win + ".sha256")).write_bytes(f"{digest}  {self.win}\n".encode())
+
+    def test_matrix_checkout_is_locked_and_a_moved_tag_or_wrong_version_is_rejected(self):
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        self.assertIn("ref: ${{ needs.plan.outputs.commit }}", workflow)
+        self.assertIn("ref: ${{ github.sha }}", workflow)
+        self.assertEqual(workflow.count("persist-credentials: false"), 3)
+        result = self.shell(step_script("Lock build commit"), GITHUB_OUTPUT="locked")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.work / "locked").read_text().strip(), "commit=" + self.other)
+        for commit in (self.other, self.commit):
+            result = self.shell(step_script("Verify build commit"), BUILD_COMMIT=commit)
+            self.assertEqual(result.returncode == 0, commit == self.other, result.stderr)
+        self.rejected("does not point", [], commit=self.other)
+        self.rejected("build version", [], tag="v0.10.8")
+        self.rejected("unexpected GitHub Release tag", [], remote_tag="v0.10.8")
+        self.rejected("HTTP 503", error="HTTP 503")
+
+    def test_draft_requires_all_five_pairs_and_an_existing_tag(self):
+        result, writes = self.publish()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(writes), 1)
-        self.assertIn(f"create v1.2.3 all-artifacts/{name} all-artifacts/{sidecar}", writes[0])
-        self.assertIn("--draft", writes[0])
+        self.assertIn("--draft --verify-tag", writes[0])
+        for path in self.dist.iterdir():
+            self.assertIn("all-artifacts/" + path.name, writes[0])
+        for name in (fixtures.ARM, fixtures.INTEL + ".sha256"):
+            (self.dist / name).unlink()
+            self.rejected("missing or unexpected")
+            shutil.copyfile(self.base / name, self.dist / name)
+        (self.dist / "extra").touch()
+        self.rejected("unexpected")
+        (self.dist / "extra").unlink()
+        self.shell('git update-ref -d "refs/tags/$TAG"', TAG=self.tag).check_returncode()
+        self.rejected("refs/tags/")
+
+    def test_backfill_checks_the_workflow_commits_registration_too(self):
+        self.shell('git update-ref HEAD "$LATER"', LATER=self.later).check_returncode()
+        self.rejected("Windows pin mismatch", [])
+
+    def test_wrong_architecture_cannot_be_hidden_by_a_matching_sidecar(self):
+        path = self.dist / fixtures.ARM
+        shutil.copyfile(self.dist / fixtures.INTEL, path)
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        (self.dist / (path.name + ".sha256")).write_bytes(f"{digest}  {path.name}\n".encode())
+        self.rejected("Mach-O architecture")
+
+    def test_rebuild_must_not_replace_or_supplement_a_different_pinned_archive(self):
+        self.rebuild_windows()
+        checksum = self.win + ".sha256"
+        self.rejected("pin mismatch")
+        self.rejected("pin mismatch", [])
+        self.rejected("pin mismatch", [self.asset(checksum)])
+        self.rejected("original build", [self.asset(self.win)])
+        for end in ("\n", "\r\n"):
+            pair = [self.asset(self.win), self.asset(checksum, f"{self.pin}  {self.win}{end}".encode())]
+            result, writes = self.publish(pair)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(len(writes), 8)
+            self.assertTrue(all("windows-" not in line for line in writes))
+
+    def test_complete_pairs_require_matching_remote_checksums_and_pins(self):
+        side = self.win + ".sha256"
+        wrong = b"other original"
+        digest = hashlib.sha256(wrong).hexdigest()
+        self.rejected("pin mismatch", [self.asset(self.win, wrong),
+                                       self.asset(side, f"{digest}  {self.win}\n".encode())])
+        self.rejected("checksum does not match", [self.asset(self.win),
+                                                  self.asset(side, f"{self.pin}  other.zip\n".encode())])
+        for name in (self.win, side):
+            for changes in ({"digest": None}, {"state": "starter"}, {"size": 0}):
+                pair = [self.asset(self.win), self.asset(side)]
+                next(item for item in pair if item["name"] == name).update(changes)
+                self.rejected(name, pair)
+        self.rejected("duplicate", [self.asset(self.win)] * 2)
+        self.rejected("unexpected GitHub asset", [self.asset("other.zip", wrong)])
+
+    def test_retry_repairs_only_matching_halves_and_checks_local_assets_before_writing(self):
+        assets = [self.asset(p.name) for p in self.dist.iterdir()]
+        for missing in (None, self.win, self.win + ".sha256", fixtures.ARM, fixtures.STATIC + ".sha256"):
+            result, writes = self.publish([a for a in assets if a["name"] != missing])
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual([line.split()[2] for line in writes], ["all-artifacts/" + missing] if missing else [])
+        self.rejected("checksum does not match", [self.asset(fixtures.INTEL + ".sha256", b"incorrect")])
+        self.rejected("original build", [self.asset(fixtures.ARM, b"incorrect")])
+        checksum = self.dist / (self.win + ".sha256")
+        checksum.write_bytes(f"{self.pin}  other.zip\n".encode())
+        self.rejected("invalid checksum")
+        checksum.write_bytes(f"{'0' * 64}  {self.win}\n".encode())
+        self.rejected("checksum mismatch", assets)

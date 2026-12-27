@@ -18,6 +18,7 @@ import hashlib
 import json
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -26,6 +27,10 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from typing import Dict, Iterable, List, Optional, Tuple
+
+if __package__ in (None, ""):  # Also support python3 scripts/sync_release_github_to_cnb.py.
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+from scripts import hmux_verify_set as policy
 
 
 DEFAULT_GITHUB_REPO = "borisxxz/herdr"
@@ -139,6 +144,68 @@ def companion(name: str) -> str:
     return name.removesuffix(".sha256") if name.endswith(".sha256") else name + ".sha256"
 
 
+def validate_source_assets(tag: str, assets: list[dict]) -> dict[str, str]:
+    """Check all five pairs, including existing assets that won't be downloaded."""
+    digests = release_digests(assets, github=True)
+    names = {name for platform in policy.TARGETS for name in policy.archive_names(tag[1:], platform)}
+    expected = names | {companion(name) for name in names}
+    if set(digests) != expected:
+        raise ValueError(f"missing or unexpected release assets: {sorted(expected ^ set(digests))}")
+    sizes = {asset["name"]: int(asset["size"]) for asset in assets}
+    if any(asset.get("state", "uploaded") != "uploaded" or sizes[asset["name"]] <= 0 for asset in assets):
+        raise ValueError("empty or unfinished GitHub release asset")
+    for name in names:
+        sidecar = companion(name)
+        if not any(len(data) == sizes[sidecar] and hashlib.sha256(data).hexdigest() == digests[sidecar]
+                   for data in policy.checksum_lines(name, digests[name])):
+            raise ValueError(f"checksum metadata does not describe the published archive: {name}")
+    return digests
+
+
+def remote_tag_commit(host: str, repo: str, tag: str) -> str:
+    """Resolve the exact tag, preferring the peeled commit for annotated tags."""
+    ref = f"refs/tags/{tag}"
+    peeled = ref + "^{}"
+    result = subprocess.run(
+        ["git", "ls-remote", "--exit-code", "--tags", f"https://{host}/{repo}.git", ref, peeled],
+        env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_ALLOW_PROTOCOL": "https"},
+        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60,
+    )
+    if result.returncode:
+        raise RuntimeError(f"cannot resolve existing tag {tag} on {host}")
+    refs = {}
+    for line in result.stdout.splitlines():
+        sha, _, key = line.partition("\t")
+        if key not in (ref, peeled) or key in refs or not re.fullmatch("[0-9a-f]{40}", sha):
+            raise ValueError(f"invalid or ambiguous tag response from {host}")
+        refs[key] = sha
+    if ref not in refs:
+        raise ValueError(f"missing tag {tag} on {host}")
+    return refs.get(peeled, refs[ref])
+
+
+def common_commit(gh_repo: str, cnb_repo: str, tag: str) -> str:
+    gh = remote_tag_commit("github.com", gh_repo, tag)
+    cnb = remote_tag_commit("cnb.cool", cnb_repo, tag)
+    if gh != cnb:
+        raise ValueError(f"GitHub and CNB tags point to different commits for {tag}")
+    return gh
+
+
+def validate_release_source(tag: str, commit: str, digests: dict[str, str]) -> None:
+    """Bind the remote tags to local committed metadata, ignoring dirty files."""
+    source = policy.ROOT
+    if policy.git(source, "tag", "--list", tag).strip():
+        local = policy.git(source, "rev-parse", "--verify", f"refs/tags/{tag}^{{commit}}").decode().strip()
+        if local != commit:
+            raise ValueError(f"local tag {tag} differs from the remote commit")
+    release = policy.source_release(source, commit)
+    if tag != f"v{release.version}":
+        raise ValueError(f"tag {tag} differs from the source version {release.version}")
+    windows, = policy.archive_names(release.version, "windows")
+    policy.check_published_windows_digest(source, release, digests[windows])
+
+
 def verify_downloaded_sha256_pairs(
     directory: pathlib.Path,
     filenames: Iterable[str],
@@ -150,9 +217,10 @@ def verify_downloaded_sha256_pairs(
         target_name = sha_name[: -len(".sha256")]
         if target_name not in names:
             continue
-        expected = parse_sha256_text((directory / sha_name).read_text(encoding="ascii"))
+        data = (directory / sha_name).read_bytes()
+        expected = parse_sha256_text(data.decode("ascii"))
         actual = hashlib.sha256((directory / target_name).read_bytes()).hexdigest()
-        if actual != expected:
+        if data not in policy.checksum_lines(target_name, actual):
             raise ValueError(
                 f"SHA-256 mismatch for {target_name}: actual={actual} expected={expected}"
             )
@@ -235,7 +303,7 @@ def create_cnb_release(repo: str, gh_release: dict, token: str) -> dict:
             "body": gh_release.get("body") or "",
             "draft": bool(gh_release.get("draft", False)),
             "prerelease": bool(gh_release.get("prerelease", False)),
-            "make_latest": "true",
+            "make_latest": "false",
         }
     ).encode("utf-8")
     req = urllib.request.Request(
@@ -317,10 +385,11 @@ def verify_sha256_parity_anonymously(
         )
         if gh_bytes != cnb_bytes:
             raise RuntimeError(f"anonymous .sha256 mismatch between GitHub and CNB for {name}")
-        digest = parse_sha256_text(gh_bytes.decode("ascii"))
         if hashlib.sha256(gh_bytes).hexdigest() != digests[name]:
             raise RuntimeError(f"checksum file differs from release metadata: {name}")
-        if digest != digests[name.removesuffix(".sha256")]:
+        archive = companion(name)
+        digest = digests[archive]
+        if gh_bytes not in policy.checksum_lines(archive, digest):
             raise RuntimeError(f"checksum does not match the published archive: {name}")
         print(f"  OK .sha256 (GH == CNB): {name} ({digest[:16]}...)")
 
@@ -351,18 +420,22 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
     args = parser.parse_args(argv)
 
+    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(?:[+-][0-9A-Za-z.+-]+)?", args.tag):
+        raise ValueError("expected a version tag, for example v0.10.7")
+    for repo in (args.github_repo, args.cnb_repo):
+        if "/" not in repo or any(not re.fullmatch(r"[\w.-]+", part) or part in (".", "..")
+                                  for part in repo.split("/")):
+            raise ValueError("expected a repository path, for example owner/repo")
     needs_write = not (args.dry_run or args.verify_only)
     gh_token = resolve_token("GITHUB_TOKEN", "github.com", required=False)
     cnb_token = resolve_token("CNB_TOKEN", "cnb.cool", required=needs_write)
 
     gh_rel = fetch_github_release(args.github_repo, args.tag, gh_token)
-    gh_digests = release_digests(gh_rel.get("assets") or [], github=True)
-    if not gh_digests:
-        raise ValueError("empty GitHub release, refusing to sync")
-    for name in gh_digests:
-        partner = companion(name)
-        if partner not in gh_digests:
-            raise ValueError(f"missing release asset or checksum: {partner}")
+    if gh_rel.get("tag_name") != args.tag:
+        raise ValueError("unexpected GitHub release tag")
+    gh_digests = validate_source_assets(args.tag, gh_rel.get("assets") or [])
+    commit = common_commit(args.github_repo, args.cnb_repo, args.tag)
+    validate_release_source(args.tag, commit, gh_digests)
     cnb_rel = fetch_cnb_release(args.cnb_repo, args.tag, cnb_token)
 
     if cnb_rel is None:
@@ -382,6 +455,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             )
             return 1
     else:
+        if cnb_rel.get("tag_name") != args.tag:
+            raise ValueError("unexpected CNB release tag")
         cnb_assets = {a["name"]: int(a["size"]) for a in cnb_rel.get("assets") or []}
 
     gh_assets_by_name = {a["name"]: a for a in gh_rel.get("assets", [])}
@@ -447,6 +522,14 @@ def main(argv: Optional[List[str]] = None) -> int:
         for name, digest in verified.items():
             print(f"  Verified SHA-256: {name} == {digest}")
 
+        # Check the existing pairs too, before creating a release or uploading
+        # any bytes. Downloads may take long enough for a ref to have moved.
+        if cnb_assets:
+            existing = {key: gh_digests[key] for key in cnb_assets}
+            existing.update({companion(k): gh_digests[companion(k)] for k in cnb_assets if k.endswith(".sha256")})
+            verify_sha256_parity_anonymously(args.github_repo, args.cnb_repo, args.tag, existing)
+        if common_commit(args.github_repo, args.cnb_repo, args.tag) != commit:
+            raise ValueError(f"release tag {args.tag} moved during verification")
         if cnb_rel is None:
             cnb_rel = create_cnb_release(args.cnb_repo, gh_rel, cnb_token)
             print(f"Created CNB release {args.tag} (id={cnb_rel['id']})")
@@ -456,7 +539,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(f"  Uploaded to CNB: {name} ({gh_sizes[name]} bytes)")
 
     cnb_after = fetch_cnb_release(args.cnb_repo, args.tag, cnb_token)
-    assert cnb_after is not None
+    if cnb_after is None or cnb_after.get("tag_name") != args.tag:
+        raise RuntimeError("CNB release missing or wrong tag after upload")
     verify_common_assets(gh_digests, cnb_after.get("assets") or [])
     after_sizes = {a["name"]: int(a["size"]) for a in cnb_after.get("assets") or []}
     after_plan = plan_asset_sync(gh_sizes, after_sizes)

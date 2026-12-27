@@ -1,7 +1,11 @@
 import hashlib
+import io
+import json
 import pathlib
+import subprocess
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from unittest.mock import patch
 
 from scripts import sync_release_github_to_cnb as sync
@@ -36,8 +40,8 @@ class SyncReleaseGithubToCnbTests(unittest.TestCase):
             patch.object(sync, "create_cnb_release") as create,
         ):
             for assets in ([], [{"name": "package.zip", "digest": "sha256:" + "a" * 64}]):
-                source.return_value = {"assets": assets}
-                with self.assertRaises(ValueError):
+                source.return_value = {"tag_name": "v0.10.8", "assets": assets}
+                with self.assertRaisesRegex(ValueError, "missing or unexpected release assets"):
                     sync.main(["--tag", "v0.10.8", "--create-missing-release"])
             create.assert_not_called()
 
@@ -52,28 +56,6 @@ class SyncReleaseGithubToCnbTests(unittest.TestCase):
                 sync.verify_sha256_parity_anonymously("a/b", "c/d", "v1", digests)
             digests["package.zip"] = "a" * 64
             sync.verify_sha256_parity_anonymously("a/b", "c/d", "v1", digests)
-
-    def test_invalid_download_does_not_create_or_upload_anything(self):
-        assets = [
-            {"name": name, "size": 4, "digest": "sha256:" + "b" * 64, "browser_download_url": "test"}
-            for name in ("package.zip", "package.zip.sha256")
-        ]
-
-        def corrupt_download(url, path):
-            return path.write_bytes(b"oops")
-
-        with (
-            patch.object(sync, "resolve_token", return_value="test"),
-            patch.object(sync, "fetch_github_release", return_value={"assets": assets}),
-            patch.object(sync, "fetch_cnb_release", return_value=None),
-            patch.object(sync, "download_file", side_effect=corrupt_download),
-            patch.object(sync, "create_cnb_release") as create,
-            patch.object(sync, "upload_asset_to_cnb") as upload,
-        ):
-            with self.assertRaisesRegex(RuntimeError, "downloaded SHA-256"):
-                sync.main(["--tag", "v0.10.8", "--create-missing-release"])
-            create.assert_not_called()
-            upload.assert_not_called()
 
     def test_plan_identifies_missing_synced_and_size_conflicts(self):
         gh = {
@@ -130,6 +112,181 @@ class SyncReleaseGithubToCnbTests(unittest.TestCase):
             "secret-val",
         )
         self.assertIsNone(parse_git_credential_output("protocol=https\nhost=cnb.cool\n"))
+
+
+class OfflineReleaseTests(unittest.TestCase):
+    """Only simulated providers and Git responses, including the write paths."""
+
+    tag = "v0.10.8"
+    sha = "a" * 40
+    windows = "herdr-v0.10.8-windows-x86_64.zip"
+
+    def setUp(self):
+        self.files = {}
+        for suffix in ("linux-x86_64.tar.gz", "linux-x86_64-cli-musl.tar.gz",
+                       "macos-aarch64.tar.gz", "macos-x86_64.tar.gz", "windows-x86_64.zip"):
+            name = f"herdr-{self.tag}-{suffix}"
+            payload = f"fixture {name}".encode()
+            self.files[name] = payload
+            newline = b"\r\n" if name == self.windows else b"\n"
+            self.files[name + ".sha256"] = hashlib.sha256(payload).hexdigest().encode() + b"  " + name.encode() + newline
+        self.pin = hashlib.sha256(self.files[self.windows]).hexdigest()
+        self.github = {"tag_name": self.tag, "assets": [self.asset(n, github=True) for n in self.files]}
+        self.cnb = None
+        self.writes = []
+        self.downloads = []
+        self.local_tag = self.sha
+        self.feed = {"version": "0.10.7", "releases": {"0.10.8": {"sha256": {"windows-x86_64": self.pin}}}}
+        self.source = sync.policy.Release("0.10.8", {}, self.pin, "f" * 64)
+        self.tags = [self.sha] * 4
+        self.enterContext(redirect_stdout(io.StringIO()))
+        self.enterContext(patch.object(sync, "resolve_token", return_value="unused"))
+        self.enterContext(patch.object(sync.urllib.request, "urlopen", side_effect=AssertionError("network")))
+        self.remote = self.enterContext(patch.object(sync.subprocess, "run", side_effect=self.ls_remote))
+        self.enterContext(patch.object(sync.policy, "git", side_effect=self.local_git))
+        self.enterContext(patch.object(sync.policy, "source_release", side_effect=self.local_release))
+        self.enterContext(patch.object(sync, "fetch_github_release", return_value=self.github))
+        self.enterContext(patch.object(sync, "fetch_cnb_release", side_effect=lambda *args: self.cnb))
+        self.enterContext(patch.object(sync, "_urlopen_with_retry", side_effect=self.request))
+        self.enterContext(patch.object(sync, "download_file", side_effect=self.download))
+        self.enterContext(patch.object(sync, "upload_asset_to_cnb", side_effect=self.upload))
+
+    def asset(self, name, *, github=False):
+        raw = self.files[name]
+        sha = hashlib.sha256(raw).hexdigest()
+        attrs = ({"digest": "sha256:" + sha, "browser_download_url": name, "state": "uploaded"} if github
+                 else {"hash_value": sha, "hash_algo": "sha256"})
+        return {"name": name, "size": len(raw), **attrs}
+
+    def ls_remote(self, args, **kwargs):
+        self.assertEqual(args[:2], ["git", "ls-remote"])
+        ref = f"refs/tags/{self.tag}"
+        self.assertEqual(args[-2:], [ref, ref + "^{}"])
+        commit = self.tags.pop(0)
+        if not commit:
+            return subprocess.CompletedProcess(args, 2, stdout="")
+        if "github.com" in args[-3]:
+            # The annotated tag object is distinct from the target commit.
+            output = f"{'b' * 40}\t{ref}\n{commit}\t{ref}^{{}}\n"
+        else:
+            self.assertIn("cnb.cool", args[-3])
+            output = f"{commit}\t{ref}\n"
+        return subprocess.CompletedProcess(args, 0, stdout=output)
+
+    def local_git(self, root, *cmd):
+        if cmd[0] == "tag":
+            return self.tag.encode() if self.local_tag else b""
+        if cmd[0] == "rev-parse":
+            self.assertEqual(cmd[-1], f"refs/tags/{self.tag}^{{commit}}")
+            return self.local_tag.encode()
+        self.assertEqual(cmd[-1], "HEAD:latest.json")
+        return json.dumps(self.feed).encode()
+
+    def local_release(self, root, revision):
+        self.assertEqual(revision, self.sha)
+        return self.source
+
+    def request(self, req, **kwargs):
+        if req.data is not None:
+            self.assertEqual(req.get_method(), "POST")
+            self.assertIsNone(self.cnb)
+            self.writes.append(json.loads(req.data))
+            self.cnb = {"id": 7, "tag_name": self.tag, "assets": []}
+            return 201, json.dumps(self.cnb).encode()
+        return 200, self.files[req.full_url.rsplit("/", 1)[1]]
+
+    def download(self, name, path):
+        self.downloads.append(name)
+        return path.write_bytes(self.files[name])
+
+    def upload(self, repo, release_id, path, token):
+        self.assertEqual(path.read_bytes(), self.files[path.name])
+        self.writes.append(path.name)
+        self.cnb["assets"].append(self.asset(path.name))
+
+    def run_sync(self, *options):
+        return sync.main(["--tag", self.tag, *options])
+
+    def expect_no_write(self, reason):
+        with self.assertRaisesRegex((ValueError, RuntimeError), reason):
+            self.run_sync("--create-missing-release")
+        self.assertEqual(self.writes, [])
+
+    def test_backfill_all_five_pairs_without_promoting_to_latest(self):
+        self.assertEqual(self.run_sync("--create-missing-release"), 0)
+        self.assertEqual(self.remote.call_count, 4)
+        self.assertEqual(self.writes[0]["make_latest"], "false")
+        self.assertEqual(self.writes[0]["tag_name"], self.tag)
+        self.assertEqual(self.writes[1:], sorted(self.files))
+
+    def test_partial_pair_repair_preserves_every_complete_pair(self):
+        for missing in (self.windows, self.windows + ".sha256"):
+            with self.subTest(missing=missing):
+                self.tags = [self.sha] * 4
+                self.writes.clear()
+                self.downloads.clear()
+                self.cnb = {"tag_name": self.tag, "id": 7,
+                            "assets": [self.asset(k) for k in self.files if k != missing]}
+                self.assertEqual(self.run_sync(), 0)
+                self.assertEqual(self.writes, [missing])
+                self.assertEqual(sorted(self.downloads), [self.windows, self.windows + ".sha256"])
+
+    def test_missing_different_or_moved_git_tags_prevent_writes(self):
+        for tags in ([None], [self.sha, None], [self.sha, "c" * 40],
+                     [self.sha, self.sha, "c" * 40, "c" * 40]):
+            with self.subTest(tags=tags):
+                self.tags = list(tags)
+                self.expect_no_write("cannot resolve|different commits|moved")
+
+    def test_mismatched_source_and_local_tag(self):
+        self.local_tag = "d" * 40
+        self.expect_no_write("local tag")
+        self.local_tag = None
+        self.source = sync.policy.Release("0.10.7", {}, self.pin, None)
+        self.expect_no_write("source version")
+
+    def test_reject_wrong_release_names(self):
+        self.github["tag_name"] = "v0.10.9"
+        self.expect_no_write("GitHub release tag")
+        self.github["tag_name"] = self.tag
+        self.cnb = {"tag_name": "v0.10.7", "assets": []}
+        self.expect_no_write("CNB release tag")
+
+    def test_validate_both_tag_and_later_registered_windows_hashes(self):
+        self.source = sync.policy.Release("0.10.8", {}, "2" * 64, None)
+        self.expect_no_write("Windows pin")
+        self.source = sync.policy.Release("0.10.8", {}, None, None)
+        self.feed["releases"]["0.10.8"]["sha256"]["windows-x86_64"] = "3" * 64
+        self.expect_no_write("Windows pin")
+
+    def test_reject_partial_wrong_version_and_unexpected_pairs(self):
+        full = self.github["assets"]
+        for assets in (full[:2], full + [dict(full[0], name="unexpected.tar.gz")],
+                       [dict(row, name=row["name"].replace(self.tag, "v0.10.7")) for row in full]):
+            self.github["assets"] = assets
+            self.expect_no_write("missing or unexpected")
+        self.assertEqual(self.downloads, [])
+
+    def test_bad_sidecar_even_for_already_present_assets(self):
+        name = self.windows + ".sha256"
+        valid = self.files[name]
+        for invalid in (valid.replace(b"windows", b"not-win"), valid.rstrip(), valid + b"other\n"):
+            self.files[name] = invalid
+            self.github["assets"] = [self.asset(k, github=True) for k in self.files]
+            self.cnb = {"tag_name": self.tag, "assets": [self.asset(self.windows), self.asset(name)]}
+            self.expect_no_write("checksum metadata")
+        self.assertEqual(self.downloads, [])
+
+    def test_invalid_download_does_not_create_or_upload_anything(self):
+        self.files[self.windows] = b"x" * len(self.files[self.windows])
+        self.expect_no_write("downloaded SHA-256")
+
+    def test_verify_and_dry_run_never_write(self):
+        self.assertEqual(self.run_sync("--dry-run"), 0)
+        self.cnb = {"tag_name": self.tag, "assets": [self.asset(k) for k in self.files]}
+        self.assertEqual(self.run_sync("--verify-only"), 0)
+        self.assertEqual(self.writes, [])
+        self.assertEqual(self.downloads, [])
 
 
 if __name__ == "__main__":
