@@ -1,8 +1,8 @@
 # CNB Cloud Native Build pipeline for the hmux branch.
 # Runs fast repository hygiene, changelog parity, manifest validation, and ConPTY
-# packager tests on CNB. Full native Rust + Zig builds across Linux / macOS / Windows
-# run in .github/workflows/hmux-ci.yml (CNB datacenter egress hits HTTP 429 on
-# codeberg.org when Zig fetches libghostty-vt's translate-c dependency).
+# packager tests on CNB. Full native Rust + Zig builds can run independently
+# on trusted machines via python3 -m scripts.hmux_native. Container checks
+# alone do not validate a desktop build or authorize a release.
 hmux:
   push:
     - docker:
@@ -25,6 +25,7 @@ hmux:
             python3 -m unittest discover -s scripts -t . -p 'test_package_windows_conpty.py'
             python3 -m unittest discover -s scripts -t . -p 'test_sync_release_github_to_cnb.py'
             python3 -m unittest discover -s scripts -t . -p 'test_hmux_release_workflow.py'
+            python3 -m unittest scripts.test_hmux_native scripts.test_hmux_verify_set
   pull_request:
     - docker:
         image: rust:bookworm
@@ -45,3 +46,4 @@ hmux:
             python3 -m unittest discover -s scripts -t . -p 'test_package_windows_conpty.py'
             python3 -m unittest discover -s scripts -t . -p 'test_sync_release_github_to_cnb.py'
             python3 -m unittest discover -s scripts -t . -p 'test_hmux_release_workflow.py'
+            python3 -m unittest scripts.test_hmux_native scripts.test_hmux_verify_set

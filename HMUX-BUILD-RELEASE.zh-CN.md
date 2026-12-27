@@ -11,7 +11,59 @@
 | 真实会话恢复 | 在 WSL 的隔离环境中，两份 Linux 包各通过 8 项检查，包括断开重连、后台输出、坏配置重载、会话恢复和 Git 元数据阻塞。 |
 | 与同工具链构建的 0.10.7 对照 | 每次采样 60 秒，交叉运行两轮。隐藏输出和可见输出的 CPU 用量分别变化了 +0.1%、+1.1%（GNU）及 +9.3%、+0.1%（静态命令行版）。两组均通过项目原有门槛。 |
 
-**下一步**　GitHub 调度返回 HTTP 422，工作流处于 active，但未产生运行记录。先通过 GitHub Support 查明禁用原因。恢复后在同一提交上运行完整 CI 和五个目标的发布预检，补齐两种 macOS 架构和 Linux 桌面交互验收。核对每份制品及其摘要后再决定是否发布。上述本地数据仅覆盖候选包，不能替代跨平台发布校验。
+**发布状态**　GitHub 调度返回 HTTP 422，已提交支持请求。可按下方步骤独立构建，无需等待托管执行恢复。上轮 GNU 候选在隔离 X11 环境通过了 14 项交互检查。两份 macOS 制品仍需 Mac 构建和验证。已有实测记录只对应各自的候选，不能代替新提交的跨平台验收。
+
+## 不使用 GitHub Actions 的构建路径
+
+可以直接在三台受信任的原生环境分别执行检查和打包。日常改动继续由 CNB 做快速检查，包含构建工具与五目标核验器的离线回归。GitHub 托管执行恢复后可继续使用原工作流，两种构建方式都使用同一套目标和发布约束。**原生检查和包核验不会创建标签、上传附件或改写更新清单。** 构建不需要 GitHub 或 CNB 的写入令牌。
+
+### 选定源码
+
+运行工具的仓库需要包含这两个新模块，待构建的源码可以是同一仓库中的更早提交。把三个构建环境都固定到同一个经审核的完整提交号。以下示例选择本轮 0.10.9 的源提交。新版本换成实际准备发布的提交号，不要使用会移动的分支名。程序从本地 Git 对象复制到临时目录，固定分离 HEAD，在新目录中编译，不读取原工作区的修改或 target 成品。使用受信任的源码，构建会运行该提交中的脚本。
+
+需要 Python 3.11+、Git、Rust 和 Cargo 1.96.1、rustfmt、Clippy 与 Zig 0.16.0。具体平台另需以下工具。
+
+| 构建环境 | 附加条件 | 交付文件 |
+|---|---|---|
+| Windows x64 | MSVC、Windows SDK、.NET SDK、PowerShell、Git for Windows。PATH 中的 python 应对应本次解释器 | 含 ConPTY 的 ZIP、校验文件和 `windows.json` |
+| Ubuntu 24.04 x64 | cargo-nextest、GNU 链接工具、file、binutils 和 musl-tools。Rust 安装 x86_64-unknown-linux-musl 标准库 | 桌面 GNU 和静态 musl 两个归档、各自的校验文件和 `linux.json` |
+| macOS | 原生终端、Xcode 命令行工具、cargo-nextest。Rust 同时安装 x86_64-apple-darwin 和 aarch64-apple-darwin 标准库 | 两个独立架构归档、各自的校验文件和 `macos.json` |
+
+### 在各主机执行
+
+先用 `--plan` 确认这一台机器将处理的目标。每台主机选择仓库外不存在的输出目录。进入仓库根目录后，Windows 使用以下命令。
+
+```powershell
+$rev = '92b7c6a2ab4e18827bf8429c3e05c91c624a4207'
+python -m scripts.hmux_native --commit $rev --plan
+python -m scripts.hmux_native --commit $rev --dist ..\hmux-windows
+```
+
+Linux 和 macOS 分别运行以下命令。两台机器各自拥有独立目录。
+
+```bash
+rev=92b7c6a2ab4e18827bf8429c3e05c91c624a4207
+python3 -m scripts.hmux_native --commit "$rev" --plan
+python3 -m scripts.hmux_native --commit "$rev" --dist "../hmux-$(uname -s)"
+```
+
+如果源码对象在另一个本地克隆中，可以追加 `--source` 指向其根目录。已有离线缓存时，设置 `LIBGHOSTTY_VT_ZIG_SYSTEM_DIR` 为 Zig 包目录的绝对路径并追加 `--offline`，Rust 和 Zig 依赖需预先备齐。Windows 还需追加 `--conpty` 指向受信的 NuGet 包。NuGet 和 Windows 代码签名验证仍按主机的证书策略执行。内存不足时可限制 `CARGO_BUILD_JOBS` 和 `NEXTEST_TEST_THREADS`。
+
+检查顺序为格式、清单与打包脚本、两种特性的 Clippy 和构建、启动选项、CLI 集成和本机单元测试。Windows 另验安装脚本语法、ConPTY 包的签名和隔离运行结果。Linux 桌面版要求 glibc 不高于 2.39，静态版禁止动态加载器。Mac 会核对两份程序的架构、系统库和最低部署版本。只有宿主架构会执行原生版本检查，交叉构建的另一份只验证架构和链接。需要复核 Intel 原生行为时另用 Intel Mac。
+
+### 汇总验收
+
+把各平台成功输出的文件平铺到一个全新目录。不复制日志、旧包或源目录。只接收受信任构建机直接交付的文件，JSON 是执行记录，不能单独证明构建来源。
+
+```bash
+python3 -m scripts.hmux_verify_set --commit "$rev" --dist ../hmux-verified
+```
+
+核验器只读取本地文件，不启动归档中的程序。需要 5 个制品、5 个同名 `.sha256` 文件和 3 份原生检查记录。缺件会列明清单并返回非零，已有附件仍逐个检查。文件缺失、同版本异提交、运行环境或校验和不符、意外的压缩包内容、缺少完整原生检查记录都会阻止通过。可在其他平台继续完成剩余任务，不能把部分结果标成完整发布。
+
+Windows 包已有同版本摘要时，重新链接产生的不同字节不能代替已登记的原包。应保留原始证据并排查差异。如果需要发布不同内容，请按独立版本走完整验收。不要为了通过检查修改已有摘要。工具不保证每次链接都产生相同的 Windows 可执行文件。
+
+验收通过并取得发布授权后，维护者可以从 [GitHub Releases](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository) 建立对应提交的发布草稿，只上传 5 个归档及 5 个配套校验文件。若标签已存在先核对其实际提交。GitHub Actions 恢复后，推送版本标签会再次触发原有构建，发布前应确认同一标签没有其他发布任务。发布前重新下载草稿并复核，按第 5 节同步 CNB，确认两站回读一致后才能按发布计划切换更新指针。不要把 JSON 主机记录当作安装包附件。
 
 本文整理本分支在 Windows 本地打包、Linux / macOS / Windows 三平台自动化 CI 与双仓（CNB + GitHub）同步发布中经过实机与云端验证的工程经验，方便后续维护与复现构建。
 

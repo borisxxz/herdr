@@ -20,6 +20,20 @@ def require(ok: bool, message: str) -> None:
         raise RuntimeError(message)
 
 
+def check_profile_paths(raw: bytes, profile: str, username: str) -> None:
+    # A bare account name such as "user" also occurs in USERPROFILE, and
+    # "win" in Windows. Match actual profile paths in both path syntaxes.
+    lower = raw.lower()
+    for separator in ("\\", "/"):
+        home = profile.replace("/", separator).replace("\\", separator).rstrip(separator)
+        paths = [home] if home else []
+        if username:
+            paths.append(separator.join(["", "Users", username, ""]))
+        for path in paths:
+            for encoding in ("utf-8", "utf-16le"):
+                require(path.encode(encoding).lower() not in lower, f"embedded profile path ({encoding})")
+
+
 def check_archive(archive: Path, executable: Path, temp: Path) -> Path:
     metadata = package.load_metadata(package.DEFAULT_METADATA)
     expected = package.expected_stage_files(metadata, "x86_64")
@@ -33,12 +47,7 @@ def check_archive(archive: Path, executable: Path, temp: Path) -> Path:
     package.validate_stage(package.DEFAULT_METADATA, "x86_64", app)
     exe = app / "herdr.exe"
     require(package.sha256_file(exe) == package.sha256_file(executable), "wrong executable in ZIP")
-    raw = exe.read_bytes().lower()
-    for encoding in ("utf-8", "utf-16le"):
-        for key in ("USERNAME", "USERPROFILE"):
-            value = os.environ.get(key, "")
-            if value:
-                require(value.encode(encoding).lower() not in raw, f"embedded {key} ({encoding})")
+    check_profile_paths(exe.read_bytes(), os.environ.get("USERPROFILE", ""), os.environ.get("USERNAME", ""))
     second = temp / "second.zip"
     package.archive_bundle(package.DEFAULT_METADATA, "x86_64", app, second)
     require(package.sha256_file(second) == package.sha256_file(archive), "repacked ZIP differs")
