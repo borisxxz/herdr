@@ -1,6 +1,37 @@
 # herdr（`hmux` 分支）构建、三平台 CI 与双仓发布指南
 
-## 2026-12-27 交接
+## 2026-12-28 发布状态
+
+**公开稳定版仍为 `v0.10.7`。`0.10.9` 未通过整批发布验收。** [更新清单](latest.json) 的顶层版本仍是 `0.10.7`。`releases["0.10.9"]` 中的 Windows 摘要用于核对原候选，不能据此认定该版本已公开发布。
+
+### 仍需处理
+
+| 项目 | 当前证据与下一步 |
+|---|---|
+| Windows x64 | 两次同机重建结果完全相同，但与已登记 ZIP 不同。保留原包和原摘要。若要交付不同字节，请另定版本并重新验收。 |
+| macOS | 缺少 `herdr-v0.10.9-macos-aarch64.tar.gz`、`herdr-v0.10.9-macos-x86_64.tar.gz`、各自的 `.sha256` 及 `macos.json`。需在受信任的 Mac 上对选定提交完成构建和检查，记录哪个架构在本机实际运行。 |
+| 整批验收 | 对 `92b7c6a2` 的三份归档运行[五目标核验器](scripts/hmux_verify_set.py)，同时检出上述五个 macOS 缺件和 Windows 摘要冲突。换用原 Windows ZIP 也无法沿用重建包的主机报告。三平台都要使用同一完整源码提交，备齐 5 个归档、5 份校验文件及 `linux.json`、`macos.json`、`windows.json`，通过下方汇总验收后再申请发布。 |
+| GitHub Actions | 之前调度 `hmux CI` 收到 HTTP 422，已提交支持请求。截至本次核对，尚无恢复运行的证据。可继续使用下方独立构建流程。确认恢复时应核对目标提交的实际运行记录和结果。 |
+
+### Windows 同机重建对照
+
+以下为同名 `herdr-v0.10.9-windows-x86_64.zip` 的三组记录。包的来源提交和核验工具的提交分别记录。
+
+| 来源 | 用途 | 字节数 | ZIP 的 SHA-256 |
+|---|---|---:|---|
+| `80863291` | 已登记原候选 | 11,516,108 | `0e99dd96a6145aa079666edf404d80af90c0e8a1f2cc5d3fad1907f8c34e1d5b` |
+| `92b7c6a2` | 独立构建复核 | 11,515,945 | `dde60060c8dd9fbecd8476eb5f051f099b53e782d302786a5edc212765745996` |
+| `c8fc2da6` | 同机两次对照 | 11,516,100 | `dc2004ed6c915aac5a124e613ea7c72bcf1378419549f19c4d70ac966199546e` |
+
+同机对照使用同一工作路径、Rust 1.96.1、Zig 0.16.0 和 MSVC 14.44，在最终链接时加入 `/Brepro`。两次 ZIP 逐字节一致，各自通过 ConPTY 组件签名、静态 CRT 和 32 轮隔离重载与重连检查。`herdr.exe` 本身未签名。与原候选相比，仅该成员不同，涉及 `.text`、`.rdata` 和 `.pdata` 节。以上结果只覆盖这两次构建，未重复整套 Windows 原生 CI，也未生成可替代原包的主机报告。
+
+### 最新工具的验证范围
+
+`8bde8648` 固定五个构建任务的源码提交，上传前核对标签、归档、校验文件和 Windows 已登记摘要。Linux 上的 86 项发布工具测试全部通过。Windows 上通过 85 项，1 项因无法创建符号链接跳过。用 `v0.10.7` 的原附件和模拟远端完成 14 组上传检查，覆盖同版本不同提交、缺少 macOS 包、校验文件不匹配与保留已核验原包。
+
+Linux 用该工具提交执行 `--preflight --offline`，GNU 和 musl 依赖图及 39 项维护测试通过。Windows 使用同版工具对 `c8fc2da6` 完成离线预检。两次预检都没有编译应用。此前的两份 Linux 包及 `linux.json` 已按其实际来源 `92b7c6a2` 复核通过。指定另一个提交会被拒绝，即使版本号相同也不能改填报告。
+
+## 2026-12-27 候选记录
 
 **0.10.9 仍是本地候选版，公开稳定版为 0.10.7。** 应用源码为 `80863291`，Linux 打包流程为 `30a7bb6f`，`7256ed1f` 将版本和兼容性检查接入了 [CNB 构建](https://cnb.cool/boris007/herdr/-/build/logs/cnb-eqg-1kappvpau)。不要将旧草稿、标签或更新指针当成新版交付。
 
@@ -11,8 +42,6 @@
 | 真实会话恢复 | 在 WSL 的隔离环境中，两份 Linux 包各通过 8 项检查，包括断开重连、后台输出、坏配置重载、会话恢复和 Git 元数据阻塞。 |
 | 与同工具链构建的 0.10.7 对照 | 每次采样 60 秒，交叉运行两轮。隐藏输出和可见输出的 CPU 用量分别变化了 +0.1%、+1.1%（GNU）及 +9.3%、+0.1%（静态命令行版）。两组均通过项目原有门槛。 |
 
-**发布状态**　GitHub 调度返回 HTTP 422，已提交支持请求。可按下方步骤独立构建，无需等待托管执行恢复。两份 macOS 制品仍需 Mac 构建和验证。已有实测记录只对应各自的候选，不能代替新提交的跨平台验收。
-
 ### 0.10.9 独立构建复核
 
 本轮将 `92b7c6a2` 的源码分别导出到 Windows 和 Ubuntu 24.04 WSL2 临时环境，按原工作流执行原生检查。工具的 [CNB 回归](https://cnb.cool/boris007/herdr/-/build/logs/cnb-gqa-1karm32k8)与[后续测试修复](https://cnb.cool/boris007/herdr/-/build/logs/cnb-32s-1karpeb0l)均通过。原生编译和测试在本地完成。
@@ -20,8 +49,6 @@
 - Windows 两种特性的 Clippy、调试构建、命令行参数和安装脚本语法通过。语言集成 13 项通过，原 CI 选定的单元测试 114 项通过，1 项依赖交互桌面与输入法的测试按原设置跳过。原 Windows 候选和重建包各自通过两版检查器的 32 轮重载与重连。
 - GNU 和 musl 归档分别通过 18 和 16 项包检查。每个目标另通过 8 项终端交互和 8 项会话检查。GNU 在独立 X11 图形窗口通过 14 项键盘、鼠标、缩放、切换与重启恢复检查。musl 没有动态加载器，构建时有一条 `libc::time_t` 弃用警告。
 - Linux 两种特性的 Clippy、调试构建、启动参数和 10 项语言集成测试通过。原始 nextest 运行 3,824 项通过，12 项跳过。一个测试结束后留下了子进程。提交 `3868f564` 改为直接管理该子进程，连续 12 次定向复测及全量复测均无残留，不改变发布程序。
-
-**请勿用本轮 Windows 重建包覆盖原候选。** 已登记 ZIP 的 SHA-256 以 `0e99dd96` 开头，重建包以 `dde60060` 开头。两者只有 `herdr.exe` 这个归档成员不同，差异涉及多个 PE 节，不能仅归因于时间戳。原包和重建包单独保留。当前 0.10.9 不满足整批正式发布条件，`latest.json` 顶层仍为 0.10.7。
 
 ## 不使用 GitHub Actions 的构建路径
 
@@ -108,7 +135,7 @@ Windows 包已有同版本摘要时，重新链接产生的不同字节不能代
 | Windows 构建环境 | Visual Studio 2022 Build Tools（MSVC x64 + Windows SDK） | 建议在 `vcvarsall.bat x64` 环境执行构建 |
 | Linux 构建环境 | GUI 发布包固定使用 `ubuntu-24.04`，常规 CI 与静态发布包沿用 `ubuntu-latest` | 构建静态 CLI-only musl 目标时额外需要 `musl-tools` |
 | macOS 构建环境 | macOS 15 + Xcode Command Line Tools | Xcode SDK 原生通用，在 `macos-15-intel` 上可同时构建 `x86_64-apple-darwin` 与 `aarch64-apple-darwin` |
-| Python 3 | 3.10+ | 运行 ConPTY 打包单测、清单校验与双仓 Release 同步脚本 |
+| Python 3 | 3.11+ | 运行 ConPTY 打包单测、清单校验与双仓 Release 同步脚本 |
 
 ### 1.1 新电脑迁移与多远端初始化
 
@@ -331,11 +358,11 @@ python3 -m scripts.sync_release_github_to_cnb --tag v0.10.7
 
 ## 7. 当前进度、待真机验收项与后续演进路线图
 
-### 7.1 已完成基线（截至 `v0.10.7`）
+### 7.1 稳定版与历史标签
 
-- **三平台双仓发布**：`v0.10.7` 已在 CNB 与 GitHub Releases 双边同步全部 10 个资产（Windows ConPTY zip、Linux glibc GUI、Linux musl 静态 CLI、macOS arm64、macOS x86_64 及对应 5 份 `.sha256`，逐字节一致）。
-- **三平台自动化 CI 全绿**：GitHub Actions `hmux CI` 在真实 Linux / macOS / Windows 宿主 Runner 上全部通过双特性 Clippy、双特性原生链接、标志冒烟、集成测试与单元测试；CNB 云原生卫生流水线全绿。
-- **分支 `hmux` 上的后续修复**：损坏配置保护、中文组合串和便携目录的变更及验证边界见 [v0.10.8 验收记录](HMUX-0.10.8.zh-CN.md)。
+- **稳定版**　`v0.10.7` 的附注标签指向 `ca6d7920`。本次双站只读核验通过，共有五个归档及五份校验文件。历史包可通过结构和摘要检查，但没有后来引入的三份原生报告。将这些文件交给当前整批核验器会报告缺少 `linux.json`、`macos.json`、`windows.json`。不要补写历史报告。
+- **历史标签**　2026-12-28 核对的 17 个本地标签均与 GitHub 对应标签的对象和提交一致。其中 11 个在 CNB 也存在并一致，包含 `v0.10.0` 至 `v0.10.7`。CNB 未列出的六个旧标签为 `v0.8.0`、`v0.8.2`、`v0.9.0` 至 `v0.9.3`，其中 `v0.9.1` 至 `v0.9.3` 的提交不在当前 `hmux` 历史中。保留原状。若日后需要补发这些旧版本，应先逐个核实来源和授权，不要批量补推或移动标签。
+- **历史 CI**　`v0.10.7` 发布时的三平台检查记录只适用于当时的提交。后续损坏配置保护、中文组合串和便携目录的变更及验证边界见 [v0.10.8 验收记录](HMUX-0.10.8.zh-CN.md)。
 
 ### 7.2 尚未完成的真机 / 桌面人工验收清单
 
@@ -349,14 +376,14 @@ python3 -m scripts.sync_release_github_to_cnb --tag v0.10.7
 3. **真实 SSH / 无头环境回归**：
    - 真实 Windows OpenSSH、Session 0，以及 Linux 无 `DISPLAY` / `WAYLAND_DISPLAY` 或失效 `DISPLAY` 环境下验证无头预检与 TUI 回退通知。
 4. **Linux（X11 / Wayland）与 macOS 真机桌面 GUI 运行**：
-   - 三平台原生链接与全量单元测试已在 CI 通过，但仍需在真实 Linux / macOS 桌面环境实测 `winit` `EventLoopExtRunOnDemand` 反复切换及桌面输入法表现。
+   - Linux 已在隔离的 X11 虚拟显示器上验证键盘、鼠标、分栏和界面往返。仍需在真实 X11、Wayland 和 macOS 桌面验证窗口焦点、反复切换及输入法表现。
 
-### 7.3 下一版本（`v0.10.8` 建议方向）
+### 7.3 后续版本建议
 
-1. **汇总真机反馈 + 带出 `write.rs` 损坏配置保护**：吸收第 7.2 节发现的输入法或 GUI 细节问题，一并随 `v0.10.8` 发版。
+1. 汇总第 7.2 节的真机反馈。选定正式发布提交后，重新验证配置保护和桌面交互并完成三平台验收。
 2. **打通 Linux / macOS 自更新与 `herdr --remote` 跨平台自动部署**：
    - 在 `hmux-release-artifacts.yml` 补充产出未压缩的 Unix 裸可执行文件（或扩展 Unix 更新器支持 `.tar.gz` 解压），将 `linux-x86_64`、`macos-aarch64`、`macos-x86_64` 加入 `FORK_PUBLISHED_ASSET_KEYS` 与 `latest.json`，使从 Windows 执行 `herdr --remote <linux-host>` 时可直接部署本分支版本。
-3. **补齐 Unix 专属未翻译中文诊断词条**：借助已就绪的三平台 CI 直接在真实 Linux / macOS 编译门禁下补全 `#[cfg(unix)]` 路径的剩余英文诊断文本。
+3. 在 Linux 和 macOS 上补齐并验证 `#[cfg(unix)]` 路径中剩余英文诊断的中文翻译。
 4. **（可选）云端全自动镜像 CNB Release**：若希望彻底省去发版后本机执行 `sync_release_github_to_cnb.py`，再考虑在 GitHub Secrets 配置最小权限 `CNB_TOKEN` 接入工作流。
 
 ### 7.4 长期按需演进项
