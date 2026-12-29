@@ -47,3 +47,20 @@ hmux:
             python3 -m unittest discover -s scripts -t . -p 'test_sync_release_github_to_cnb.py'
             python3 -m unittest discover -s scripts -t . -p 'test_hmux_release_workflow.py'
             python3 -m unittest scripts.test_hmux_native scripts.test_hmux_verify_set
+    - name: AI code review
+      stages:
+        - name: Review the pull request
+          image: cnbcool/code-review:latest
+          allowFailure: true
+          settings:
+            comment: true
+            review_event: comment
+            max_comments: 5
+            min_severity: warning
+            min_confidence: medium
+            max_files: 30
+            max_turns: 8
+            timeout_minutes: 12
+            rules: |
+              用中文说明本次改动引入的、可复现的问题，优先检查数据丢失、权限和错误处理。
+              只给出评审建议。不要执行仓库脚本，不要输出凭据、用户数据或其他敏感内容。
