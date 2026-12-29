@@ -17,7 +17,7 @@
 | **数据目录** | `%APPDATA%\herdr` + `%LOCALAPPDATA%\herdr` | `.\data\config\herdr` + `.\data\state\herdr` | `.\data\config\herdr` + `.\data\state\herdr` |
 | **启用方式** | 运行 `install.ps1` | 在 `herdr.exe` 同级建空文件 `herdr.portable` | 通过 `herdr-portable.cmd` 或设置 `XDG_*` + `HERDR_PORTABLE=1` |
 | **双击 / 桌面快捷方式** | `%LOCALAPPDATA%\Programs\Herdr\bin\herdr.exe --gui` | 直接指向 `herdr.exe --gui` 即可落盘到 `.\data\` | 需通过 `herdr-portable.cmd --gui` 启动 |
-| **升级方式** | 执行 `herdr update` 自动升级（保留最近 3 个版本） | 保存工作 → 停服 → 解压覆盖（保留 `herdr.portable` 与 `data/`） | 保存工作 → **用同脚本停服** → 解压覆盖（保留 `data/` 与脚本） |
+| **升级方式** | 执行 `herdr update` 自动升级（保留含当前版本在内的 3 个版本） | 保存工作 → 停服 → 解压覆盖（保留 `herdr.portable` 与 `data/`） | 保存工作 → **用同脚本停服** → 解压覆盖（保留 `data/` 与脚本） |
 | **`herdr update` 行为** | 正常在线升级（CNB 优先，自动回退 GitHub） | 安全拦截并提示手动替换（不污染系统目录/PATH） | 安全拦截并提示手动替换（不污染系统目录/PATH） |
 
 > 提示：如果直接解压运行裸 `herdr.exe`（既没有 `herdr.portable`，也未设置 `HERDR_PORTABLE=1` 或程序目录内 `XDG_*`），数据仍写入系统用户目录，且 `herdr update` 会走系统安装流程。需要严格便携隔离时，请优先使用 `herdr.portable` 标记文件。
@@ -62,8 +62,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\distribution\install.ps1 `
 
 安装完成后重开终端即可运行 `herdr`。目录结构：
 
-- 版本目录：`%USERPROFILE%\.herdr\packages\standalone\releases\<版本>-x86_64-pc-windows-msvc\`（默认保留最近 3 个版本，可用 `-Retain` 调整；可用 `HERDR_HOME` 改根目录）
+- 版本目录：`%USERPROFILE%\.herdr\packages\standalone\releases\<版本>-x86_64-pc-windows-msvc\`（默认保留含当前版本在内的 3 个版本，可用 `-Retain` 调整；可用 `HERDR_HOME` 改根目录）
 - 入口联接：`%USERPROFILE%\.herdr\packages\standalone\current` 与 `%LOCALAPPDATA%\Programs\Herdr\bin`（可用 `-InstallDir` 或 `HERDR_INSTALL_DIR` 覆盖）
+
+**`hmux` 分支安装脚本的旧版清理规则**（不改变已发布的压缩包）：`-Retain` 包含当前启用的版本。即使重新启用了磁盘上日期较早的版本，`-Retain 1` 也只保留它，`-Retain 3` 还保留按目录修改时间排序的另外两个受管版本。`-Retain 0` 跳过旧版清理。
+
+清理时只考虑带有 `herdr.exe` 且目录名和文件布局符合 Windows 安装包规则的旧版。无关目录、带 `herdr.portable` 或额外文件的目录、包含联接的目录会跳过，不占旧版名额。因此磁盘目录总数可能超过指定值。请将个人数据另行存放，此规则仅适用于旧版清理，不涵盖同名版本修复或临时目录回收。
+
+维护者可在仓库根目录运行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows_install_retention_test.ps1`。测试使用独立临时目录并拦截安装器的删除命令，核对回退、保留名额和额外文件保护，不写注册表和用户 PATH。
 
 ### 2.2 Windows 便携版（一包两用，项目代码无需放进便携目录）
 

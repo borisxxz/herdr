@@ -212,6 +212,11 @@ jobs:
           $global:LASTEXITCODE = 0
           exit 0
 
+      - name: Verify installer retention without changing PATH (Windows)
+        if: matrix.kind == 'windows'
+        shell: powershell
+        run: .\scripts\windows_install_retention_test.ps1
+
       - name: Run CLI integration tests
         run: cargo test --locked --test cli_language
 

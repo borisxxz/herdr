@@ -676,6 +676,46 @@ function Remove-StaleInstallArtifacts {
         Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
 }
 
+function Test-PrunableHerdrRelease {
+    param([System.IO.DirectoryInfo]$Directory)
+
+    if ($Directory.Name -notmatch '^[0-9A-Za-z._-]+-x86_64-pc-windows-msvc$' -or
+        $Directory.Name -match '^\.(backup|staging)\.' -or
+        ($Directory.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        return $false
+    }
+
+    # Check each level before descending. Skip custom data and junctions.
+    $layout = @{
+        '' = @('herdr.exe', 'conpty', 'THIRD-PARTY-NOTICES')
+        'conpty' = @('conpty.dll', 'herdr-conpty.json', 'x64', 'arm64')
+        'conpty\x64' = @('OpenConsole.exe')
+        'conpty\arm64' = @('OpenConsole.exe')
+        'THIRD-PARTY-NOTICES' = @('Microsoft.Windows.Console.ConPTY-LICENSE.txt', 'Microsoft.Windows.Console.ConPTY-NOTICE.md')
+    }
+    $pending = [Collections.Generic.Stack[string]]::new()
+    $pending.Push('')
+    try {
+        if (-not (Test-RegularFile -Path (Join-Path $Directory.FullName 'herdr.exe'))) { return $false }
+        while ($pending.Count) {
+            $relative = $pending.Pop()
+            $path = [IO.Path]::Combine($Directory.FullName, $relative)
+            foreach ($entry in (Get-ChildItem -LiteralPath $path -Force -ErrorAction Stop)) {
+                if ($entry.Name -notin $layout[$relative] -or
+                    ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                    return $false
+                }
+                $child = [IO.Path]::Combine($relative, $entry.Name)
+                if ($entry.PSIsContainer -ne $layout.ContainsKey($child)) { return $false }
+                if ($entry.PSIsContainer) { $pending.Push($child) }
+            }
+        }
+    } catch {
+        return $false
+    }
+    return $true
+}
+
 function Remove-OldReleases {
     param(
         [string]$ReleasesDir,
@@ -683,25 +723,21 @@ function Remove-OldReleases {
         [int]$Keep
     )
 
-    if ($Keep -lt 1 -or -not (Test-Path -LiteralPath $ReleasesDir -PathType Container)) {
+    if ($Keep -lt 1 -or -not (Test-RegularDirectory -Path $ReleasesDir) -or
+        -not (Test-RegularDirectory -Path $CurrentReleaseDir)) {
         return
     }
 
-    $currentFullPath = [System.IO.Path]::GetFullPath($CurrentReleaseDir)
+    $currentFullPath = [System.IO.Path]::GetFullPath($CurrentReleaseDir).TrimEnd('\')
+    if ([IO.Path]::GetDirectoryName($currentFullPath) -ne [IO.Path]::GetFullPath($ReleasesDir).TrimEnd('\')) {
+        return
+    }
+    # Re-activating an older build does not update its timestamp. Reserve its slot first.
     $releaseDirs = Get-ChildItem -LiteralPath $ReleasesDir -Force -Directory -ErrorAction SilentlyContinue |
-        Where-Object { -not $_.Name.StartsWith(".staging.") -and -not $_.Name.StartsWith(".backup.") } |
-        Sort-Object LastWriteTimeUtc -Descending
-    $kept = 0
+        Where-Object { $_.FullName -ne $currentFullPath -and (Test-PrunableHerdrRelease -Directory $_) } |
+        Sort-Object LastWriteTimeUtc -Descending |
+        Select-Object -Skip ($Keep - 1)
     foreach ($dir in $releaseDirs) {
-        $dirFullPath = [System.IO.Path]::GetFullPath($dir.FullName)
-        if ($dirFullPath.Equals($currentFullPath, [System.StringComparison]::OrdinalIgnoreCase)) {
-            $kept += 1
-            continue
-        }
-        if ($kept -lt $Keep) {
-            $kept += 1
-            continue
-        }
         Remove-Item -LiteralPath $dir.FullName -Recurse -Force -ErrorAction SilentlyContinue
     }
 }
