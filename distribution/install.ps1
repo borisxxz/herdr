@@ -503,13 +503,18 @@ function Move-DirectoryWithRetry {
     }
 }
 
-function Remove-DirectoryWithRetry {
+function Remove-InstallArtifact {
     param(
+        [string]$ReleasesDir,
         [string]$Path,
         [int]$TimeoutMilliseconds = 5000
     )
 
     $fullPath = [System.IO.Path]::GetFullPath($Path)
+    if ([IO.Path]::GetDirectoryName($fullPath) -ne [IO.Path]::GetFullPath($ReleasesDir).TrimEnd('\') -or
+        [IO.Path]::GetFileName($fullPath) -notmatch '^\.(backup|staging)\.[0-9A-Za-z._-]+-x86_64-pc-windows-msvc\.[0-9a-f]{32}$') {
+        throw "Invalid temporary release path: $Path"
+    }
     $extendedPath = if ($fullPath.StartsWith("\\")) {
         "\\?\UNC\" + $fullPath.TrimStart([char]'\')
     } else {
@@ -518,11 +523,16 @@ function Remove-DirectoryWithRetry {
     $deadline = [DateTime]::UtcNow.AddMilliseconds($TimeoutMilliseconds)
     while (Test-Path -LiteralPath $Path) {
         try {
+            if (-not (Test-RegularDirectory -Path $ReleasesDir) -or
+                -not (Test-HerdrPackageLayout -Directory (Get-Item -LiteralPath $fullPath -Force))) {
+                Write-WarningStep "Kept $Path because its contents could not be identified as installer files. Inspect it before removing it."
+                return
+            }
             [System.IO.Directory]::Delete($extendedPath, $true)
             return
         } catch {
             if ([DateTime]::UtcNow -ge $deadline) {
-                Write-WarningStep "Herdr installed successfully but could not remove a temporary release backup at $Path."
+                Write-WarningStep "Could not clean up installer files at $Path. Inspect them before removing them."
                 return
             }
             Start-Sleep -Milliseconds 100
@@ -665,17 +675,6 @@ function Move-LegacyHerdrBinDirectory {
     return $true
 }
 
-function Remove-StaleInstallArtifacts {
-    param([string]$ReleasesDir)
-
-    if (-not (Test-Path -LiteralPath $ReleasesDir -PathType Container)) {
-        return
-    }
-
-    Get-ChildItem -LiteralPath $ReleasesDir -Force -Directory -Filter ".staging.*" -ErrorAction SilentlyContinue |
-        Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
-}
-
 function Test-PrunableHerdrRelease {
     param([System.IO.DirectoryInfo]$Directory)
 
@@ -685,6 +684,15 @@ function Test-PrunableHerdrRelease {
         return $false
     }
 
+    return ((Test-RegularFile -Path (Join-Path $Directory.FullName 'herdr.exe')) -and
+        (Test-HerdrPackageLayout -Directory $Directory))
+}
+
+function Test-HerdrPackageLayout {
+    param([System.IO.DirectoryInfo]$Directory)
+
+    # Partial extractions and incomplete backups can lack herdr.exe.
+    if ($Directory.Attributes -band [IO.FileAttributes]::ReparsePoint) { return $false }
     # Check each level before descending. Skip custom data and junctions.
     $layout = @{
         '' = @('herdr.exe', 'conpty', 'THIRD-PARTY-NOTICES')
@@ -696,7 +704,6 @@ function Test-PrunableHerdrRelease {
     $pending = [Collections.Generic.Stack[string]]::new()
     $pending.Push('')
     try {
-        if (-not (Test-RegularFile -Path (Join-Path $Directory.FullName 'herdr.exe'))) { return $false }
         while ($pending.Count) {
             $relative = $pending.Pop()
             $path = [IO.Path]::Combine($Directory.FullName, $relative)
@@ -912,7 +919,12 @@ New-Item -ItemType Directory -Force -Path $tempDir | Out-Null
 $userPathChanged = $false
 try {
     $userPathChanged = Invoke-WithInstallLock -LockPath $lockPath -Script {
-        Remove-StaleInstallArtifacts -ReleasesDir $releasesDir
+        if (-not (Test-Path -LiteralPath $releasesDir)) {
+            New-Item -ItemType Directory -Path $releasesDir | Out-Null
+        }
+        if (-not (Test-RegularDirectory -Path $releasesDir)) {
+            throw "Expected an ordinary releases directory at $releasesDir."
+        }
 
         if (-not (Test-HerdrReleaseComplete -ReleaseDir $releaseDir -Format $asset.Format)) {
             $downloadPath = if ($useLocalPackage) {
@@ -920,7 +932,6 @@ try {
             } else {
                 Join-Path $tempDir "herdr-download.$($asset.Format)"
             }
-            $stagingDir = Join-Path $releasesDir ".staging.$releaseName.$PID"
             if (-not $useLocalPackage) {
                 Write-Step "Downloading Herdr"
                 try {
@@ -939,34 +950,48 @@ try {
             }
             Test-FileDigest -Path $downloadPath -ExpectedDigest $asset.Sha256
 
-            if ($asset.Format -eq "zip") {
-                Expand-Archive -LiteralPath $downloadPath -DestinationPath $stagingDir
-            } else {
-                New-Item -ItemType Directory -Force -Path $stagingDir | Out-Null
-                Copy-Item -LiteralPath $downloadPath -Destination (Join-Path $stagingDir "herdr.exe")
-            }
-            if (-not (Test-HerdrReleaseComplete -ReleaseDir $stagingDir -Format $asset.Format)) {
-                throw "Downloaded Herdr package is incomplete or failed ConPTY verification."
-            }
-            $stagedHerdr = Join-Path $stagingDir "herdr.exe"
-            & $stagedHerdr --version *> $null
-            if ($LASTEXITCODE -ne 0) {
-                throw "Downloaded Herdr command failed verification: $stagedHerdr --version"
-            }
-            $backupDir = $null
-            if (Test-Path -LiteralPath $releaseDir) {
-                $backupDir = Join-Path $releasesDir ".backup.$releaseName.$([System.Guid]::NewGuid().ToString('N'))"
-                [System.IO.Directory]::Move($releaseDir, $backupDir)
-            }
+            # Never reuse a staging tree or sweep backups from earlier installations.
+            $stagingDir = Join-Path $releasesDir ".staging.$releaseName.$([guid]::NewGuid().ToString('N'))"
+            New-Item -ItemType Directory -Path $stagingDir | Out-Null
             try {
-                Move-DirectoryWithRetry -Source $stagingDir -Destination $releaseDir
-            } catch {
-                if ($null -ne $backupDir -and -not (Test-Path -LiteralPath $releaseDir)) {
-                    [System.IO.Directory]::Move($backupDir, $releaseDir)
+                if ($asset.Format -eq "zip") {
+                    Expand-Archive -LiteralPath $downloadPath -DestinationPath $stagingDir
+                } else {
+                    Copy-Item -LiteralPath $downloadPath -Destination (Join-Path $stagingDir "herdr.exe")
                 }
-                Write-WarningStep "Windows could not activate the downloaded release. Another process may have a package file open, such as antivirus or indexing. No incomplete release was activated. Run herdr update again."
-                throw
+                if (-not (Test-HerdrReleaseComplete -ReleaseDir $stagingDir -Format $asset.Format)) {
+                    throw "Downloaded Herdr package is incomplete or failed ConPTY verification."
+                }
+                $stagedHerdr = Join-Path $stagingDir "herdr.exe"
+                & $stagedHerdr --version *> $null
+                if ($LASTEXITCODE -ne 0) {
+                    throw "Downloaded Herdr command failed verification: $stagedHerdr --version"
+                }
+                $backupDir = $null
+                if (Test-Path -LiteralPath $releaseDir) {
+                    if (-not (Test-RegularDirectory -Path $releaseDir)) {
+                        throw "Refusing to replace a file or linked release at $releaseDir."
+                    }
+                    $backupDir = Join-Path $releasesDir ".backup.$releaseName.$([System.Guid]::NewGuid().ToString('N'))"
+                    [System.IO.Directory]::Move($releaseDir, $backupDir)
+                }
+                try {
+                    Move-DirectoryWithRetry -Source $stagingDir -Destination $releaseDir
+                    $stagingDir = $null
+                } catch {
+                    if ($null -ne $backupDir -and -not (Test-Path -LiteralPath $releaseDir)) {
+                        [System.IO.Directory]::Move($backupDir, $releaseDir)
+                    }
+                    Write-WarningStep "Windows could not activate the downloaded release. Another process may have a package file open, such as antivirus or indexing. No incomplete release was activated. Run herdr update again."
+                    throw
+                }
+            } finally {
+                if ($null -ne $stagingDir) {
+                    Remove-InstallArtifact -ReleasesDir $releasesDir -Path $stagingDir
+                }
             }
+        } else {
+            $backupDir = $null
         }
 
         $releaseHerdr = Join-Path $releaseDir "herdr.exe"
@@ -974,8 +999,9 @@ try {
         if ($LASTEXITCODE -ne 0) {
             throw "Installed Herdr command failed verification: $releaseHerdr --version"
         }
-        Get-ChildItem -LiteralPath $releasesDir -Force -Directory -Filter ".backup.$releaseName.*" -ErrorAction SilentlyContinue |
-            ForEach-Object { Remove-DirectoryWithRetry -Path $_.FullName }
+        if ($null -ne $backupDir) {
+            Remove-InstallArtifact -ReleasesDir $releasesDir -Path $backupDir
+        }
 
         Set-ManagedJunction -LinkPath $currentDir -TargetPath $releaseDir -ManagedTargetPrefix $releasesDir
         Set-ManagedJunction -LinkPath $visibleBinDir -TargetPath $releaseDir -ManagedTargetPrefix $standaloneRoot -AllowLegacyHerdrBinMigration $allowLegacyVisibleBinMigration

@@ -67,9 +67,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\distribution\install.ps1 `
 
 **`hmux` 分支安装脚本的旧版清理规则**（不改变已发布的压缩包）：`-Retain` 包含当前启用的版本。即使重新启用了磁盘上日期较早的版本，`-Retain 1` 也只保留它，`-Retain 3` 还保留按目录修改时间排序的另外两个受管版本。`-Retain 0` 跳过旧版清理。
 
-清理时只考虑带有 `herdr.exe` 且目录名和文件布局符合 Windows 安装包规则的旧版。无关目录、带 `herdr.portable` 或额外文件的目录、包含联接的目录会跳过，不占旧版名额。因此磁盘目录总数可能超过指定值。请将个人数据另行存放，此规则仅适用于旧版清理，不涵盖同名版本修复或临时目录回收。
+清理时只考虑带有 `herdr.exe` 且目录名和文件布局符合 Windows 安装包规则的旧版。无关目录、带 `herdr.portable` 或额外文件的目录、包含联接的目录会跳过，不占旧版名额。因此磁盘目录总数可能超过指定值。请将个人数据另行存放。
 
-维护者可在仓库根目录运行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows_install_retention_test.ps1`。测试使用独立临时目录并拦截安装器的删除命令，核对回退、保留名额和额外文件保护，不写注册表和用户 PATH。
+同名版本修复使用独立的 `.staging.*` 暂存目录。安装器只尝试清理本次失败的暂存目录，以及本次安装通过命令检查后对应的 `.backup.*` 备份。以前中断留下的目录会保留。遇到额外文件或内部联接时，安装器会保留整个目录并提示位置。此时原来的自定义文件可能位于备份中，请先检查并另存所需文件。版本根目录或 `releases` 本身是联接时不执行替换。
+
+维护者可在仓库根目录运行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows_install_retention_test.ps1`。测试使用独立临时目录，拦截旧版删除命令，并在合成目录上验证暂存与备份清理、保留名额和额外文件保护，不写注册表和用户 PATH。
 
 ### 2.2 Windows 便携版（一包两用，项目代码无需放进便携目录）
 

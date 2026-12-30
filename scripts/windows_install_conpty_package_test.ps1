@@ -349,7 +349,7 @@ try {
     }
 
     $previewManifest | Out-File -LiteralPath $previewManifestPath -Encoding utf8
-    $stagedConpty = Join-Path $releasesDir ".staging.$($releaseDir.Name).$PID\conpty\conpty.dll"
+    $stagingPattern = ".staging.$($releaseDir.Name).*"
 
     $transientLockState = @{ Handle = $null; Acquired = $false; Released = $false }
     $transientLockTimer = New-Object System.Timers.Timer
@@ -372,7 +372,7 @@ try {
     $lockStagedFileTransiently = {
         if (-not $transientLockState.Acquired) {
             $transientLockState.Handle = [System.IO.File]::Open(
-                $stagedConpty,
+                (Join-Path (Get-ChildItem -LiteralPath $releasesDir -Force -Directory -Filter $stagingPattern).FullName 'conpty\conpty.dll'),
                 [System.IO.FileMode]::Open,
                 [System.IO.FileAccess]::Read,
                 [System.IO.FileShare]::Read
@@ -413,7 +413,7 @@ try {
     $lockStagedFile = {
         if ($null -eq $lockState.Handle) {
             $lockState.Handle = [System.IO.File]::Open(
-                $stagedConpty,
+                (Join-Path (Get-ChildItem -LiteralPath $releasesDir -Force -Directory -Filter $stagingPattern).FullName 'conpty\conpty.dll'),
                 [System.IO.FileMode]::Open,
                 [System.IO.FileAccess]::Read,
                 [System.IO.FileShare]::Read
@@ -456,6 +456,15 @@ try {
         }
     }
 
+    # An old activation backup can be the only remaining copy of a release.
+    $oldArtifacts = @(
+        (Join-Path $releasesDir ".backup.$($releaseDir.Name).$([guid]::NewGuid().ToString('N'))"),
+        (Join-Path $releasesDir ".staging.$($releaseDir.Name).$PID")
+    )
+    foreach ($path in $oldArtifacts) {
+        New-Item -ItemType Directory -Path $path | Out-Null
+        New-Item -ItemType File -Path (Join-Path $path 'herdr.exe') | Out-Null
+    }
     & "$PSScriptRoot\..\distribution\install.ps1" `
         -Channel preview `
         -ManifestUrl $previewManifestUrl `
@@ -463,6 +472,12 @@ try {
         -ExpectedBuildId "installer-test"
     if (-not (Test-Path -LiteralPath (Join-Path $installDir "conpty\conpty.dll") -PathType Leaf)) {
         throw "installer did not repair an incomplete release"
+    }
+
+    foreach ($path in $oldArtifacts) {
+        if (-not (Test-Path -LiteralPath (Join-Path $path 'herdr.exe') -PathType Leaf)) {
+            throw "installer removed a previous installation artifact at $path"
+        }
     }
 
     $x64HostDir = Join-Path $releaseDir.FullName "conpty\x64"
