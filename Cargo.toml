@@ -34,7 +34,7 @@ ghostty-vt = { path = "crates/ghostty-vt" }
 base64 = "0.22.1"
 bincode = { version = "2", features = ["serde"] }
 bytes = "1"
-clap = { version = "4.5", default-features = false, features = ["std", "help", "usage"] }
+clap = { version = "4.5", default-features = false, features = ["std", "help", "usage", "error-context", "string"] }
 clap_complete = "4.5"
 cosmic-text = { version = "0.19", optional = true }
 crossterm = "0.29"
@@ -54,6 +54,7 @@ softbuffer = { version = "0.4", optional = true }
 time = { version = "0.3.47", features = ["formatting"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "process", "io-util", "signal"] }
 toml = "0.8"
+toml_edit = "0.22"
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 unicode-width = "0.2"
@@ -63,6 +64,9 @@ winit = { version = "0.30", optional = true }
 
 [patch.crates-io]
 portable-pty = { path = "vendor/portable-pty" }
+
+[target.'cfg(unix)'.dependencies]
+signal-hook = "0.3"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # logind's delay inhibitor lets the server save before host shutdown kills panes.
@@ -92,6 +96,7 @@ windows-sys = { version = "0.61.2", features = [
     "Win32_System_LibraryLoader",
     "Win32_System_Ole",
     "Win32_System_Pipes",
+    "Win32_System_Power",
     "Win32_System_Registry",
     "Win32_System_StationsAndDesktops",
     "Win32_System_SystemInformation",

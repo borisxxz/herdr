@@ -785,3 +785,26 @@ fn language_pick_is_not_shown_again_once_it_is_answered() {
         state.overlay
     );
 }
+
+#[test]
+fn compact_language_picker_keeps_choices_and_confirm_separate_after_resize() {
+    let (_ui_lang, _lang_lock) = language_only();
+    let file = TempFile(temp_path("compact-picker"));
+    let mut state = picking_state(file.0.clone());
+    state.set_snapshot(Box::new(snapshot()));
+    state.set_pane_surface(surface());
+    for (width, height) in [(96, 24), (24, 9), (40, 8), (96, 24)] {
+        let frame = state.compose(width, height).expect("language picker");
+        let choices = &state.hits.onboarding_language_rows;
+        assert_eq!(choices.len(), 2, "{width}x{height}");
+        assert!(choices[0].0.bottom() <= choices[1].0.y);
+        assert!(choices[1].0.bottom() <= state.hits.overlay_primary.y);
+        assert!(state.hits.overlay_primary.width > 0);
+        assert!(state.hits.overlay_primary.bottom() <= height);
+        let text = frame_text(&frame);
+        assert!(
+            text.contains("English") && text.contains("简体中文"),
+            "{text}"
+        );
+    }
+}

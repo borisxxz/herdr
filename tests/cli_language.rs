@@ -786,3 +786,37 @@ fn config_reset_keys_handles_utf8_bom_and_removes_first_keys_table() {
     );
     assert_eq!(parsed["ui"]["mode"].as_str(), Some("tui"));
 }
+
+#[test]
+fn workspace_projection_keeps_localized_help_and_stable_subcommands() {
+    let config = CliLanguageConfig::new();
+    for (lang, title, list) in [
+        ("zh", "通过套接字 API 管理工作区", "列出工作区"),
+        (
+            "en",
+            "Manage workspaces over the socket API",
+            "List workspaces",
+        ),
+    ] {
+        let result = config.run(lang, &["workspace", "--help"]);
+        assert!(result.status.success(), "{}", stderr(&result));
+        let help = stdout(&result);
+        assert!(
+            help.contains(title) && help.contains("list") && help.contains(list),
+            "{help}"
+        );
+    }
+}
+
+#[test]
+fn projected_agent_options_use_localized_footer() {
+    let result = CliLanguageConfig::new().run("zh", &["agent", "wait", "--help"]);
+    assert!(result.status.success(), "{}", stderr(&result));
+    let help = stdout(&result);
+    assert!(
+        help.contains("不带 --until 时，匹配 idle、done 或 blocked。")
+            && help.contains("不带 --timeout 时会无限期等待。")
+            && help.contains("要匹配的状态；重复指定可匹配多个状态"),
+        "{help}"
+    );
+}

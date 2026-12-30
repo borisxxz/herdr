@@ -175,7 +175,7 @@ impl ConfigEdit<'_> {
 fn update_file_at_checked(
     path: &std::path::Path,
     description: &str,
-    update: impl FnOnce(&str) -> String,
+    update: impl FnOnce(&str) -> Result<String, String>,
     verify: Option<impl FnOnce(&toml::Table, &toml::Table) -> bool>,
 ) -> Result<(), String> {
     // A description names the setting inside a message shown by the settings
@@ -203,7 +203,7 @@ fn update_file_at_checked(
             &[&description, &error.to_string()],
         )
     })?;
-    let updated = update(&content);
+    let updated = update(&content)?;
     let parsed = toml::from_str::<toml::Table>(&updated).map_err(|error| {
         crate::i18n::trf(
             "failed to save {0}: {1}",
@@ -231,6 +231,14 @@ pub(crate) fn update_file_at(
     description: &str,
     update: impl FnOnce(&str) -> String,
 ) -> Result<(), String> {
+    try_update_file_at(path, description, |content| Ok(update(content)))
+}
+
+pub(crate) fn try_update_file_at(
+    path: &std::path::Path,
+    description: &str,
+    update: impl FnOnce(&str) -> Result<String, String>,
+) -> Result<(), String> {
     update_file_at_checked(
         path,
         description,
@@ -243,7 +251,7 @@ pub(crate) fn write_edit(edit: ConfigEdit<'_>) -> Result<(), String> {
     update_file_at_checked(
         &super::config_path(),
         edit.description(),
-        |content| edit.apply(content),
+        |content| Ok(edit.apply(content)),
         Some(|before: &toml::Table, after: &toml::Table| edit.matches_expected_edit(before, after)),
     )
 }

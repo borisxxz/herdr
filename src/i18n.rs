@@ -1057,6 +1057,7 @@ fn zh_lookup(en: &str) -> Option<&'static str> {
         "Manage stable and preview update channels" => "管理稳定与预览更新通道",
         "Print the configured update channel" => "显示已配置的更新通道",
         "Choose the update channel" => "选择更新通道",
+        "Hand off live panes to a new local server" => "将运行中的窗格移交给新的本地服务",
         "Run or control the headless server" => "运行或控制无界面服务",
         "Stop the running server" => "停止正在运行的服务",
         "Reload config in the running server" => "让正在运行的服务重载配置",
@@ -4104,16 +4105,36 @@ mod tests {
     /// Test code is skipped: it may look up keys on purpose.
     fn literal_keys_in_production_source() -> Vec<(std::path::PathBuf, String)> {
         let call = literal_translation_call();
+        // The shared projection translates these strings when building the clap tree.
+        let binding = regex::Regex::new(r#"(?:\babout:|\.help\(|\bleaf!\(\s*"[^"]+",|\bleaf\(\s*"[^"]+",[^,]+,)\s*"((?:[^"\\]|\\(?:.|\n))*)""#)
+            .expect("valid regex");
+        let mut binding_count = 0;
         let mut keys = Vec::new();
         for path in source_files() {
             if is_test_path(&path) {
                 continue;
             }
             let production = without_test_modules(&source_text(&path));
+            let relative = source_relative(&path);
+            if relative.starts_with("cli") && relative.to_string_lossy().ends_with("bindings.rs") {
+                for caps in binding.captures_iter(&production) {
+                    keys.push((relative.clone(), unescape_rust_string(&caps[1])));
+                    binding_count += 1;
+                }
+            }
             for caps in call.captures_iter(&production) {
                 keys.push((source_relative(&path), unescape_rust_string(&caps[1])));
             }
         }
+        assert!(
+            binding_count >= 75,
+            "CLI binding keys scanned: {binding_count}"
+        );
+        assert!(
+            keys.len() - binding_count >= 1718,
+            "direct keys scanned: {}",
+            keys.len() - binding_count
+        );
         keys
     }
 
@@ -4122,19 +4143,8 @@ mod tests {
     #[test]
     fn every_literal_translation_key_has_a_chinese_entry() {
         let keys = literal_keys_in_production_source();
-        // A scan that stops early still finds a Chinese entry for every
-        // key it did see, so the number of keys seen is checked as well.
-        // The floor counts occurrences and leaves no slack, so that keys lost from
-        // a small file are noticed as well; update it whenever the number changes.
-        // It went down to 1616 when the startup error call sites in src/main.rs began
-        // to share one function, and down to 1610 when the machine error call sites
-        // in src/cli/machine.rs and src/cli/target.rs began to share one function.
-        // It went up to 1614 after later batches added keys.
-        // It went up to 1981 when the hints and errors of the update command were connected.
-        // It went up to 1982 when help_log_paths_summary joined the table.
-        // It went up to 1985 for the stop-server confirmation dialog and preview-channel guard.
-        // It went up to 2011 when `channel set` semantic verification diagnostic was added.
-        assert!(keys.len() >= 2011, "literal keys scanned: {}", keys.len());
+        // The CLI projection replaced repeated help and usage call sites with
+        // shared bindings. Check the two sources independently in the scanner.
         let mut missing = keys
             .into_iter()
             .filter(|(_, key)| zh_lookup(key).is_none())
@@ -4199,7 +4209,9 @@ mod tests {
         );
         // The test module of this file holds a string literal with a closing brace
         // at the start of one of its lines. That brace used to end the module early.
-        assert!(production_text("remote/attach.rs").lines().count() < 4000);
+        let attach = production_text("remote/attach.rs");
+        assert!(attach.contains("fn sanitize_path_component("));
+        assert!(!attach.contains("fn setup_note_line_keeps_the_upstream_sentence("));
         // Both files hold production code after their last test module.
         for (file, code) in [
             ("integration/config_file.rs", "fn check_config_target"),

@@ -41,6 +41,8 @@ pub use self::{
 #[cfg(windows)]
 pub(crate) use self::io::is_portable_install;
 pub(crate) use self::keybinds::parse_key_combo;
+#[cfg(any(windows, test))]
+pub(crate) use self::write::try_update_file_at;
 pub(crate) use self::write::{update_file_at, write_edit, ConfigEdit, ConfigSnapshot};
 pub(crate) use self::{
     io::remove_toml_table_path,
