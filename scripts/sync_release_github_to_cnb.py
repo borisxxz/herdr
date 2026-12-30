@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Mirror release assets byte-for-byte from GitHub Releases to CNB Releases.
+"""Verify release parity, or explicitly mirror a verified native distribution.
 
 Usage examples:
     python3 scripts/sync_release_github_to_cnb.py --tag v0.10.7 --verify-only
     python3 scripts/sync_release_github_to_cnb.py --tag v0.10.7 --dry-run
-    python3 scripts/sync_release_github_to_cnb.py --tag v0.10.8 --create-missing-release
+    python3 scripts/sync_release_github_to_cnb.py --tag TAG --publish-verified DIST --create-missing-release
 
 Credentials are resolved in memory from GITHUB_TOKEN / CNB_TOKEN environment
 variables first, falling back to `git credential fill` for github.com and
@@ -152,7 +152,7 @@ def validate_source_assets(tag: str, assets: list[dict]) -> dict[str, str]:
     if set(digests) != expected:
         raise ValueError(f"missing or unexpected release assets: {sorted(expected ^ set(digests))}")
     sizes = {asset["name"]: int(asset["size"]) for asset in assets}
-    if any(asset.get("state", "uploaded") != "uploaded" or sizes[asset["name"]] <= 0 for asset in assets):
+    if any(asset.get("state") != "uploaded" or sizes[asset["name"]] <= 0 for asset in assets):
         raise ValueError("empty or unfinished GitHub release asset")
     for name in names:
         sidecar = companion(name)
@@ -204,6 +204,32 @@ def validate_release_source(tag: str, commit: str, digests: dict[str, str]) -> N
         raise ValueError(f"tag {tag} differs from the source version {release.version}")
     windows, = policy.archive_names(release.version, "windows")
     policy.check_published_windows_digest(source, release, digests[windows])
+
+
+def verify_native_distribution(commit: str, directory: pathlib.Path, digests: dict[str, str]) -> None:
+    """Bind every GitHub asset to the same native batch, including existing pairs."""
+    errors = policy.verify_set(commit, directory)
+    if errors:
+        raise ValueError("native release verification failed: " + ", ".join(errors))
+    for name, digest in digests.items():
+        if policy.conpty.sha256_file(directory / name) != digest:
+            raise ValueError(f"GitHub asset differs from the verified native distribution: {name}")
+
+
+def release_snapshot(release: Optional[dict], *, github: bool) -> Optional[tuple]:
+    """Compare write-relevant fields only. Download counters may change."""
+    if release is None:
+        return None
+    if not release.get("id"):
+        raise ValueError("missing release ID")
+    # CNB may omit status fields. Do not populate a known draft or prerelease.
+    if not github and any(release.get(key, False) is not False for key in ("draft", "prerelease")):
+        raise ValueError("unexpected CNB release status")
+    assets = release.get("assets") or []
+    digests = release_digests(assets, github=github)
+    files = sorted((a["name"], a["size"], digests[a["name"]], a.get("state")) for a in assets)
+    return (release["id"], release["tag_name"], release.get("draft"), release.get("prerelease"),
+            release.get("name"), release.get("body"), files)
 
 
 def verify_downloaded_sha256_pairs(
@@ -396,7 +422,8 @@ def verify_sha256_parity_anonymously(
 
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Sync release assets byte-for-byte from GitHub Releases to CNB Releases."
+        description="Verify release parity by default. Write only with an explicitly verified native distribution.",
+        allow_abbrev=False,
     )
     parser.add_argument("--tag", required=True, help="Release tag name, e.g. v0.10.7")
     parser.add_argument(
@@ -406,19 +433,28 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument(
         "--create-missing-release",
         action="store_true",
-        help="Create the CNB Release from GitHub metadata if it does not exist yet",
+        help="Allow --publish-verified to create the CNB Release if it does not exist yet",
     )
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--publish-verified", type=pathlib.Path, metavar="DIST",
+        help="Authorize writing missing CNB assets after verifying five pairs and three native reports in DIST",
+    )
+    mode.add_argument(
         "--dry-run",
         action="store_true",
         help="Inspect asset diff without downloading or uploading anything",
     )
-    parser.add_argument(
+    mode.add_argument(
         "--verify-only",
         action="store_true",
         help="Verify asset names, sizes, provider SHA-256 digests, and published checksum files",
     )
     args = parser.parse_args(argv)
+    needs_write = args.publish_verified is not None
+    if args.create_missing_release and not needs_write:
+        parser.error("--create-missing-release requires --publish-verified DIST")
+    verify_only = not (needs_write or args.dry_run)
 
     if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(?:[+-][0-9A-Za-z.+-]+)?", args.tag):
         raise ValueError("expected a version tag, for example v0.10.7")
@@ -426,7 +462,6 @@ def main(argv: Optional[List[str]] = None) -> int:
         if "/" not in repo or any(not re.fullmatch(r"[\w.-]+", part) or part in (".", "..")
                                   for part in repo.split("/")):
             raise ValueError("expected a repository path, for example owner/repo")
-    needs_write = not (args.dry_run or args.verify_only)
     gh_token = resolve_token("GITHUB_TOKEN", "github.com", required=False)
     cnb_token = resolve_token("CNB_TOKEN", "cnb.cool", required=needs_write)
 
@@ -434,12 +469,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     if gh_rel.get("tag_name") != args.tag:
         raise ValueError("unexpected GitHub release tag")
     gh_digests = validate_source_assets(args.tag, gh_rel.get("assets") or [])
+    if needs_write and (gh_rel.get("draft") is not False or gh_rel.get("prerelease") is not False):
+        raise ValueError("expected an explicitly published, non-prerelease GitHub release")
     commit = common_commit(args.github_repo, args.cnb_repo, args.tag)
     validate_release_source(args.tag, commit, gh_digests)
+    if needs_write:
+        verify_native_distribution(commit, args.publish_verified, gh_digests)
     cnb_rel = fetch_cnb_release(args.cnb_repo, args.tag, cnb_token)
 
     if cnb_rel is None:
-        if args.verify_only:
+        if verify_only:
             print(f"ERROR: CNB release {args.tag} does not exist", file=sys.stderr)
             return 1
         if args.dry_run:
@@ -478,7 +517,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             )
         return 1
 
-    if args.verify_only:
+    if verify_only:
         if plan.to_upload:
             print(f"ERROR: missing on CNB: {', '.join(plan.to_upload)}", file=sys.stderr)
             return 1
@@ -501,6 +540,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     assert cnb_token is not None
+    original_source = release_snapshot(gh_rel, github=True)
+    original_target = release_snapshot(cnb_rel, github=False)
 
     with tempfile.TemporaryDirectory(prefix="herdr-sync-") as tmp:
         tmp_dir = pathlib.Path(tmp)
@@ -530,8 +571,20 @@ def main(argv: Optional[List[str]] = None) -> int:
             verify_sha256_parity_anonymously(args.github_repo, args.cnb_repo, args.tag, existing)
         if common_commit(args.github_repo, args.cnb_repo, args.tag) != commit:
             raise ValueError(f"release tag {args.tag} moved during verification")
+        # Release state and assets can change without moving either Git tag.
+        # Re-read both sides before the first write, including a missing target.
+        current_source = fetch_github_release(args.github_repo, args.tag, gh_token)
+        if (current_source.get("draft") is not False or current_source.get("prerelease") is not False
+                or release_snapshot(current_source, github=True) != original_source):
+            raise ValueError("GitHub release changed during verification")
+        current_target = fetch_cnb_release(args.cnb_repo, args.tag, cnb_token)
+        if release_snapshot(current_target, github=False) != original_target:
+            raise ValueError("CNB release changed during verification")
         if cnb_rel is None:
             cnb_rel = create_cnb_release(args.cnb_repo, gh_rel, cnb_token)
+            if cnb_rel.get("tag_name") != args.tag:
+                raise ValueError("unexpected created CNB release tag")
+            release_snapshot(cnb_rel, github=False)
             print(f"Created CNB release {args.tag} (id={cnb_rel['id']})")
         cnb_release_id = str(cnb_rel["id"])
         for name in plan.to_upload:

@@ -5,10 +5,11 @@ import pathlib
 import subprocess
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import patch
 
 from scripts import sync_release_github_to_cnb as sync
+from scripts import test_hmux_verify_set as fixtures
 from scripts.sync_release_github_to_cnb import (
     parse_git_credential_output,
     parse_sha256_text,
@@ -42,7 +43,7 @@ class SyncReleaseGithubToCnbTests(unittest.TestCase):
             for assets in ([], [{"name": "package.zip", "digest": "sha256:" + "a" * 64}]):
                 source.return_value = {"tag_name": "v0.10.8", "assets": assets}
                 with self.assertRaisesRegex(ValueError, "missing or unexpected release assets"):
-                    sync.main(["--tag", "v0.10.8", "--create-missing-release"])
+                    sync.main(["--tag", "v0.10.8", "--publish-verified", "unused", "--create-missing-release"])
             create.assert_not_called()
 
     def test_checksum_text_must_identify_the_archive_reported_by_both_hosts(self):
@@ -114,30 +115,26 @@ class SyncReleaseGithubToCnbTests(unittest.TestCase):
         self.assertIsNone(parse_git_credential_output("protocol=https\nhost=cnb.cool\n"))
 
 
-class OfflineReleaseTests(unittest.TestCase):
+class OfflineReleaseTests(fixtures.ReleaseFixtures, unittest.TestCase):
     """Only simulated providers and Git responses, including the write paths."""
 
-    tag = "v0.10.8"
-    sha = "a" * 40
-    windows = "herdr-v0.10.8-windows-x86_64.zip"
+    tag = "v" + fixtures.VERSION
+    windows = fixtures.WINDOWS
 
     def setUp(self):
-        self.files = {}
-        for suffix in ("linux-x86_64.tar.gz", "linux-x86_64-cli-musl.tar.gz",
-                       "macos-aarch64.tar.gz", "macos-x86_64.tar.gz", "windows-x86_64.zip"):
-            name = f"herdr-{self.tag}-{suffix}"
-            payload = f"fixture {name}".encode()
-            self.files[name] = payload
-            newline = b"\r\n" if name == self.windows else b"\n"
-            self.files[name + ".sha256"] = hashlib.sha256(payload).hexdigest().encode() + b"  " + name.encode() + newline
-        self.pin = hashlib.sha256(self.files[self.windows]).hexdigest()
-        self.github = {"tag_name": self.tag, "assets": [self.asset(n, github=True) for n in self.files]}
+        self.sha = self.commit
+        self.dist = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.files = {p.name: p.read_bytes() for p in self.base.iterdir() if p.suffix != ".json"}
+        for p in self.base.iterdir():
+            (self.dist / p.name).write_bytes(p.read_bytes())
+        self.github = {"id": 42, "tag_name": self.tag, "draft": False, "prerelease": False,
+                       "assets": [self.asset(n, github=True) for n in self.files]}
         self.cnb = None
         self.writes = []
         self.downloads = []
         self.local_tag = self.sha
-        self.feed = {"version": "0.10.7", "releases": {"0.10.8": {"sha256": {"windows-x86_64": self.pin}}}}
-        self.source = sync.policy.Release("0.10.8", {}, self.pin, "f" * 64)
+        self.feed = fixtures.manifest("0.10.7", "0" * 64, self.pin)
+        self.source = self.release
         self.tags = [self.sha] * 4
         self.enterContext(redirect_stdout(io.StringIO()))
         self.enterContext(patch.object(sync, "resolve_token", return_value="unused"))
@@ -209,11 +206,11 @@ class OfflineReleaseTests(unittest.TestCase):
 
     def expect_no_write(self, reason):
         with self.assertRaisesRegex((ValueError, RuntimeError), reason):
-            self.run_sync("--create-missing-release")
+            self.run_sync("--publish-verified", str(self.dist), "--create-missing-release")
         self.assertEqual(self.writes, [])
 
     def test_backfill_all_five_pairs_without_promoting_to_latest(self):
-        self.assertEqual(self.run_sync("--create-missing-release"), 0)
+        self.assertEqual(self.run_sync("--publish-verified", str(self.dist), "--create-missing-release"), 0)
         self.assertEqual(self.remote.call_count, 4)
         self.assertEqual(self.writes[0]["make_latest"], "false")
         self.assertEqual(self.writes[0]["tag_name"], self.tag)
@@ -227,9 +224,65 @@ class OfflineReleaseTests(unittest.TestCase):
                 self.downloads.clear()
                 self.cnb = {"tag_name": self.tag, "id": 7,
                             "assets": [self.asset(k) for k in self.files if k != missing]}
-                self.assertEqual(self.run_sync(), 0)
+                self.assertEqual(self.run_sync("--publish-verified", str(self.dist)), 0)
                 self.assertEqual(self.writes, [missing])
                 self.assertEqual(sorted(self.downloads), [self.windows, self.windows + ".sha256"])
+
+    def test_default_is_read_only_and_ambiguous_write_flags_fail_before_lookup(self):
+        self.cnb = {"tag_name": self.tag, "id": 7, "assets": []}
+        with redirect_stderr(io.StringIO()):
+            self.assertEqual(self.run_sync(), 1)
+            calls = self.remote.call_count
+            for options in (("--create-missing-release",), ("--pub", str(self.dist)),
+                            ("--publish-verified", str(self.dist), "--verify-only"),
+                            ("--dry-run", "--publish-verified", str(self.dist))):
+                with self.subTest(options=options), self.assertRaises(SystemExit) as stopped:
+                    self.run_sync(*options)
+                self.assertEqual(stopped.exception.code, 2)
+                self.assertEqual(self.remote.call_count, calls)
+        self.assertEqual(self.writes, [])
+        self.assertEqual(self.downloads, [])
+
+    def test_unpublished_or_unknown_github_status_stops_mirroring(self):
+        for field in ("draft", "prerelease"):
+            for value in (True, None, "false", 0):
+                self.github[field] = value
+                self.expect_no_write("explicitly published")
+            del self.github[field]
+            self.expect_no_write("explicitly published")
+            self.github[field] = False
+
+    def test_known_cnb_drafts_and_prereleases_reject_mirroring(self):
+        for field in ("draft", "prerelease"):
+            self.cnb = {"id": 7, "tag_name": self.tag, "assets": [], field: True}
+            self.expect_no_write("CNB release status")
+        self.assertEqual(self.downloads, [])
+
+    def test_native_reports_must_pass_for_the_exact_commit_even_on_partial_repair(self):
+        self.cnb = {"tag_name": self.tag, "id": 7, "assets": [self.asset(self.windows)]}
+        report = self.dist / "macos.json"
+        data = json.loads(report.read_bytes())
+        report.unlink()
+        self.expect_no_write("missing: macos.json")
+        report.write_text(json.dumps(dict(data, commit=self.other)))
+        self.expect_no_write("wrong commit")
+        self.tags = [self.sha] * 2
+        data["checks"]["unit"] = False
+        report.write_text(json.dumps(data))
+        self.expect_no_write("missing or failed checks")
+        self.assertEqual(self.downloads, [])
+
+    def test_github_must_match_every_verified_byte_including_sidecars_and_existing_pairs(self):
+        name = fixtures.ARM
+        original = self.files[name]
+        for payload in (original + b"other", original):
+            self.files[name] = payload
+            self.files[name + ".sha256"] = f"{hashlib.sha256(payload).hexdigest()}  {name}\r\n".encode()
+            self.github["assets"] = [self.asset(k, github=True) for k in self.files]
+            self.cnb = {"tag_name": self.tag, "id": 7,
+                        "assets": [self.asset(name), self.asset(name + ".sha256")]}
+            self.expect_no_write("differs from the verified native distribution")
+        self.assertEqual(self.downloads, [])
 
     def test_missing_different_or_moved_git_tags_prevent_writes(self):
         for tags in ([None], [self.sha, None], [self.sha, "c" * 40],
@@ -237,6 +290,24 @@ class OfflineReleaseTests(unittest.TestCase):
             with self.subTest(tags=tags):
                 self.tags = list(tags)
                 self.expect_no_write("cannot resolve|different commits|moved")
+
+    def test_release_changes_during_download_stop_writes_even_if_tags_do_not_move(self):
+        changed_asset = dict(self.github["assets"][0], digest="sha256:" + "f" * 64)
+        for change in ({"draft": True}, {"prerelease": True}, {"tag_name": "v0.10.8"},
+                       {"id": 43}, {"assets": [changed_asset, *self.github["assets"][1:]]}):
+            self.tags = [self.sha] * 4
+            with self.subTest(change=change), patch.object(
+                sync, "fetch_github_release", side_effect=[self.github, dict(self.github, **change)]
+            ):
+                self.expect_no_write("GitHub release changed")
+        target = {"id": 7, "tag_name": self.tag, "assets": []}
+        for before, after in ((None, target), (target, None), (target, dict(target, id=8)),
+                              (target, dict(target, assets=[self.asset(self.windows)]))):
+            self.tags = [self.sha] * 4
+            with self.subTest(before=before, after=after), patch.object(
+                sync, "fetch_cnb_release", side_effect=[before, after]
+            ):
+                self.expect_no_write("CNB release changed")
 
     def test_mismatched_source_and_local_tag(self):
         self.local_tag = "d" * 40
@@ -246,17 +317,17 @@ class OfflineReleaseTests(unittest.TestCase):
         self.expect_no_write("source version")
 
     def test_reject_wrong_release_names(self):
-        self.github["tag_name"] = "v0.10.9"
+        self.github["tag_name"] = "v0.10.8"
         self.expect_no_write("GitHub release tag")
         self.github["tag_name"] = self.tag
         self.cnb = {"tag_name": "v0.10.7", "assets": []}
         self.expect_no_write("CNB release tag")
 
     def test_validate_both_tag_and_later_registered_windows_hashes(self):
-        self.source = sync.policy.Release("0.10.8", {}, "2" * 64, None)
+        self.source = sync.policy.Release(fixtures.VERSION, {}, "2" * 64, None)
         self.expect_no_write("Windows pin")
-        self.source = sync.policy.Release("0.10.8", {}, None, None)
-        self.feed["releases"]["0.10.8"]["sha256"]["windows-x86_64"] = "3" * 64
+        self.source = sync.policy.Release(fixtures.VERSION, {}, None, None)
+        self.feed["releases"][fixtures.VERSION]["sha256"]["windows-x86_64"] = "3" * 64
         self.expect_no_write("Windows pin")
 
     def test_reject_partial_wrong_version_and_unexpected_pairs(self):

@@ -43,6 +43,22 @@ class GitBashTests(unittest.TestCase):
 
 
 class HmuxReleaseWorkflow(GitBashTests):
+    def test_only_explicit_full_builds_from_hmux_can_create_drafts(self):
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        build, draft = workflow.split("  github-draft:\n")
+        self.assertNotIn("contents: write", build)
+        self.assertEqual(workflow.count("contents: write"), 1)
+        condition = draft.split("    if: >-\n", 1)[1].split("    concurrency:", 1)[0]
+        self.assertEqual(" ".join(condition.split()), (
+            "github.repository == 'borisxxz/herdr' && github.event_name == 'workflow_dispatch' && "
+            "github.ref == 'refs/heads/hmux' && inputs.upload_to_release && "
+            "inputs.tag_name != '' && inputs.target_filter == ''"
+        ))
+        self.assertIn("group: hmux-draft-${{ needs.plan.outputs.tag }}", draft)
+        self.assertNotIn("gh release upload", workflow)
+        self.assertNotIn("gh release edit", workflow)
+        self.assertNotIn("--clobber", workflow)
+
     def test_release_label_matches_source_before_packaging(self):
         script = step_script("Resolve release label")
         cases = [
@@ -173,14 +189,20 @@ class HmuxPublishWorkflow(fixtures.ReleaseFixtures, GitBashTests):
         return subprocess.run([self.bash, "--noprofile", "--norc", "-c", script],
                               cwd=self.work, text=True, capture_output=True, timeout=25, env=env)
 
-    def publish(self, assets=None, *, commit=None, tag=None, remote_tag=None, error="release not found"):
+    def publish(self, assets=None, *, commit=None, tag=None, remote_tag=None, error="release not found",
+                status=None, partial_output=""):
         # Exercise the actual Bash step. Only gh is stubbed, even on failure.
         stub = r"""
         python3() { [[ -z "${GH_TOKEN:-}" ]] || return 99; "$PYTHON" "$@"; }
         gh() {
           case "$1 $2" in
             "release view")
-              if [[ ! -f remote.json ]]; then echo "$LOOKUP_ERROR" >&2; return 1; fi
+              [[ "$6 $7" == "--json tagName,isDraft,isPrerelease,assets" ]] || exit 98
+              if [[ ! -f remote.json ]]; then
+                printf '%s' "$PARTIAL_OUTPUT"
+                printf '%s\n' "$LOOKUP_ERROR" >&2
+                return 1
+              fi
               cat remote.json ;;
             "release upload"|"release create") echo "$2 ${*:3}" >> writes ;;
             *) exit 99 ;;
@@ -193,8 +215,11 @@ class HmuxPublishWorkflow(fixtures.ReleaseFixtures, GitBashTests):
         if assets is None:
             remote.unlink(missing_ok=True)
         else:
-            remote.write_text(json.dumps({"tagName": remote_tag or self.tag, "assets": assets}), encoding="ascii")
-        result = self.shell(stub + step_script("Upload missing assets to GitHub Release"),
+            if status is None:
+                status = {"isDraft": True, "isPrerelease": False}
+            remote.write_text(json.dumps({"tagName": remote_tag or self.tag, "assets": assets, **status}),
+                              encoding="ascii")
+        result = self.shell(stub + step_script("Create or verify draft"), PARTIAL_OUTPUT=partial_output,
                             LOOKUP_ERROR=error, BUILD_COMMIT=commit or self.commit, TAG=tag or self.tag)
         return result, written.read_text().splitlines() if written.exists() else []
 
@@ -234,11 +259,27 @@ class HmuxPublishWorkflow(fixtures.ReleaseFixtures, GitBashTests):
         self.rejected("build version", [], tag="v0.10.8")
         self.rejected("unexpected GitHub Release tag", [], remote_tag="v0.10.8")
         self.rejected("HTTP 503", error="HTTP 503")
+        self.rejected("HTTP 503", error="release not found\nHTTP 503")
+        self.rejected("release not found", partial_output="{}")
+
+    def test_published_prerelease_and_ambiguous_release_states_never_write(self):
+        for status in (
+            {}, {"isDraft": True}, {"isPrerelease": False},
+            {"isDraft": False, "isPrerelease": False}, {"isDraft": False, "isPrerelease": True},
+            {"isDraft": True, "isPrerelease": True}, {"isDraft": "true", "isPrerelease": False},
+            {"isDraft": 1, "isPrerelease": False}, {"isDraft": None, "isPrerelease": False},
+            {"isDraft": True, "isPrerelease": 0},
+        ):
+            with self.subTest(status=status):
+                self.rejected("unpublished GitHub draft", [], status=status)
+        self.rejected("unpublished GitHub draft", [self.asset(p.name) for p in self.dist.iterdir()],
+                      status={"isDraft": False, "isPrerelease": False})
 
     def test_draft_requires_all_five_pairs_and_an_existing_tag(self):
         result, writes = self.publish()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(writes), 1)
+        self.assertTrue(writes[0].startswith(f"create {self.tag} "))
         self.assertIn("--draft --verify-tag", writes[0])
         for path in self.dist.iterdir():
             self.assertIn("all-artifacts/" + path.name, writes[0])
@@ -252,7 +293,7 @@ class HmuxPublishWorkflow(fixtures.ReleaseFixtures, GitBashTests):
         self.shell('git update-ref -d "refs/tags/$TAG"', TAG=self.tag).check_returncode()
         self.rejected("refs/tags/")
 
-    def test_backfill_checks_the_workflow_commits_registration_too(self):
+    def test_draft_checks_the_workflow_commits_registration_too(self):
         self.shell('git update-ref HEAD "$LATER"', LATER=self.later).check_returncode()
         self.rejected("Windows pin mismatch", [])
 
@@ -272,10 +313,11 @@ class HmuxPublishWorkflow(fixtures.ReleaseFixtures, GitBashTests):
         self.rejected("original build", [self.asset(self.win)])
         for end in ("\n", "\r\n"):
             pair = [self.asset(self.win), self.asset(checksum, f"{self.pin}  {self.win}{end}".encode())]
-            result, writes = self.publish(pair)
+            self.rejected("incomplete GitHub draft", pair)
+            result, writes = self.publish(pair + [self.asset(p.name) for p in self.dist.iterdir()
+                                                  if p.name not in (self.win, checksum)])
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(len(writes), 8)
-            self.assertTrue(all("windows-" not in line for line in writes))
+            self.assertEqual(writes, [])
 
     def test_complete_pairs_require_matching_remote_checksums_and_pins(self):
         side = self.win + ".sha256"
@@ -293,12 +335,13 @@ class HmuxPublishWorkflow(fixtures.ReleaseFixtures, GitBashTests):
         self.rejected("duplicate", [self.asset(self.win)] * 2)
         self.rejected("unexpected GitHub asset", [self.asset("other.zip", wrong)])
 
-    def test_retry_repairs_only_matching_halves_and_checks_local_assets_before_writing(self):
+    def test_existing_drafts_only_allow_verification_and_reject_missing_assets(self):
         assets = [self.asset(p.name) for p in self.dist.iterdir()]
-        for missing in (None, self.win, self.win + ".sha256", fixtures.ARM, fixtures.STATIC + ".sha256"):
-            result, writes = self.publish([a for a in assets if a["name"] != missing])
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual([line.split()[2] for line in writes], ["all-artifacts/" + missing] if missing else [])
+        result, writes = self.publish(assets)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(writes, [])
+        for missing in (self.win, self.win + ".sha256", fixtures.ARM, fixtures.STATIC + ".sha256"):
+            self.rejected("incomplete GitHub draft", [a for a in assets if a["name"] != missing])
         self.rejected("checksum does not match", [self.asset(fixtures.INTEL + ".sha256", b"incorrect")])
         self.rejected("original build", [self.asset(fixtures.ARM, b"incorrect")])
         checksum = self.dist / (self.win + ".sha256")

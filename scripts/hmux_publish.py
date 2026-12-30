@@ -1,7 +1,8 @@
-"""Plan a five-target GitHub upload from local Git objects and release metadata.
+"""Plan a new five-target GitHub draft or check an existing complete draft.
 
 This module makes no network calls or writes. Emit paths only after the entire
-release has passed validation, including the assets that would be preserved.
+batch has passed packaging checks. Never emit paths for an existing release.
+This does not establish native test provenance or authorize publication.
 """
 
 import argparse
@@ -25,6 +26,8 @@ def source_for_tag(source: Path, commit: str, tag: str) -> gate.Release:
 def remote_digests(data: bytes, tag: str, expected: set[str]) -> dict[str, str]:
     release = gate.json_object(data)
     gate.require(release.get("tagName") == tag, "unexpected GitHub Release tag")
+    gate.require(release.get("isDraft") is True and release.get("isPrerelease") is False,
+                 "expected an unpublished GitHub draft with explicit release status")
     assets = release.get("assets")
     gate.require(isinstance(assets, list), "missing GitHub asset list")
     result = {}
@@ -81,6 +84,8 @@ def plan_uploads(source: Path, commit: str, tag: str, dist: Path, existing: byte
         if checksum not in remote:
             gate.require(effective == local, f"need the original build to repair {name}")
             pending.append(sidecar)
+    gate.require(existing is None or not pending,
+                 "incomplete GitHub draft: existing releases are read-only")
     return pending
 
 
@@ -89,7 +94,7 @@ def main() -> int:
     parser.add_argument("--commit", required=True)
     parser.add_argument("--tag", required=True)
     parser.add_argument("--dist", type=Path, required=True)
-    parser.add_argument("--existing", type=Path, help="gh release view --json tagName,assets")
+    parser.add_argument("--existing", type=Path, help="gh release view --json tagName,isDraft,isPrerelease,assets")
     args = parser.parse_args()
     try:
         pending = plan_uploads(gate.ROOT, args.commit, args.tag, args.dist,
