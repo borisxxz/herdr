@@ -170,7 +170,7 @@ def verdict(case, mode, evidence):
     expected = case["expected"].get(mode)
     if expected is None:
         return "not_run", "No automatic oracle for this case/profile; requires qualification"
-    if not evidence.get("ready") or not evidence.get("focus_verified") or not evidence.get("complete"):
+    if any(evidence.get(field) is not True for field in ("ready", "focus_verified", "complete")):
         return "inconclusive", "Missing readiness, focus, or complete capture"
     if evidence.get("error"):
         return "inconclusive", evidence["error"]
@@ -323,17 +323,22 @@ def known_host_gap(observation, case, terminal_version):
             and observation.get("hex") in legacy)
 
 
+def valid_identifier(value):
+    # Older reports can use opaque names. Two missing IDs must never match.
+    return isinstance(value, str) and bool(value.strip())
+
+
 def channel_identity_errors(hosts):
     """Compare both launcher identities and the processes actually activated."""
     identities = {}
     for host in hosts:
         values = identities.setdefault(host.get("channel"), set())
         for field, kind in (("launcher_identity", "file"), ("installation_identity", "installation")):
-            if host.get(field):
+            if valid_identifier(host.get(field)):
                 values.add((kind, host[field]))
         for run in host.get("runs", []):
             for field, kind in (("image_identity", "file"), ("installation_identity", "installation"), ("process_identity", "process")):
-                if run.get(field):
+                if valid_identifier(run.get(field)):
                     values.add((kind, run[field]))
     return ["Stable and Preview share a Terminal executable, installation, or process identity"] if identities.get("stable", set()) & identities.get("preview", set()) else []
 
@@ -358,11 +363,15 @@ def summarize(document):
         if status in ("pass", "fail"):
             bound = [run for host in document.get("hosts", []) if host.get("channel") == observation.get("host")
                      for run in host.get("runs", [])
-                     if run.get("nonce") == observation.get("nonce") and run.get("path") == observation.get("path")
-                     and run.get("mode") == observation.get("mode") and run.get("pid", 0) > 0 and run.get("hwnd", 0) != 0
-                     and run.get("elevated") is False and run.get("image_identity") and run.get("installation_identity")]
+                     if valid_identifier(run.get("nonce")) and run["nonce"] == observation.get("nonce")
+                     and run.get("path") == observation.get("path") and run.get("mode") == observation.get("mode")
+                     and type(run.get("pid")) is int and run["pid"] > 0
+                     and type(run.get("hwnd")) is int and run["hwnd"] != 0
+                     and run.get("elevated") is False and valid_identifier(run.get("image_identity"))
+                     and valid_identifier(run.get("installation_identity"))]
             capture = observation.get("capture_id")
-            if len(bound) != 1 or document.get("controller_elevated") is not False or not capture or capture in captures:
+            if (len(bound) != 1 or document.get("controller_elevated") is not False
+                    or not valid_identifier(capture) or capture in captures):
                 status, reason = "inconclusive", "Missing non-elevated owned-run binding or fresh capture identity"
             else:
                 captures.add(capture)
@@ -506,14 +515,25 @@ def qualification_matrix(result):
 
 
 def herdr_protocol_proven(result, channels=None):
-    runs = {(host.get("channel"), run.get("path"), run.get("mode"), run.get("nonce"))
-            for host in result.get("hosts", []) for run in host.get("runs", [])
-            if run.get("path") in {"herdr", "herdr-remote"} and run.get("nonce")
-            and (channels is None or host.get("channel") in channels)}
+    runs = set()
+    for host in result.get("hosts", []):
+        if channels is not None and host.get("channel") not in channels:
+            continue
+        for run in host.get("runs", []):
+            if not valid_identifier(run.get("path")):
+                return False
+            if run["path"] not in {"herdr", "herdr-remote"}:
+                continue
+            identity = (host.get("channel"), run["path"], run.get("mode"), run.get("nonce"))
+            if not all(valid_identifier(field) for field in identity) or identity in runs:
+                return False
+            runs.add(identity)
+    # A rejected capture must not lend its transport marker to another row.
     proven = {(row.get("host"), row.get("path"), row.get("mode"), row.get("nonce"))
               for row in result.get("observations", [])
-              if row.get("path") in {"herdr", "herdr-remote"} and row.get("input_reader") == "windows-console"
-              and row.get("input_transport") == "win32-serialized" and row.get("nonce")}
+              if row.get("path") in {"herdr", "herdr-remote"} and row.get("status") not in ("inconclusive", "not_run")
+              and row.get("input_reader") == "windows-console"
+              and row.get("input_transport") == "win32-serialized" and valid_identifier(row.get("nonce"))}
     return bool(runs) and runs <= proven
 
 
@@ -540,13 +560,35 @@ def print_qualification_matrix(result):
         print("MANUAL requires an operator-assisted -Manual run; no automated result is claimed.")
 
 
+def read_report(path):
+    """Return the normal diagnostic shape even for a truncated or mistyped capture file."""
+    try:
+        document = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (ValueError, RecursionError):
+        return summarize({"errors": ["Invalid JSON in Windows input report"]})
+    if not isinstance(document, dict):
+        return summarize({"errors": ["Expected a Windows input report object"]})
+    for field in ("errors", "cleanup_errors"):
+        values = document.get(field, [])
+        if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
+            return summarize({"errors": [f"Invalid Windows input report field: {field}"]})
+    try:
+        return summarize(document)
+    except (AttributeError, KeyError, TypeError, IndexError, ValueError):
+        # Keep raw capture contents out of diagnostics. The in-memory validator
+        # still raises on duplicate and out-of-plan records for its callers.
+        return summarize({"errors": ["Malformed or inconsistent Windows input observations"]})
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["matrix", "report"])
     parser.add_argument("--input", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    result = catalogue() if args.command == "matrix" else summarize(json.loads(args.input.read_text(encoding="utf-8-sig")))
+    if args.command == "report" and args.input is None:
+        parser.error("report requires --input")
+    result = catalogue() if args.command == "matrix" else read_report(args.input)
     args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     if args.command == "report":
         counts = result["counts"]

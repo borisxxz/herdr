@@ -1,6 +1,10 @@
 """Portable tests of the gauntlet's oracle, not Windows input qualification."""
 import copy
+import json
+from pathlib import Path
+import tempfile
 import unittest
+from scripts.windows_input.report import read_report
 from scripts.windows_input.report import classification_of_client_events, catalogue, channel_identity_errors, herdr_protocol_label, known_host_gap, qualification_matrix, summarize, verdict
 
 
@@ -55,6 +59,13 @@ class WindowsInputGauntletTests(unittest.TestCase):
         self.assertEqual(verdict(case, "legacy", {**good, "outer_geometry": [120, 24]})[0], "inconclusive")
         for malformed in [1, "121,24", {}, [121], [121, "24"], [True, 24]]:
             self.assertEqual(verdict(case, "legacy", {**good, "pane_geometry": malformed})[0], "inconclusive")
+
+    def test_readiness_fields_require_json_true(self):
+        for field in ("ready", "focus_verified", "complete"):
+            for value in (False, None, "false", "true", 1, [True], {"value": True}):
+                with self.subTest(field=field, value=value):
+                    row = {**self.evidence, "hex": "61", field: value}
+                    self.assertEqual(verdict(self.cases["letter-a"], "legacy", row)[0], "inconclusive")
 
     def test_native_modifiers_release_and_repeat_are_not_discarded(self):
         # type, down, repeat, vk, scan, Unicode, control-state
@@ -293,7 +304,7 @@ class WindowsInputGauntletTests(unittest.TestCase):
         result["hosts"].append({"channel": "preview", "runs": [{"nonce": "one", "path": "herdr", "mode": "native"}]})
         self.assertEqual(herdr_protocol_label(result), "Herdr default (UNKNOWN)*")
 
-    def test_release_success_requires_stable_win32_runtime_evidence(self):
+    def single_run_report(self, campaign="diagnostic"):
         observations = [{**self.evidence, "case": "letter-a", "host": "stable", "path": "herdr", "mode": "legacy",
                          "hex": "61", "phase": phase, "width": width, "height": height,
                          "outer_geometry": [width, height], "final_outer_geometry": [width, height],
@@ -301,10 +312,99 @@ class WindowsInputGauntletTests(unittest.TestCase):
                         for phase, (width, height) in enumerate(((120, 30), (80, 24), (80, 30)), 1)]
         run = {"nonce": "owned", "path": "herdr", "mode": "legacy", "pid": 123, "hwnd": 456,
                "elevated": False, "image_identity": "image-s", "installation_identity": "install-s"}
-        document = {"campaign": "release", "channels": ["stable"], "widths": [80], "heights": [24],
-                    "run_specs": [{"channel": "stable", "path": "herdr", "mode": "legacy", "cases": ["letter-a"]}],
-                    "observations": observations, "hosts": [{"channel": "stable", "runs": [run]}],
-                    "controller_elevated": False}
+        return {"campaign": campaign, "channels": ["stable"], "widths": [80], "heights": [24],
+                "run_specs": [{"channel": "stable", "path": "herdr", "mode": "legacy", "cases": ["letter-a"]}],
+                "observations": observations, "hosts": [{"channel": "stable", "runs": [run]}],
+                "controller_elevated": False}
+
+    def test_invalid_run_and_capture_identities_never_qualify(self):
+        self.assertTrue(summarize(self.single_run_report())["observed_checks_passed"])
+        for field in ("nonce", "capture_id"):
+            for value in (None, "", " \t", True, 1, ["owned"], {"id": "owned"}):
+                with self.subTest(field=field, value=value):
+                    document = self.single_run_report()
+                    targets = list(document["observations"])
+                    if field == "nonce":
+                        targets.append(document["hosts"][0]["runs"][0])
+                    for target in targets:
+                        if value is None:
+                            target.pop(field)
+                        else:
+                            target[field] = value
+                    result = summarize(document)
+                    self.assertEqual(result["counts"]["inconclusive"], 3)
+                    self.assertFalse(result["observed_checks_passed"])
+
+    def test_malformed_run_handles_cannot_bind_an_observation(self):
+        for key in ("pid", "hwnd"):
+            for value in (True, "123", None, 0, 1.5):
+                with self.subTest(key=key, value=value):
+                    document = self.single_run_report()
+                    document["hosts"][0]["runs"][0][key] = value
+                    self.assertEqual(summarize(document)["counts"]["inconclusive"], 3)
+
+    def test_file_identities_require_nonblank_strings_and_ignore_unusable_optional_ids(self):
+        for value in (None, "", " \t", True, 1, ["file"], {"file": 1}):
+            with self.subTest(value=value):
+                document = self.single_run_report()
+                host = document["hosts"][0]
+                host.update(launcher_identity=value, installation_identity=value)
+                run = host["runs"][0]
+                run["process_identity"] = value
+                self.assertTrue(summarize(document)["observed_checks_passed"])
+                for key in ("image_identity", "installation_identity"):
+                    original = run[key]
+                    run[key] = value
+                    self.assertEqual(summarize(document)["counts"]["inconclusive"], 3)
+                    run[key] = original
+
+    def test_malformed_files_are_diagnostics_and_old_bom_reports_still_work(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "synthetic.json"
+            for raw in ("", "   \t\n", "{", "null", "true", "[]", '"text"', '{"hosts":[null]}',
+                        '{"observations":42}', '{"observations":[{}]}', '{"cleanup_errors":[true]}'):
+                with self.subTest(raw=raw):
+                    path.write_text(raw, encoding="utf-8")
+                    result = read_report(path)
+                    self.assertTrue(result["errors"])
+                    self.assertFalse(result["observed_checks_passed"])
+                    self.assertEqual(result["counts"]["pass"], 0)
+            path.write_text(json.dumps(self.single_run_report()), encoding="utf-8-sig")
+            self.assertTrue(read_report(path)["observed_checks_passed"])
+
+    def test_protocol_label_does_not_skip_unidentified_or_duplicate_runs(self):
+        document = self.single_run_report("release")
+        document["observations"][0].update(input_reader="windows-console", input_transport="win32-serialized")
+        runs = document["hosts"][0]["runs"]
+        for value in (None, "", "  ", [], "owned"):
+            with self.subTest(nonce=value):
+                runs.append(dict(runs[0], nonce=value))
+                result = summarize(document)
+                self.assertFalse(result["observed_checks_passed"])
+                self.assertEqual(herdr_protocol_label(result), "Herdr default (UNKNOWN)*")
+                runs.pop()
+
+    def test_protocol_label_requires_a_usable_capture(self):
+        document = self.single_run_report()
+        rows = document["observations"]
+        rows[0].update(input_reader="windows-console", input_transport="win32-serialized", capture_id="")
+        self.assertEqual(herdr_protocol_label(summarize(document)), "Herdr default (UNKNOWN)*")
+        rows[1].update(input_reader="windows-console", input_transport="win32-serialized")
+        self.assertEqual(herdr_protocol_label(summarize(document)), "Win32 (Herdr)*")
+
+    def test_invalid_run_path_or_mode_cannot_break_diagnostic_output(self):
+        for key in ("path", "mode"):
+            for value in (["legacy"], {"name": "legacy"}):
+                with self.subTest(key=key, value=value):
+                    document = self.single_run_report()
+                    document["hosts"][0]["runs"][0][key] = value
+                    result = summarize(document)
+                    self.assertEqual(result["counts"]["inconclusive"], 3)
+                    self.assertEqual(herdr_protocol_label(result), "Herdr default (UNKNOWN)*")
+
+    def test_release_success_requires_stable_win32_runtime_evidence(self):
+        document = self.single_run_report("release")
+        observations = document["observations"]
         incomplete = summarize(document)
         self.assertEqual(incomplete["counts"]["pass"], 3)
         self.assertEqual(incomplete["coverage_missing"], 0)
