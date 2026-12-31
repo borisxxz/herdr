@@ -35,7 +35,8 @@ TARGETS = {
     },
 }
 WINDOWS_FILTERS = (
-    "client::gui::", "session_thread_guard", "config::io::tests::", "config::write::tests::",
+    "client::gui::", "client::input::", "raw_input::tests::", "session_thread_guard",
+    "config::io::tests::", "config::write::tests::",
     "remote::attach::tests::remote_release_asset", "i18n::tests::", "update::",
 )
 

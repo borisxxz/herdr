@@ -138,9 +138,28 @@ class NativeChecks(unittest.TestCase):
                 self.assertIn(("test", "--locked", "--test", "cli_language"), steps)
                 self.assertEqual(steps[-1][0], "test" if system == "windows" else "nextest")
                 if system == "windows":
-                    for item in native.WINDOWS_FILTERS:
-                        self.assertIn(item, steps[-1])
+                    self.assertEqual(steps[-1], ("test", "--locked", "--bin", "herdr", "--",
+                                                 "--test-threads=1", *native.WINDOWS_FILTERS))
                 smoke.assert_called_once()
+
+    def test_windows_ci_matches_native_input_coverage(self):
+        filters = native.WINDOWS_FILTERS
+        self.assertCountEqual(filters, (
+            "client::gui::", "client::input::", "raw_input::tests::", "session_thread_guard",
+            "config::io::tests::", "config::write::tests::",
+            "remote::attach::tests::remote_release_asset", "i18n::tests::", "update::",
+        ))
+        workflow = (native.ROOT / ".github/workflows/hmux-ci.yml").read_text(encoding="utf-8")
+        marker = "      - name: Run targeted unit tests (Windows)\n"
+        self.assertEqual(workflow.count(marker), 1)
+        step = workflow.split(marker)[1].split("\n      - name:", 1)[0]
+        settings, command = step.split("        run: |\n")
+        self.assertEqual(settings.splitlines(), ["        if: matrix.kind == 'windows'", "        shell: pwsh"])
+        clear_trace, command = command.split("\n", 1)
+        self.assertEqual(clear_trace, "          $env:HERDR_WINDOWS_INPUT_TRACE_FILE = $null")
+        # PowerShell requires the backtick to be the final character on the line.
+        self.assertEqual(command.strip().split(" `\n            "),
+                         ["cargo test --locked --bin herdr -- --test-threads=1", *filters])
 
     def test_metadata_cannot_pass_when_a_required_case_is_skipped(self):
         fixture = self.src / "test_probe.py"
@@ -168,6 +187,7 @@ class NativeChecks(unittest.TestCase):
 
     def test_build_environment_local_only_and_restored(self):
         overrides = dict(HERDR_BUILD_CHANNEL="preview", HERDR_SESSION="fixture",
+                         HERDR_WINDOWS_INPUT_TRACE_FILE="fixture",
                          CARGO_REGISTRY_TOKEN="fixture", CARGO_REGISTRIES_OTHER_TOKEN="fixture",
                          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUNNER="fixture",
                          RUSTFLAGS="fixture", RUSTC_WRAPPER="fixture", GITHUB_TOKEN="fixture")

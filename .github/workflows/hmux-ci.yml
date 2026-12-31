@@ -223,8 +223,11 @@ jobs:
         if: matrix.kind == 'windows'
         shell: pwsh
         run: |
+          $env:HERDR_WINDOWS_INPUT_TRACE_FILE = $null
           cargo test --locked --bin herdr -- --test-threads=1 `
             client::gui:: `
+            client::input:: `
+            raw_input::tests:: `
             session_thread_guard `
             config::io::tests:: `
             config::write::tests:: `
