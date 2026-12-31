@@ -44,15 +44,10 @@ jobs:
         run: cargo fmt --check
 
       - name: Verify CHANGELOG parity and latest.json
-        run: |
-          cmp -s CHANGELOG.md docs/next/CHANGELOG.md
-          python3 -c "import json, pathlib; d = json.loads(pathlib.Path('latest.json').read_text(encoding='utf-8')); assert d['version'] and d['assets']['windows-x86_64']['url'] and d['assets']['windows-x86_64']['fallback_url']"
+        run: python3 -B -m scripts.hmux_quick metadata
 
-      - name: Run packager and release-sync unit tests
-        run: |
-          python3 -m unittest discover -s scripts -t . -p 'test_package_windows_conpty.py'
-          python3 -m unittest discover -s scripts -t . -p 'test_sync_release_github_to_cnb.py'
-          python3 -m unittest scripts.test_hmux_release_workflow
+      - name: Run portable hmux regression tests
+        run: python3 -B -m scripts.hmux_quick tests
 
   platform-check:
     name: ${{ matrix.label }}

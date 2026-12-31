@@ -54,6 +54,21 @@ Linux 用该工具提交执行 `--preflight --offline`，GNU 和 musl 依赖图�
 
 可以直接在三台受信任的原生环境分别执行检查和打包。日常改动继续由 CNB 做快速检查，包含构建工具与五目标核验器的离线回归。GitHub 托管执行恢复后可继续使用原工作流，两种构建方式都使用同一套目标和发布约束。**原生检查和包核验不会创建标签、上传附件或改写更新清单。** 构建不需要 GitHub 或 CNB 的写入令牌。
 
+### 在本地复现两站的快速检查
+
+在仓库根目录使用 Python 3.11+、Git 和 Bash。Windows 使用 Git for Windows 自带的 Bash，并将下列 `python3` 换成 `python`。格式检查需要已安装的 Rust 1.96.1 和 rustfmt。
+
+```bash
+cargo fmt --check
+python3 -B -m scripts.hmux_quick
+```
+
+第二条命令也可按 CI 的两个步骤分别运行。在末尾追加 `metadata` 会按字节比较两份变更日志，并检查 `latest.json` 中的版本及 Windows 主、备用地址均为非空字符串。追加 `tests` 会依次运行 ConPTY 打包、双站同步、发布工作流、原生构建工具、五目标报告、Windows 输入报告和快速检查入口本身的单测。整组没有测试、全部跳过、加载出错或任一测试失败都会返回非零。个别平台相关用例跳过时，查看该组输出中的跳过数量。
+
+单测使用临时目录、模拟服务响应和合成输入，不需要仓库写权限或真实桌面。快速检查无法证明三平台原生构建、真实键盘输入或发布包验收已经通过。
+
+若 GitHub 没有记录，先从两站核对 `hmux` 的完整提交号，再按该 SHA 查询 [Actions 运行](https://docs.github.com/en/rest/actions/workflow-runs)和检查记录。核对触发分支、[跳过指令](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/skip-workflow-runs)、仓库开关与工作流状态。零记录时保留 CNB 和本地结果并单列 GitHub 待核实。历史 422 禁用提示可能涉及[独立于仓库设置的限制](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#managing-github-actions-permissions-for-your-repository)，需通过原支持工单确认。无需触发发布工作流。
+
 ### 选定源码
 
 运行工具的仓库需要包含这两个新模块，待构建的源码可以是同一仓库中的更早提交。把三个构建环境都固定到同一个经审核的完整提交号。以下示例选择本轮 0.10.9 的源提交。新版本换成实际准备发布的提交号，不要使用会移动的分支名。程序从本地 Git 对象复制到临时目录，固定分离 HEAD，在新目录中编译，不读取原工作区的修改或 target 成品。使用受信任的源码，构建会运行该提交中的脚本。
@@ -279,9 +294,9 @@ Linux 桌面包直接依赖构建机的 glibc。旧版 v0.10.7 的 Linux 桌面�
 
 | 文件 | 平台与触发条件 | 职责与经验要点 |
 |---|---|---|
-| [.github/workflows/hmux-ci.yml](.github/workflows/hmux-ci.yml) | GitHub Actions（`push` / `pull_request` 到 `hmux` 或手动触发） | `Hygiene & metadata` + Linux / macOS / Windows 三平台原生双特性 Clippy、双特性原生链接、标志冒烟、`cli_language` 集成、Unix 全量 `cargo nextest` 与 Windows 定向单测 + `install.ps1` AST 校验 |
+| [.github/workflows/hmux-ci.yml](.github/workflows/hmux-ci.yml) | GitHub Actions（`push` / `pull_request` 到 `hmux` 或手动触发） | 格式与 [hmux_quick](scripts/hmux_quick.py) 快速检查，另有 Linux / macOS / Windows 三平台原生双特性 Clippy、双特性原生链接、标志冒烟、`cli_language` 集成、Unix 全量 `cargo nextest` 与 Windows 定向单测及 `install.ps1` AST 校验 |
 | [.github/workflows/hmux-release-artifacts.yml](.github/workflows/hmux-release-artifacts.yml) | GitHub Actions（推送 `v*` 标签或手动 `workflow_dispatch`） | 所有目标使用同一提交。推送标签只构建并保存工作流制品。仅允许从 `borisxxz/herdr` 的 `hmux` 分支手动创建草稿或核对完整草稿。 |
-| [.cnb.yml](.cnb.yml) | CNB 云原生构建（`push` / `pull_request` 到 `hmux`） | 执行格式、变更日志、更新清单、ConPTY、发布工作流、双仓同步及原生工具的离线回归。原生编译和交互检查可在各平台受信主机运行。 |
+| [.cnb.yml](.cnb.yml) | CNB 云原生构建（`push` / `pull_request` 到 `hmux`） | 执行格式与同一套 [hmux_quick](scripts/hmux_quick.py) 快速检查。原生编译和交互检查可在各平台受信主机运行。 |
 
 ### CI 踩坑备忘
 
