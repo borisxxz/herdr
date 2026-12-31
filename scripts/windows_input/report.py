@@ -137,6 +137,28 @@ def catalogue():
     return dict(schema=1, widths=WIDTHS, heights=HEIGHTS, modes=MODES, cases=cases, release_plan=release_plan)
 
 
+_MAPPED_EVENTS = re.compile(
+    r"(?:.*?windows input trace: input batch (?:raw_keys=\[[^\[\]\r\n]*\] )?)?mapped_event_groups=(\[.*\])\s*"
+)
+_TEXT_PASTE = re.compile(r'(?<=[\[,])\s*Paste\s*\{\s*text:\s*"(?:[^"\\]|\\.)+"\s*\}(?=\s*[,\]])')
+# ClientKeyCode and ClientKeySource in src/protocol/wire.rs. Older traces
+# stop at kind. Unrecognized companions must not validate an empty paste.
+_KEY_CODE = (
+    r"(?:Backspace|Enter|Left|Right|Up|Down|Home|End|PageUp|PageDown|Tab|BackTab|Delete|Insert|Esc|Null|"
+    r"Char\('(?:[^'\\]|\\(?:u\{[0-9a-fA-F]+\}|.))'\)|F\(\d+\))"
+)
+_KEY_SOURCE = (
+    r"(?:Synthesized|Vt \{ bytes: \[(?:\d+(?:, \d+)*)?\] \}|"
+    r"WindowsConsole \{ record: WindowsKeyRecord \{ key_down: (?:true|false), repeat_count: \d+, "
+    r"virtual_key_code: \d+, virtual_scan_code: \d+, unicode: \d+, control_key_state: \d+ \} \})"
+)
+_KEY_EVENT = (
+    r"Key \{ code: " + _KEY_CODE + r", modifiers: \d+, kind: (?:Press|Release|Repeat)"
+    r'(?:, repeat_count: \d+, generated_text: (?:None|Some\("(?:[^"\\]|\\.)*"\)), source: ' + _KEY_SOURCE + r")? \}"
+)
+_KEY_GROUP = re.compile(_KEY_EVENT + r"(?:, " + _KEY_EVENT + r")*")
+
+
 def classification_of_client_events(trace_lines):
     """Classify how a paste reached the pane from the mapper's client-event trace.
 
@@ -148,19 +170,37 @@ def classification_of_client_events(trace_lines):
     trace is unavailable. Only "terminal-paste" and "empty-paste" are positive
     evidence; callers must not treat the others as bridge proof.
     """
-    if trace_lines is None:
+    # PowerShell enumerates the returned array, so a single batch is a string.
+    if isinstance(trace_lines, str):
+        trace_lines = trace_lines.splitlines()
+    if not isinstance(trace_lines, list):
         return None
+    origin = "none"
+    incomplete = False
     for line in trace_lines:
-        if not isinstance(line, str):
-            return None
-        if 'Paste { text: ""' in line:
-            return "empty-paste"
-        if "Paste {" in line:
+        batch = _MAPPED_EVENTS.fullmatch(line) if isinstance(line, str) else None
+        if not batch:
+            incomplete = True
+            continue
+        events = batch[1]
+        # Text anywhere in the capture disproves the image-only bridge.
+        if _TEXT_PASTE.search(events):
             return "terminal-paste"
-    for line in trace_lines:
-        if isinstance(line, str) and 'Key {' in line and "kind: Press" in line:
-            return "key-event"
-    return "none"
+        if events == "[]":
+            continue
+        # The bridge accepts only [Paste { text: "" }] as a complete group.
+        # Earlier traces recorded one flat group instead of a list of groups.
+        groups = (events[2:-2].split("], [") if events.startswith("[[") and events.endswith("]]")
+                  else [events[1:-1]])
+        for group in groups:
+            if group == 'Paste { text: "" }':
+                origin = "empty-paste"
+            elif _KEY_GROUP.fullmatch(group):
+                if origin == "none" and "kind: Press" in group:
+                    origin = "key-event"
+            elif group not in ("FocusGained", "FocusLost"):
+                incomplete = True
+    return None if incomplete else origin
 
 
 def verdict(case, mode, evidence):
@@ -264,8 +304,11 @@ def verdict(case, mode, evidence):
             path = raw[6:-6].decode("utf-8")
         except UnicodeDecodeError:
             return "fail", "Staged clipboard image path is not UTF-8"
-        valid_path = re.fullmatch(r"[A-Za-z]:\\.*\\herdr-clipboard-images-[^\\]+\\[^\\]+\.png", path)
-        if not valid_path:
+        # Check the original spelling without touching the filesystem. Control
+        # bytes include ESC from an extra bracketed paste inside the envelope.
+        if (not re.fullmatch(r"[A-Za-z]:\\(?:[^\\]+\\)*herdr-clipboard-images-[^\\]+\\[^\\]+\.png", path)
+                or re.search(r'[\x00-\x1f\x7f<>:"/|?*]', path[3:])
+                or any(part.endswith((".", " ")) for part in path[3:].split("\\"))):
             return "fail", "Pane did not receive a staged clipboard PNG path"
         # A staged image must come from the bridge reacting to an empty paste, not
         # from a paste the terminal issued for text on the clipboard (#4314).
@@ -356,7 +399,8 @@ def summarize(document):
         seen.add(identity)
         case = cases[observation["case"]]
         paste_origin = classification_of_client_events(observation.get("client_events"))
-        if paste_origin is not None:
+        # A previous report's derived label cannot replace missing mapper data.
+        if paste_origin is not None or (case["kind"] == "clipboard-image" and observation.get("path") == "herdr-remote"):
             observation = {**observation, "paste_origin": paste_origin}
         status, reason = verdict(case, observation["mode"], observation)
         scope = "direct_host" if observation.get("path") == "direct" else "through_herdr_not_yet_attributed"

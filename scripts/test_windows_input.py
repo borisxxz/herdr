@@ -118,6 +118,18 @@ class WindowsInputGauntletTests(unittest.TestCase):
         self.assertEqual(verdict(case, "legacy", {**self.evidence, "path": "herdr-remote", "hex": empty_paste.hex()})[0], "fail")
         self.assertEqual(verdict(case, "legacy", {**self.evidence, "path": "herdr", "hex": empty_paste.hex()})[0], "not_run")
 
+    def test_remote_image_requires_one_unambiguous_staging_path(self):
+        case = self.cases["clipboard-image"]
+        remote = {**self.evidence, "path": "herdr-remote", "paste_origin": "empty-paste",
+                  "staged_image_sha256": case["expected"]["legacy"]["sha256"]}
+        path = r"C:\Test Folder\合成\herdr-clipboard-images-123\client-1-clipboard-200-0.png".encode()
+        frame = b"\x1b[200~" + path + b"\x1b[201~"
+        self.assertEqual(verdict(case, "legacy", {**remote, "hex": frame.hex()})[0], "pass")
+        for bad in (frame + frame, frame.replace(b"client", b"cl\x00ient"), frame.replace(b"client", b"cl\tient"),
+                    frame.replace(b"Test Folder", rb"Test Folder\.."), frame.replace(b"client", b"client:stream")):
+            with self.subTest(bad=bad):
+                self.assertEqual(verdict(case, "legacy", {**remote, "hex": bad.hex()})[0], "fail")
+
     def test_remote_clipboard_image_rejects_a_paste_the_terminal_issued(self):
         # A staged PNG that came from a terminal-issued text paste proves nothing
         # about the empty-paste bridge (#4314), and a staged PNG with no mapper
@@ -153,6 +165,79 @@ class WindowsInputGauntletTests(unittest.TestCase):
                 ["mapped_event_groups=[Key { code: Char('v'), modifiers: 0, kind: Release }]"]),
             "none")
         self.assertEqual(classification_of_client_events(["not a trace line", 7]), None)
+
+    def test_remote_image_summary_requires_the_mapper_trace_even_on_replay(self):
+        document = self.single_run_report()
+        document["run_specs"][0].update(path="herdr-remote", cases=["clipboard-image"])
+        document["hosts"][0]["runs"][0]["path"] = "herdr-remote"
+        row = document["observations"][0]
+        document["observations"] = [row]
+        row.update(path="herdr-remote", case="clipboard-image",
+                   hex=b"\x1b[200~C:\\Temp\\herdr-clipboard-images-stub\\image.png\x1b[201~".hex(),
+                   staged_image_sha256=self.cases["clipboard-image"]["expected"]["legacy"]["sha256"],
+                   paste_origin="empty-paste")
+        empty = 'windows input trace: input batch raw_keys=[] mapped_event_groups=[[Paste { text: "" }]]'
+        text = empty.replace('""', r'"text with \"quotes\""')
+        key = "mapped_event_groups=[[Key { code: Char('v'), modifiers: 0, kind: Press }]]"
+
+        def check(expected):
+            result = summarize(document)
+            self.assertEqual(result["observations"][0]["status"], expected)
+            self.assertEqual(result["observed_checks_passed"], expected == "pass")
+            return result["observations"][0].get("paste_origin")
+
+        # A stale derived label is never a substitute for the original lines.
+        self.assertIsNone(check("inconclusive"))
+        for trace in (None, [], key, {empty: True}, [empty, 3], ["invalid", empty],
+                      [empty[:-1]], ['raw_keys=[Paste { text: "" }] mapped_event_groups=[]'],
+                      ['mapped_event_groups=[[Paste { text: ""bad }]]']):
+            with self.subTest(trace=trace):
+                row["client_events"] = trace
+                self.assertNotEqual(check("inconclusive"), "empty-paste")
+        for trace in (empty, [empty], [key, empty], [empty, key], ['mapped_event_groups=[Paste { text: "" }]']):
+            with self.subTest(trace=trace):
+                row["client_events"] = trace
+                self.assertEqual(check("pass"), "empty-paste")
+        for trace in (text, [empty, text], [text, empty], text + "\r\n" + empty,
+                      ['mapped_event_groups=[[Paste { text: "" }, Paste { text: "x" }]]'],
+                      ['mapped_event_groups=[[Paste { text: "" }], [Paste { text: "x" }]]']):
+            with self.subTest(trace=trace):
+                row["client_events"] = trace
+                self.assertEqual(check("fail"), "terminal-paste")
+
+    def test_only_a_complete_single_event_group_proves_an_empty_paste(self):
+        empty = 'Paste { text: "" }'
+        key = "Key { code: Char('v'), modifiers: 0, kind: Press }"
+        prefix = "mapped_event_groups="
+        for groups in (f"[{empty}]", f"[[{empty}]]", f"[[{key}], [{empty}]]",
+                       f"[[{empty}], [FocusGained]]"):
+            with self.subTest(groups=groups):
+                self.assertEqual(classification_of_client_events(prefix + groups), "empty-paste")
+        for groups in (f"[[{empty}, {key}]]", f"[[{key}, {empty}]]", f"[[{empty}, {empty}]]",
+                       f"[[{empty}], []]", f"[[unknown], [{empty}]]", f"[[{empty}], [Key {{ code: }}]]",
+                       f"[[{empty}], [Paste {{ text: }}]]", f"[[{empty}], [{empty}]",
+                       f'[[TextCommit("[{empty}]")]]', r'[[TextCommit("[Paste { text: \"\" }]")]]',
+                       r'[[Paste { text: "unfinished }]]'):
+            with self.subTest(groups=groups):
+                self.assertIsNone(classification_of_client_events(prefix + groups))
+        quoted = r'[[Paste { text: "[Paste { text: \"\" }]" }]]'
+        self.assertEqual(classification_of_client_events(prefix + quoted), "terminal-paste")
+
+    def test_trace_rejects_duplicate_fields_and_unrecognized_key_companions(self):
+        prefix = "windows input trace: input batch raw_keys=[] mapped_event_groups="
+        empty = '[Paste { text: "" }]'
+        duplicate = prefix + '[[Paste { text: "typed" }]] mapped_event_groups=[' + empty + ']'
+        self.assertEqual(classification_of_client_events(duplicate), "terminal-paste")
+        key = "Key { code: Char('v'), modifiers: 0, kind: Press, repeat_count: 1, generated_text: None, source: "
+        record = ("WindowsKeyRecord { key_down: true, repeat_count: 1, virtual_key_code: 86, "
+                  "virtual_scan_code: 47, unicode: 22, control_key_state: 8 }")
+        for source in ("Synthesized", "Vt { bytes: [22] }", "WindowsConsole { record: " + record + " }"):
+            with self.subTest(source=source):
+                events = key + source + " }"
+                line = prefix + "[[" + events + "], " + empty + "]"
+                self.assertEqual(classification_of_client_events(line), "empty-paste")
+                self.assertIsNone(classification_of_client_events(line.replace("Char('v')", "?")))
+                self.assertIsNone(classification_of_client_events(line.replace(events, events + ", Invalid { x: 5 }")))
 
     def test_mouse_interleave_requires_ordered_motion_and_paste(self):
         case = self.cases["mouse-interleave"]

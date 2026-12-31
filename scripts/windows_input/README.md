@@ -143,6 +143,18 @@ Every run needs a **new** output directory. By default it is
   passes when the origin is a positively observed `empty-paste`: a paste the
   terminal issued for clipboard text fails, and a missing or inconclusive trace is
   `inconclusive` rather than a qualification (#4314).
+  When replaying a remote image capture, keep the original `client_events`.
+  PowerShell can serialize one batch as a string or several batches as a list.
+  The report recomputes the origin from the mapped events in those batches.
+  The Windows bridge expects an empty paste as the only event in its group.
+  An unrecognized group or a saved `paste_origin` without the trace leaves the
+  result inconclusive. A nonempty text paste fails the check even if the same
+  capture also contains an empty paste.
+  The pane must receive one bracketed paste with a single staged PNG path.
+  Extra paste frames, control characters and parent directory references fail
+  this check. The offline report never opens the captured path.
+  The offline tests in `python -B -m unittest scripts.test_windows_input` use
+  synthetic observations and never read the clipboard.
 - A full case pass at an observed 120×30 host size; the full diagnostic campaign also runs keyboard/paste sentinels at
   **80, 119, 120, 121, 132, 160, 240 columns**, at 24 and 50 rows; then return to
   80 columns. This exercises narrow→wide→narrow resizing of the actual outer
