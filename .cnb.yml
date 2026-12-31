@@ -1,6 +1,6 @@
 # CNB Cloud Native Build pipeline for the hmux branch.
-# Runs fast repository hygiene, changelog parity, manifest validation, and ConPTY
-# packager tests on CNB. Full native Rust + Zig builds can run independently
+# Runs repository hygiene, packager checks and offline Rust tests on CNB.
+# Full native Rust + Zig builds can run independently
 # on trusted machines via python3 -m scripts.hmux_native. Container checks
 # alone do not validate a desktop build or authorize a release.
 hmux:
@@ -16,12 +16,13 @@ hmux:
             rustup toolchain install 1.96.1 --profile minimal --component rustfmt
             rustup default 1.96.1
             rustc --version
-        - name: Format, changelog parity, manifest, and packager checks
+        - name: Format, metadata, Python and offline Rust tests
           script: |
             set -eu
             cargo fmt --check
             python3 -B -m scripts.hmux_quick metadata
             python3 -B -m scripts.hmux_quick tests
+            python3 -B -m scripts.hmux_quick rust
   pull_request:
     - docker:
         image: rust:bookworm
@@ -33,12 +34,13 @@ hmux:
             set -eu
             rustup toolchain install 1.96.1 --profile minimal --component rustfmt
             rustup default 1.96.1
-        - name: Format, changelog parity, manifest, and packager checks
+        - name: Format, metadata, Python and offline Rust tests
           script: |
             set -eu
             cargo fmt --check
             python3 -B -m scripts.hmux_quick metadata
             python3 -B -m scripts.hmux_quick tests
+            python3 -B -m scripts.hmux_quick rust
     - name: AI code review
       stages:
         - name: Review the pull request

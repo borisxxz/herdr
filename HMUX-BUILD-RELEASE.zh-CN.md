@@ -61,9 +61,14 @@ Linux 用该工具提交执行 `--preflight --offline`，GNU 和 musl 依赖图�
 ```bash
 cargo fmt --check
 python3 -B -m scripts.hmux_quick
+python3 -B -m scripts.hmux_quick rust
 ```
 
 第二条命令也可按 CI 的两个步骤分别运行。在末尾追加 `metadata` 会按字节比较两份变更日志，并检查 `latest.json` 中的版本及 Windows 主、备用地址均为非空字符串。追加 `tests` 会依次运行 ConPTY 打包、双站同步、发布工作流、原生构建工具、五目标报告、Windows 输入报告和快速检查入口本身的单测。整组没有测试、全部跳过、加载出错或任一测试失败都会返回非零。个别平台相关用例跳过时，查看该组输出中的跳过数量。
+
+第三条命令由 CNB 的 `hmux` 推送和合并请求检查执行。它需要 Rust 1.96.1、Cargo 和系统链接器。先用 [Cargo 离线读取工作区清单](https://doc.rust-lang.org/cargo/commands/cargo-metadata.html)，再用 [rustc 的测试模式](https://doc.rust-lang.org/rustc/tests/index.html)编译并运行 [8 个原始源码模块](scripts/hmux_portable.rs)的单测，覆盖图形响应、端点心跳、键盘模式、元数据过期、终端效果与主题、线程创建和计时。每个模块都有最低通过数，合计至少 33 项。编译失败、跳过、提前退出或汇总与明细不符均会使步骤失败。测试程序只放在临时目录中。
+
+这一步无需下载依赖，测试范围内没有应用调用方的方法可能显示未使用警告。`--no-deps` 只检查工作区清单，不能验证完整依赖图。涉及 Ghostty、Zig、GUI 或操作系统集成时，仍须执行下方原生检查。GitHub 原生矩阵和发布要求保持不变。
 
 单测使用临时目录、模拟服务响应和合成输入，不需要仓库写权限或真实桌面。快速检查无法证明三平台原生构建、真实键盘输入或发布包验收已经通过。
 
