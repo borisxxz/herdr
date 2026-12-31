@@ -593,6 +593,29 @@ mod tests {
         }
     }
 
+    async fn assert_peer_closes(peer: &mut crate::ipc::LocalStream) {
+        use crate::ipc::LocalStreamReadCount;
+        use interprocess::local_socket::traits::Stream as _;
+
+        peer.set_nonblocking(true).unwrap();
+        // Windows interprocess closes cloned pipe handles on its linger thread.
+        // Completion of the attempt can precede the peer observing EOF.
+        let deadline = Instant::now() + Duration::from_secs(2);
+        loop {
+            match crate::ipc::poll_local_stream_read_count(peer, &mut [0; 1]).unwrap() {
+                LocalStreamReadCount::Closed => return,
+                LocalStreamReadCount::Data(_) => panic!("retired attempt sent unexpected data"),
+                LocalStreamReadCount::Pending => {
+                    assert!(
+                        Instant::now() < deadline,
+                        "retired attempt retained its stream"
+                    );
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            }
+        }
+    }
+
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn replacement_waits_for_queued_connection_teardown() {
         use crate::protocol::endpoint::{EndpointServerWelcome, ENDPOINT_WELCOME_KIND};
@@ -665,10 +688,7 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
         assert!(supervisors.retired.is_empty());
-        assert!(matches!(
-            crate::ipc::poll_local_stream_read_count(&mut peer, &mut [0; 1]).unwrap(),
-            crate::ipc::LocalStreamReadCount::Closed
-        ));
+        assert_peer_closes(&mut peer).await;
         let _replacement = listener.accept().unwrap();
         drop(supervisors);
         drop(listener);
@@ -681,7 +701,6 @@ mod tests {
         use crate::protocol::{self, ClientMessage};
         #[cfg(unix)]
         use interprocess::local_socket::traits::Listener as _;
-        use interprocess::local_socket::traits::Stream as _;
         for observed_suspend in [true, false] {
             let path = std::env::temp_dir().join(format!(
                 "hwake-{}-{observed_suspend}.sock",
@@ -729,22 +748,7 @@ mod tests {
             };
             assert!(completed.load(Ordering::Acquire));
             assert!(!supervisors.record_status(&endpoint_id, generation, status, now));
-            peer.set_nonblocking(true).unwrap();
-            // Windows interprocess drops flush through its background linger pool.
-            let deadline = Instant::now() + Duration::from_secs(2);
-            loop {
-                if matches!(
-                    crate::ipc::poll_local_stream_read_count(&mut peer, &mut [0; 1]).unwrap(),
-                    crate::ipc::LocalStreamReadCount::Closed
-                ) {
-                    break;
-                }
-                assert!(
-                    Instant::now() < deadline,
-                    "cancelled attempt retained its stream"
-                );
-                tokio::time::sleep(Duration::from_millis(5)).await;
-            }
+            assert_peer_closes(&mut peer).await;
             supervisors.host_power_event(InteractiveResume, now);
             supervisors.spawn_due(now, connect_options(), &events);
             let replacement = supervisors.endpoints[&ClientEndpointId::Local].generation;
@@ -770,7 +774,6 @@ mod tests {
         use crate::protocol::{self, ClientMessage};
         #[cfg(unix)]
         use interprocess::local_socket::traits::Listener as _;
-        use interprocess::local_socket::traits::Stream as _;
         for shutdown in [false, true] {
             let path = std::env::temp_dir()
                 .join(format!("hcancel-{}-{shutdown}.sock", std::process::id()));
@@ -805,21 +808,7 @@ mod tests {
                 };
                 assert!(!supervisors.record_status(&endpoint_id, generation, status, now));
             }
-            peer.set_nonblocking(true).unwrap();
-            let deadline = Instant::now() + Duration::from_secs(2);
-            loop {
-                if matches!(
-                    crate::ipc::poll_local_stream_read_count(&mut peer, &mut [0; 1]).unwrap(),
-                    crate::ipc::LocalStreamReadCount::Closed
-                ) {
-                    break;
-                }
-                assert!(
-                    Instant::now() < deadline,
-                    "cancelled attempt retained its stream"
-                );
-                tokio::time::sleep(Duration::from_millis(5)).await;
-            }
+            assert_peer_closes(&mut peer).await;
             assert!(started.elapsed() < Duration::from_secs(1));
         }
     }

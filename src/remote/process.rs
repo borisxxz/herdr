@@ -338,7 +338,9 @@ pub(in crate::remote) mod tests {
                 thread::sleep(POLL_INTERVAL);
             }
             if mode.starts_with("bridge-") && mode != "bridge-preamble" {
-                println!("herdr-remote-output-ready:1");
+                // Single-threaded libtest leaves its test name on the current line.
+                // Start a fresh line just like the actual remote command does.
+                println!("\nherdr-remote-output-ready:1");
             }
             if mode == "bridge-output" {
                 io::stdout()

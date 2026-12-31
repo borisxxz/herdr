@@ -12,6 +12,7 @@ pub(super) const REMOTE_BRIDGE_CLOCK: libc::clockid_t = libc::CLOCK_BOOTTIME;
 use super::{ClipboardCommand, ClipboardImage, ForegroundJob, ForegroundProcess, Signal};
 
 mod clipboard;
+mod wsl;
 
 pub(crate) use super::unix_common::{
     configure_status_command, create_remote_private_dir, create_remote_ssh_config_dir,
@@ -32,7 +33,6 @@ pub(crate) use shutdown::monitor_host_shutdown;
 mod power;
 pub(crate) use power::monitor_host_power;
 
-const WSL_MARKER_ENV_VARS: &[&str] = &["WSL_DISTRO_NAME", "WSL_INTEROP"];
 const PROCESS_DETECTION_ENV_VAR: &str = "HERDR_PROCESS_DETECTION";
 const CHILD_GROUPS_SCAN_LIMIT: usize = 64;
 /// Upper bound on the number of processes visited while resolving a pane's
@@ -253,27 +253,7 @@ pub(crate) fn should_query_host_terminal_palette() -> bool {
 
 fn running_inside_wsl() -> bool {
     static RUNNING_INSIDE_WSL: OnceLock<bool> = OnceLock::new();
-    *RUNNING_INSIDE_WSL.get_or_init(detect_running_inside_wsl)
-}
-
-fn detect_running_inside_wsl() -> bool {
-    proc_file_indicates_wsl("/proc/sys/kernel/osrelease")
-        || proc_file_indicates_wsl("/proc/version")
-        || WSL_MARKER_ENV_VARS
-            .iter()
-            .any(|key| std::env::var_os(key).is_some())
-        || std::path::Path::new("/run/WSL").exists()
-}
-
-fn proc_file_indicates_wsl(path: &str) -> bool {
-    std::fs::read_to_string(path)
-        .map(|text| text_indicates_wsl(&text))
-        .unwrap_or(false)
-}
-
-fn text_indicates_wsl(text: &str) -> bool {
-    let text = text.to_ascii_lowercase();
-    text.contains("microsoft") || text.contains("wsl")
+    *RUNNING_INSIDE_WSL.get_or_init(wsl::detected)
 }
 
 fn parse_process_detection_mode(value: Option<&str>) -> Result<ProcessDetectionMode, &str> {
@@ -1192,6 +1172,8 @@ mod tests {
 
     #[test]
     fn wsl_marker_detection_matches_kernel_release_text() {
+        use super::wsl::text_indicates_wsl;
+
         assert!(text_indicates_wsl("5.15.167.4-microsoft-standard-WSL2"));
         assert!(text_indicates_wsl("4.4.0-19041-Microsoft"));
         assert!(!text_indicates_wsl("6.8.0-64-generic"));

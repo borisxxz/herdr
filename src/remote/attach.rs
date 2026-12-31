@@ -3728,6 +3728,15 @@ fn bridge_child(
             )
         });
         download_upload_stop.cancel();
+        // On cancellation the local client may no longer drain output. Letting
+        // both ends wait in the Windows pipe flush queue can also stall EOF on
+        // unrelated connections. A normal child exit must keep its final bytes.
+        #[cfg(windows)]
+        if download_bridge_stop.load(Ordering::Acquire) {
+            if let Err(error) = crate::platform::shutdown_client_stream(&child_to_stream) {
+                tracing::debug!(%error, "failed to disconnect cancelled SSH bridge");
+            }
+        }
         result
     });
 
@@ -4145,6 +4154,13 @@ mod tests {
                 .expect("bridge worker completes");
             worker.join().unwrap();
             assert!(result.is_ok(), "{mode}: {result:?}");
+            // Check without draining the client's unread output. A pending flush
+            // here can prevent unrelated named pipes from ever reporting EOF.
+            #[cfg(windows)]
+            assert!(
+                crate::ipc::local_stream_peer_closed(&mut client).unwrap(),
+                "{mode}: cancelled bridge retained its named pipe"
+            );
             assert!(
                 crate::platform::process_exists(descendant),
                 "{mode}: cleanup waited for or killed the independent holder"
@@ -4170,8 +4186,18 @@ mod tests {
         let worker =
             thread::spawn(move || bridge_child(server, command, &Arc::new(AtomicBool::new(false))));
         let descendant = fixture.ready();
+        client.set_nonblocking(true).unwrap();
         let mut output = Vec::new();
-        client.read_to_end(&mut output).unwrap();
+        let mut buffer = [0; 512];
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            assert!(Instant::now() < deadline, "bridge did not deliver EOF");
+            match crate::ipc::poll_local_stream_read_count(&mut client, &mut buffer).unwrap() {
+                crate::ipc::LocalStreamReadCount::Data(n) => output.extend_from_slice(&buffer[..n]),
+                crate::ipc::LocalStreamReadCount::Pending => thread::sleep(BRIDGE_IO_POLL),
+                crate::ipc::LocalStreamReadCount::Closed => break,
+            }
+        }
         worker.join().unwrap().unwrap();
         assert!(
             crate::platform::process_exists(descendant),

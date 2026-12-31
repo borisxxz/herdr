@@ -5,6 +5,9 @@
 pub mod support;
 #[path = "support/terminal_screen.rs"]
 mod terminal_screen;
+#[cfg(target_os = "linux")]
+#[path = "../src/platform/linux/wsl.rs"]
+mod wsl;
 
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -740,9 +743,17 @@ fn sigwinch_refreshes_host_palette_without_resizing() {
     let output = spawn_pty_drain(master.try_clone_reader().unwrap());
     let mut writer = master.take_writer().unwrap();
     let queries = "\x1b]10;?\x1b\\\x1b]11;?\x1b\\";
+    // WSL queries default colors but deliberately avoids OSC 4 through ConPTY.
+    #[cfg(target_os = "linux")]
+    let expect_palette = !wsl::detected();
+    #[cfg(not(target_os = "linux"))]
+    let expect_palette = cfg!(target_os = "macos");
+    let has_queries = |text: &str| {
+        text.contains(queries) && (!expect_palette || text.contains("\x1b]4;15;?\x1b\\"))
+    };
     assert!(
         wait_until(Duration::from_secs(5), Duration::from_millis(25), || {
-            read_output(&output).contains(queries)
+            has_queries(&read_output(&output))
         }),
         "client should query the initial palette: {:?}",
         read_output(&output)
@@ -752,8 +763,10 @@ fn sigwinch_refreshes_host_palette_without_resizing() {
     // is sent: this models a terminal whose colors are changed directly by OSC.
     let mut light =
         String::from("\x1b]10;rgb:0000/0000/0000\x1b\\\x1b]11;rgb:ffff/ffff/ffff\x1b\\");
-    for index in 0..=u8::MAX {
-        light.push_str(&format!("\x1b]4;{index};rgb:ffff/ffff/ffff\x1b\\"));
+    if expect_palette {
+        for index in 0..=u8::MAX {
+            light.push_str(&format!("\x1b]4;{index};rgb:ffff/ffff/ffff\x1b\\"));
+        }
     }
     writer.write_all(light.as_bytes()).unwrap();
     writer.flush().unwrap();
@@ -768,11 +781,9 @@ fn sigwinch_refreshes_host_palette_without_resizing() {
         );
         assert!(
             wait_until(Duration::from_secs(5), Duration::from_millis(25), || {
-                let captured = read_output(&output);
-                let refreshed = &captured[watermark..];
-                refreshed.contains(queries) && refreshed.contains("\x1b]4;15;?\x1b\\")
+                has_queries(&read_output(&output)[watermark..])
             }),
-            "SIGWINCH should query default colors and the ANSI palette without changing PTY size"
+            "SIGWINCH should repeat host color queries without a resize (palette={expect_palette})"
         );
         writer
             .write_all(b"\x1b]10;rgb:eeee/eeee/eeee\x1b\\\x1b]11;rgb:1111/2222/3333\x1b\\")
@@ -780,6 +791,12 @@ fn sigwinch_refreshes_host_palette_without_resizing() {
         writer.flush().unwrap();
     }
 
+    if !expect_palette {
+        assert!(
+            !read_output(&output).contains("\x1b]4;"),
+            "unexpected OSC 4 query"
+        );
+    }
     drop(writer);
     drop(client);
     cleanup_spawned_herdr(server, base);

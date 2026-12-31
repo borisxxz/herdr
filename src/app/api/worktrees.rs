@@ -664,6 +664,14 @@ mod tests {
         repo
     }
 
+    fn worktree_create_fixture(name: &str) -> (PathBuf, PathBuf) {
+        // The checkout path includes both the root and the repo basename. Keep
+        // both short so Git for Windows has room for its metadata under TEMP.
+        let repo = create_committed_repo(&format!("{name}-repo"));
+        let root = unique_temp_path(&format!("{name}-root"));
+        (repo, root)
+    }
+
     fn test_app() -> App {
         test_app_with_event_hub(crate::api::EventHub::default())
     }
@@ -739,7 +747,7 @@ mod tests {
                 events: vec![crate::api::schema::PluginManifestEventHook {
                     on: event.into(),
                     platforms: None,
-                    command: vec!["sh".into(), "-c".into(), "true".into()],
+                    command: vec![test_shell().into()],
                 }],
                 panes: Vec::new(),
                 link_handlers: Vec::new(),
@@ -748,6 +756,38 @@ mod tests {
             },
         );
         plugin_root
+    }
+
+    fn assert_event_plugin_completes(app: &mut App, event: &str) {
+        use crate::api::schema::PluginCommandStatus;
+
+        let started = app
+            .state
+            .plugin_command_logs
+            .iter()
+            .find(|log| log.event.as_deref() == Some(event))
+            .expect("worktree event should launch its plugin");
+        assert_eq!(started.status, PluginCommandStatus::Running);
+        let id = started.log_id.clone();
+
+        // The worker still owns the child and its output pipes while Running.
+        // Wait for that invocation before removing the plugin's working directory.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            app.drain_all_internal_events();
+            let log = app
+                .state
+                .plugin_command_logs
+                .iter()
+                .find(|log| log.log_id == id)
+                .expect("plugin log should survive worktree changes");
+            if log.status != PluginCommandStatus::Running {
+                assert_eq!(log.status, PluginCommandStatus::Succeeded, "{event}");
+                return;
+            }
+            assert!(std::time::Instant::now() < deadline, "{event} timed out");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
     }
 
     fn response_channel() -> (
@@ -773,8 +813,7 @@ mod tests {
 
     #[tokio::test]
     async fn api_worktree_create_opens_workspace_and_marks_membership() {
-        let repo = create_committed_repo("api-worktree-create-repo");
-        let worktree_root = unique_temp_path("api-worktree-create-root");
+        let (repo, worktree_root) = worktree_create_fixture("create");
         let event_hub = crate::api::EventHub::default();
         let mut app = test_app_with_event_hub(event_hub.clone());
         let mut parent = Workspace::test_new("main");
@@ -877,8 +916,7 @@ mod tests {
 
     #[tokio::test]
     async fn deferred_api_worktree_create_preserves_event_and_plugin_context() {
-        let repo = create_committed_repo("api-worktree-create-deferred-repo");
-        let worktree_root = unique_temp_path("api-worktree-create-deferred-root");
+        let (repo, worktree_root) = worktree_create_fixture("deferred");
         let event_hub = crate::api::EventHub::default();
         let mut app = test_app_with_event_hub(event_hub.clone());
         let mut parent = Workspace::test_new("main");
@@ -941,10 +979,7 @@ mod tests {
                 .map(|worktree| worktree.checkout_path.as_str()),
             Some(worktree.path.as_str())
         );
-        assert!(app.state.plugin_command_logs.iter().any(|log| {
-            log.event.as_deref() == Some("worktree.created")
-                && log.status == crate::api::schema::PluginCommandStatus::Running
-        }));
+        assert_event_plugin_completes(&mut app, "worktree.created");
 
         for (_, runtime) in app.terminal_runtimes.drain() {
             runtime.shutdown();
@@ -956,8 +991,7 @@ mod tests {
 
     #[tokio::test]
     async fn deferred_api_worktree_create_checks_out_existing_branch() {
-        let repo = create_committed_repo("api-worktree-create-existing-branch-repo");
-        let worktree_root = unique_temp_path("api-worktree-create-existing-branch-root");
+        let (repo, worktree_root) = worktree_create_fixture("existing");
         let branch = "foo";
         run_git(&repo, &["branch", branch]);
         let mut app = test_app();
@@ -1012,8 +1046,7 @@ mod tests {
 
     #[test]
     fn deferred_api_worktree_create_failure_clears_pending_checkout() {
-        let repo = create_committed_repo("api-worktree-create-failure-repo");
-        let worktree_root = unique_temp_path("api-worktree-create-failure-root");
+        let (repo, worktree_root) = worktree_create_fixture("failure");
         let branch_name = std::process::Command::new("git")
             .arg("-C")
             .arg(&repo)
@@ -1070,8 +1103,7 @@ mod tests {
 
     #[test]
     fn deferred_api_worktree_create_spawn_failure_reports_error_and_clears_pending() {
-        let repo = create_committed_repo("api-worktree-create-spawn-failure-repo");
-        let worktree_root = unique_temp_path("api-worktree-create-spawn-failure-root");
+        let (repo, worktree_root) = worktree_create_fixture("spawn-failure");
         let mut app = app_with_parent(&repo);
         app.state.worktree_directory = worktree_root.clone();
         let request = Request {
@@ -1096,8 +1128,7 @@ mod tests {
 
     #[tokio::test]
     async fn deferred_api_worktree_spawn_failure_survives_full_event_queue() {
-        let repo = create_committed_repo("api-worktree-create-spawn-full-repo");
-        let worktree_root = unique_temp_path("api-worktree-create-spawn-full-root");
+        let (repo, worktree_root) = worktree_create_fixture("spawn-full");
         let mut app = app_with_parent(&repo);
         app.state.worktree_directory = worktree_root.clone();
         while app
@@ -1214,8 +1245,7 @@ mod tests {
 
     #[tokio::test]
     async fn api_worktree_create_from_cwd_emits_parent_with_membership() {
-        let repo = create_committed_repo("api-worktree-create-cwd-repo");
-        let worktree_root = unique_temp_path("api-worktree-create-cwd-root");
+        let (repo, worktree_root) = worktree_create_fixture("cwd");
         let event_hub = crate::api::EventHub::default();
         let mut app = test_app_with_event_hub(event_hub.clone());
         app.state.worktree_directory = worktree_root.clone();
@@ -2307,11 +2337,8 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![EventKind::WorkspaceClosed, EventKind::WorktreeRemoved]
         );
-        assert!(app.state.plugin_command_logs.iter().any(|log| {
-            log.event.as_deref() == Some("worktree.removed")
-                && log.status == crate::api::schema::PluginCommandStatus::Running
-        }));
         assert!(app.state.workspaces.is_empty());
+        assert_event_plugin_completes(&mut app, "worktree.removed");
 
         let _ = std::fs::remove_dir_all(repo);
         let _ = std::fs::remove_dir_all(plugin_root);

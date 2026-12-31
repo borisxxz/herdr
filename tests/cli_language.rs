@@ -266,19 +266,27 @@ fn gui_flag_fails_cleanly_in_non_graphical_environment_and_rejects_conflict() {
         command.output().expect("run the herdr binary")
     };
 
-    let gui_en = run_with_env("en", true, &["--gui"]);
-    assert_eq!(gui_en.status.code(), Some(1), "{}", stderr(&gui_en));
-    assert_eq!(
-        stderr(&gui_en).trim(),
-        "herdr: gui mode is disabled by HERDR_DISABLE_GUI"
-    );
-
-    let gui_zh = run_with_env("zh", true, &["--gui"]);
-    assert_eq!(gui_zh.status.code(), Some(1), "{}", stderr(&gui_zh));
-    assert_eq!(
-        stderr(&gui_zh).trim(),
-        "herdr: gui mode is disabled by HERDR_DISABLE_GUI（图形界面模式已被环境变量 HERDR_DISABLE_GUI 禁用）"
-    );
+    // A CLI-only build rejects GUI mode before consulting HERDR_DISABLE_GUI.
+    let (gui_error_en, gui_error_zh, disable_settings): (_, _, &[bool]) = if cfg!(feature = "gui") {
+        (
+            "herdr: gui mode is disabled by HERDR_DISABLE_GUI",
+            "herdr: gui mode is disabled by HERDR_DISABLE_GUI（图形界面模式已被环境变量 HERDR_DISABLE_GUI 禁用）",
+            &[true],
+        )
+    } else {
+        (
+            "herdr: gui mode is not included in this build",
+            "herdr: gui mode is not included in this build（当前构建未包含图形界面模式）",
+            &[true, false],
+        )
+    };
+    for (language, expected) in [("en", gui_error_en), ("zh", gui_error_zh)] {
+        for &disabled in disable_settings {
+            let gui = run_with_env(language, disabled, &["--gui"]);
+            assert_eq!(gui.status.code(), Some(1), "{}", stderr(&gui));
+            assert_eq!(stderr(&gui).trim(), expected);
+        }
+    }
     // Preflight must reject before creating server directories or sockets.
     assert!(!config.root.join("herdr-dev").exists());
 
@@ -374,10 +382,7 @@ fn gui_flag_fails_cleanly_in_non_graphical_environment_and_rejects_conflict() {
         "{}",
         stderr(&cfg_gui_out)
     );
-    assert_eq!(
-        stderr(&cfg_gui_out).trim(),
-        "herdr: gui mode is disabled by HERDR_DISABLE_GUI"
-    );
+    assert_eq!(stderr(&cfg_gui_out).trim(), gui_error_en);
     assert!(!config.root.join("herdr-dev").exists());
 }
 
