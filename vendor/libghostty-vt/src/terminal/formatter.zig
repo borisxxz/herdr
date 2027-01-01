@@ -987,6 +987,12 @@ pub const PageFormatter = struct {
         /// pages of a PageListFormatter) and aren't inspected. This
         /// exists so that callers can share one list across pages.
         base: usize = 0,
+
+        fn appendHeader(self: *const PointMap, len: usize) std.Io.Writer.Error!void {
+            const points = self.map.addManyAsSlice(self.alloc, len) catch return error.WriteFailed;
+            // Coordinate has padding. Fill bytes so Zig 0.16 always emits a zero fill.
+            @memset(std.mem.sliceAsBytes(points), 0);
+        }
     };
 
     /// Trailing state. This is used to ensure that rows wrapped across
@@ -1120,11 +1126,7 @@ pub const PageFormatter = struct {
 
                 const header = buf_writer.buffered();
                 try writer.writeAll(header);
-                if (self.point_map) |*map| map.map.appendNTimes(
-                    map.alloc,
-                    .{ .x = 0, .y = 0 },
-                    header.len,
-                ) catch return error.WriteFailed;
+                if (self.point_map) |*map| try map.appendHeader(header.len);
             },
 
             .vt => {
@@ -1146,11 +1148,7 @@ pub const PageFormatter = struct {
 
                 const header = buf_writer.buffered();
                 try writer.writeAll(header);
-                if (self.point_map) |*map| map.map.appendNTimes(
-                    map.alloc,
-                    .{ .x = 0, .y = 0 },
-                    header.len,
-                ) catch return error.WriteFailed;
+                if (self.point_map) |*map| try map.appendHeader(header.len);
             },
         }
 
@@ -3859,6 +3857,42 @@ test "Page plain single line with styling" {
         Coordinate{ .x = @intCast(i), .y = 0 },
         point_map.items[i],
     );
+}
+
+test "Page header coordinates clear padding and preserve earlier entries" {
+    const testing = std.testing;
+    const alloc = testing.allocator;
+
+    var t = try Terminal.init(testing.io, alloc, .{ .cols = 8, .rows = 2 });
+    defer t.deinit(alloc);
+    var stream = t.vtStream();
+    defer stream.deinit();
+    stream.nextSlice("AB");
+
+    for ([_]Format{ .vt, .html }) |emit| {
+        var builder: std.Io.Writer.Allocating = .init(alloc);
+        defer builder.deinit();
+        var points: std.ArrayList(Coordinate) = .empty;
+        defer points.deinit(alloc);
+        const prefix: Coordinate = .{ .x = 7, .y = 9 };
+        try points.append(alloc, prefix);
+
+        var formatter: PageFormatter = .init(t.screens.active.pages.pages.last.?.page(), .{
+            .emit = emit,
+            .foreground = .{ .r = 0x12, .g = 0x34, .b = 0x56 },
+        });
+        formatter.point_map = .{ .alloc = alloc, .map = &points, .base = points.items.len };
+        try formatter.format(&builder.writer);
+
+        const output = builder.writer.buffered();
+        const header_len = std.mem.find(u8, output, "AB") orelse return error.TestUnexpectedResult;
+        try testing.expect(header_len > 0);
+        try testing.expectEqual(prefix, points.items[0]);
+        const mapped = points.items[1..];
+        try testing.expectEqual(output.len, mapped.len);
+        try testing.expect(std.mem.allEqual(u8, std.mem.sliceAsBytes(mapped[0..header_len]), 0));
+        try testing.expectEqual(Coordinate{ .x = 1 }, mapped[header_len + 1]);
+    }
 }
 
 test "Page VT single line plain text" {

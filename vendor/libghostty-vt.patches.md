@@ -272,3 +272,41 @@ verification:
 (cd vendor/libghostty-vt && zig build test-lib-vt -Dtest-filter='cursorAbsolute keeps the hyperlink when style migration splits the page')
 just maintenance-test
 ```
+
+## 0009 zero formatter header coordinates including padding
+
+status: active
+
+patch: `vendor/patches/libghostty-vt/0009-zero-formatter-header-coordinates.patch`
+
+herdr issue: none
+
+upstream discussion: not opened
+
+upstream pr: not opened
+
+vendored base: `44f2a44df7e8c4a0c6df3f7d872ef3d7ead88e51`
+
+local files:
+
+- `vendor/libghostty-vt/src/terminal/formatter.zig`
+
+reason: On Windows x64 with Zig 0.16.0, repeated builds with identical
+inputs emitted different machine code for the VT header. ArrayList.appendNTimes
+lowered to either a byte fill or a loop copying an eight-byte Coordinate
+with two undefined padding bytes. The HTML header uses the same pattern.
+Zero the bytes of just the newly appended coordinates in both paths.
+
+remove when: the vendored formatter or supported Zig compiler produces
+stable code for both header fills without this patch. On Windows x64, repeat
+the ReleaseFast static library build with identical inputs and compare the
+code section of ghostty-vt-static_zcu.obj. Verify the header coordinates and
+earlier entries with the regression test below or an upstream equivalent.
+
+verification:
+
+```sh
+(cd vendor/libghostty-vt && zig build test-lib-vt -Dtest-filter='Page header coordinates')
+just maintenance-test
+just check
+```
