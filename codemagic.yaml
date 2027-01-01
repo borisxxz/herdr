@@ -7,7 +7,7 @@ workflows:
     environment:
       xcode: "26.5"
       vars:
-        CM_CLONE_DEPTH: "2"
+        CM_CLONE_DEPTH: "3"
         CARGO_BUILD_JOBS: "2"
         CARGO_INCREMENTAL: "0"
         NEXTEST_TEST_THREADS: "1"
@@ -21,20 +21,39 @@ workflows:
           test "$CM_TRIGGER_SOURCE" = api
           test "$CM_BRANCH" = verify-macos-0.10.11
           test "$(git rev-parse HEAD)" = "$CM_COMMIT"
-          test "$(git log -1 --format=%P)" = 49bc8204b0516486d544b066c81cd1e77108594f
-          test "$(git rev-parse 'HEAD^1^{tree}')" = 7bb56173e70372d27a5903924ccc4e2c400c3b4d
-          test "$(git diff --no-renames --name-only HEAD^1 HEAD)" = codemagic.yaml
+          # Both commits above the program revision change only this workflow.
+          test "$(git log -1 --format=%P)" = 617cb48282709b7c58ca5ba3fffd4310e77b9f2f
+          test "$(git rev-parse HEAD~2)" = 49bc8204b0516486d544b066c81cd1e77108594f
+          test "$(git rev-parse 'HEAD~2^{tree}')" = 7bb56173e70372d27a5903924ccc4e2c400c3b4d
+          test "$(git diff --no-renames --name-only HEAD~2 HEAD)" = codemagic.yaml
           git diff --quiet HEAD --
           test "$(uname -s)" = Darwin
           test "$(uname -m)" = arm64
           xcrun --sdk macosx --show-sdk-path
           python3 -I -B -c 'import platform, sys; sys.exit(0 if sys.version_info >= (3, 11) and platform.machine() == "arm64" else 1)'
-          printf 'Configuration %s, program %s\n' "$CM_COMMIT" "$(git rev-parse HEAD^1)"
+          printf 'Configuration %s, program %s\n' "$CM_COMMIT" "$(git rev-parse HEAD~2)"
 
       - name: Verify tools and run the native checks and both builds
         script: |
           #!/usr/bin/env bash
           set -euo pipefail
+          # The release workflow tests invoke bash via PATH and use mapfile and
+          # empty arrays with nounset. macOS /bin/bash 3.2 lacks these semantics.
+          if ! bash --noprofile --norc -c '(( BASH_VERSINFO[0] >= 5 ))'; then
+            export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+            brew_root=$(brew --prefix)
+            if [[ ! -x "$brew_root/opt/bash/bin/bash" ]]; then
+              brew install bash
+            fi
+            export PATH="$brew_root/opt/bash/bin:$PATH"
+          fi
+          bash --noprofile --norc -euc '
+            printf "Release checks use Bash %s\n" "$BASH_VERSION"
+            existing=()
+            set -- "${existing[@]}"
+            mapfile -t files <<< ready
+            [[ $# == 0 && ${files[0]} == ready ]]
+          '
           export TMPDIR=/tmp
           work=$(mktemp -d /tmp/hmux.XXXXXXXX)
           export CARGO_HOME="$work/cargo" RUSTUP_HOME="$work/rustup"
@@ -67,7 +86,7 @@ workflows:
           rustc -vV
           cargo nextest --version
           "$ZIG" version
-          candidate=$(git rev-parse HEAD^1)
+          candidate=$(git rev-parse HEAD~2)
           python3 -B -m scripts.hmux_native --commit "$candidate" --preflight
           python3 -B -m scripts.hmux_native --commit "$candidate" --dist "$work/output"
           printf 'HMUX_OUTPUT=%s\n' "$work/output" >> "$CM_ENV"
