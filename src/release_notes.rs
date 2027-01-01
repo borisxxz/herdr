@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-const PENDING_RELEASE_NOTES_PATH: &str = "release-notes.json";
+const LEGACY_RELEASE_NOTES_PATH: &str = "release-notes.json";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReleaseNotes {
@@ -25,9 +25,26 @@ fn default_show_on_startup() -> bool {
 }
 
 pub fn pending_path() -> PathBuf {
-    let mut path = crate::config::config_path();
-    path.set_file_name(PENDING_RELEASE_NOTES_PATH);
-    path
+    notes_path(
+        &crate::config::config_path(),
+        std::env::consts::OS,
+        std::env::consts::ARCH,
+        cfg!(target_env = "musl"),
+    )
+}
+
+// Two builds can share a config directory but receive different updates.
+fn notes_path(config: &Path, os: &str, arch: &str, musl: bool) -> PathBuf {
+    let suffix = if musl { "-musl" } else { "" };
+    config.with_file_name(format!("release-notes-{os}-{arch}{suffix}.json"))
+}
+
+fn read_path(path: &Path) -> PathBuf {
+    if matches!(path.try_exists(), Ok(false)) {
+        path.with_file_name(LEGACY_RELEASE_NOTES_PATH)
+    } else {
+        path.to_owned()
+    }
 }
 
 pub fn save_pending(version: &str, body: &str) -> std::io::Result<()> {
@@ -75,8 +92,12 @@ pub fn load_latest() -> Option<ReleaseNotes> {
 }
 
 fn load_latest_from_path(path: &Path, current_version: &str) -> Option<ReleaseNotes> {
-    let stored = load_stored_from_path(path)?;
-    release_notes_from_stored(stored, current_version)
+    let source = read_path(path);
+    let stored = load_stored_from_path(&source)?;
+    let notes = release_notes_from_stored(stored, current_version)?;
+    // Legacy notes can document an installed release, but cannot tell us
+    // which target a pending update was meant for.
+    (source == path || !notes.preview).then_some(notes)
 }
 
 fn release_notes_from_stored(
@@ -108,7 +129,8 @@ pub fn mark_current_version_seen() -> std::io::Result<()> {
 }
 
 fn mark_current_version_seen_at(path: &Path, current_version: &str) -> std::io::Result<()> {
-    let Some(mut stored) = load_stored_from_path(path) else {
+    // Dismissing a legacy note writes only to this build's own cache.
+    let Some(mut stored) = load_stored_from_path(&read_path(path)) else {
         return Ok(());
     };
     if stored.version != current_version || !stored.show_on_startup {
@@ -173,6 +195,57 @@ pub fn normalize_body(body: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shared_config_keeps_pending_notices_separate_for_each_build() {
+        let dir = std::env::temp_dir().join(format!("herdr-note-targets-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let config = dir.join("config.toml");
+        let targets = [
+            notes_path(&config, "linux", "x86_64", false),
+            notes_path(&config, "linux", "x86_64", true),
+            notes_path(&config, "macos", "x86_64", false),
+            notes_path(&config, "macos", "aarch64", false),
+            notes_path(&config, "windows", "x86_64", false),
+        ];
+        for (n, path) in targets.iter().enumerate() {
+            assert!(load_latest_from_path(path, "1.0.0").is_none());
+            save_pending_to_path(path, "1.1.0", &format!("target {n}")).unwrap();
+        }
+        for (n, path) in targets.iter().enumerate() {
+            let notes = load_latest_from_path(path, "1.0.0").unwrap();
+            assert_eq!(notes.body, format!("target {n}"));
+            assert!(notes.preview);
+            clear_pending_at(path).unwrap();
+        }
+        fs::remove_dir(dir).unwrap();
+    }
+
+    #[test]
+    fn legacy_notes_are_read_only_history_without_an_update_badge() {
+        let dir = std::env::temp_dir().join(format!("herdr-note-migration-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let legacy = dir.join("release-notes.json");
+        let path = notes_path(&dir.join("config.toml"), "linux", "x86_64", true);
+        fs::write(&legacy, r#"{"version":"1.1.0","body":"history"}"#).unwrap();
+        let original = fs::read(&legacy).unwrap();
+        assert!(load_latest_from_path(&path, "1.0.0").is_none());
+        for current in ["1.1.0", "1.2.0"] {
+            let notes = load_latest_from_path(&path, current).unwrap();
+            assert_eq!(notes.body, "history");
+            assert!(!notes.preview);
+        }
+        mark_current_version_seen_at(&path, "1.0.0").unwrap();
+        assert!(!path.exists());
+        mark_current_version_seen_at(&path, "1.1.0").unwrap();
+        assert!(!load_stored_from_path(&path).unwrap().show_on_startup);
+        save_pending_to_path(&path, "1.3.0", "local").unwrap();
+        assert!(load_latest_from_path(&path, "1.1.0").unwrap().preview);
+        assert_eq!(fs::read(&legacy).unwrap(), original);
+        clear_pending_at(&path).unwrap();
+        clear_pending_at(&legacy).unwrap();
+        fs::remove_dir(dir).unwrap();
+    }
 
     #[test]
     fn extracts_version_section() {
