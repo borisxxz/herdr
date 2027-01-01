@@ -109,6 +109,72 @@
       "sha256": {
         "windows-x86_64": "86d00f8934cf83d7377bf4e483aea197a7d1a6eb24e5960a2cd2ed1b2ca82176"
       }
+    },
+    "0.10.11": {
+      "assets": {
+        "windows-x86_64": {
+          "url": "https://cnb.cool/boris007/herdr/-/releases/download/v0.10.11/herdr-v0.10.11-windows-x86_64.zip",
+          "fallback_url": "https://github.com/borisxxz/herdr/releases/download/v0.10.11/herdr-v0.10.11-windows-x86_64.zip"
+        }
+      },
+      "sha256": {
+        "windows-x86_64": "4bed33d5287fb3e1e09c8a40b6d79bfddb487449c57c3b78576b6c171531cb73"
+      },
+      "protocol": 22,
+      "endpoint_generation": 1,
+      "notes": "Herdr 0.10.11 为 Windows、Linux 和 macOS 提供同一版本。更新提示会按系统、架构和安装包类型分别显示，修复了两个 Linux 版本共用配置时可能误报更新的问题。旧版用户请先手动升级一次，后续直接安装版可用 herdr update 安装本机更新。"
+    }
+  },
+  "platform_updates": {
+    "linux-x86_64": {
+      "version": "0.10.11",
+      "notes": "Herdr 0.10.11 为 Windows、Linux 和 macOS 提供同一版本。更新提示会按系统、架构和安装包类型分别显示，修复了两个 Linux 版本共用配置时可能误报更新的问题。旧版用户请先手动升级一次，后续直接安装版可用 herdr update 安装本机更新。",
+      "protocol": 22,
+      "endpoint_generation": 1,
+      "format": "tar.gz",
+      "sha256": "2d02d2fc26d813082e78f979fa66c269ff175cf41c9879a38ddd29430f14c890",
+      "url": "https://cnb.cool/boris007/herdr/-/releases/download/v0.10.11/herdr-v0.10.11-linux-x86_64.tar.gz",
+      "fallback_url": "https://github.com/borisxxz/herdr/releases/download/v0.10.11/herdr-v0.10.11-linux-x86_64.tar.gz"
+    },
+    "linux-x86_64-cli-musl": {
+      "version": "0.10.11",
+      "notes": "Herdr 0.10.11 为 Windows、Linux 和 macOS 提供同一版本。更新提示会按系统、架构和安装包类型分别显示，修复了两个 Linux 版本共用配置时可能误报更新的问题。旧版用户请先手动升级一次，后续直接安装版可用 herdr update 安装本机更新。",
+      "protocol": 22,
+      "endpoint_generation": 1,
+      "format": "tar.gz",
+      "sha256": "6b913b21511662ebafabbb2fdec6ae1b06b832e50500ccfae0bf27b2e6c8bdb2",
+      "url": "https://cnb.cool/boris007/herdr/-/releases/download/v0.10.11/herdr-v0.10.11-linux-x86_64-cli-musl.tar.gz",
+      "fallback_url": "https://github.com/borisxxz/herdr/releases/download/v0.10.11/herdr-v0.10.11-linux-x86_64-cli-musl.tar.gz"
+    },
+    "macos-aarch64": {
+      "version": "0.10.11",
+      "notes": "Herdr 0.10.11 为 Windows、Linux 和 macOS 提供同一版本。更新提示会按系统、架构和安装包类型分别显示，修复了两个 Linux 版本共用配置时可能误报更新的问题。旧版用户请先手动升级一次，后续直接安装版可用 herdr update 安装本机更新。",
+      "protocol": 22,
+      "endpoint_generation": 1,
+      "format": "tar.gz",
+      "sha256": "4655c9896a5a6d1723170273db86f0f486e44190000b9eaf8ce37d83a5ca188e",
+      "url": "https://cnb.cool/boris007/herdr/-/releases/download/v0.10.11/herdr-v0.10.11-macos-aarch64.tar.gz",
+      "fallback_url": "https://github.com/borisxxz/herdr/releases/download/v0.10.11/herdr-v0.10.11-macos-aarch64.tar.gz"
+    },
+    "macos-x86_64": {
+      "version": "0.10.11",
+      "notes": "Herdr 0.10.11 为 Windows、Linux 和 macOS 提供同一版本。更新提示会按系统、架构和安装包类型分别显示，修复了两个 Linux 版本共用配置时可能误报更新的问题。旧版用户请先手动升级一次，后续直接安装版可用 herdr update 安装本机更新。",
+      "protocol": 22,
+      "endpoint_generation": 1,
+      "format": "tar.gz",
+      "sha256": "cd0005bc9721dd74a883771750d85e320e61836d66cbde0ffd1d0737593a55f8",
+      "url": "https://cnb.cool/boris007/herdr/-/releases/download/v0.10.11/herdr-v0.10.11-macos-x86_64.tar.gz",
+      "fallback_url": "https://github.com/borisxxz/herdr/releases/download/v0.10.11/herdr-v0.10.11-macos-x86_64.tar.gz"
+    },
+    "windows-x86_64": {
+      "version": "0.10.11",
+      "notes": "Herdr 0.10.11 为 Windows、Linux 和 macOS 提供同一版本。更新提示会按系统、架构和安装包类型分别显示，修复了两个 Linux 版本共用配置时可能误报更新的问题。旧版用户请先手动升级一次，后续直接安装版可用 herdr update 安装本机更新。",
+      "protocol": 22,
+      "endpoint_generation": 1,
+      "format": "zip",
+      "sha256": "4bed33d5287fb3e1e09c8a40b6d79bfddb487449c57c3b78576b6c171531cb73",
+      "url": "https://cnb.cool/boris007/herdr/-/releases/download/v0.10.11/herdr-v0.10.11-windows-x86_64.zip",
+      "fallback_url": "https://github.com/borisxxz/herdr/releases/download/v0.10.11/herdr-v0.10.11-windows-x86_64.zip"
     }
   }
 }
