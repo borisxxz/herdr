@@ -1,5 +1,11 @@
 # herdr（`hmux` 分支）构建、三平台 CI 与双仓发布指南
 
+## 0.10.11 三平台候选
+
+本轮要求 Windows、Linux 和 macOS 从同一提交原生构建，全部通过[汇总验收](#汇总验收)后再发布。候选版加入[分平台更新](#53-分平台更新与旧版兼容)，开发和验收阶段保持线上清单原样。首次迁移见[升级方式](HMUX-USAGE.zh-CN.md#42-升级方式)。
+
+当前 [v0.10.10](https://github.com/borisxxz/herdr/releases/tag/v0.10.10) 已公开 Windows x64 手动下载包，两站默认版和旧客户端更新入口仍为 `0.10.7`。
+
 ## Windows x64 先行交付
 
 本分支支持单独验收 Windows x64。默认的[五目标验收](#汇总验收)与 GitHub Actions 草稿任务仍要求所有平台齐全。只有明确传入 `--windows-only-sha256` 和独立保存的 Windows ZIP 摘要，以下三个工具才切换范围。缺文件不会自动改变范围。
@@ -416,14 +422,34 @@ python3 -m scripts.sync_release_github_to_cnb --tag "$tag" --publish-verified "$
 - Windows ZIP 固定条目顺序、时间戳和文件属性。在同一打包工具链下，对相同输入重复打包应该得到相同的字节流。不同主机独立编译的可执行文件仍可能不同，双站发布必须上传同一份已验证的包。
 - `--verify-only` 验证双站附件是否一致。独立构建还需要前文所述的三份原生检查报告。
 
-### 5.3 `latest.json` 与 Unix 自动更新格式约束（重要）
+### 5.3 分平台更新与旧版兼容
 
-- Windows 端 `herdr update` 与 `install.ps1` 按 `.zip` 解压安装并核对 `latest.json` 中的 `windows-x86_64` SHA-256。
-- **Unix 端 `src/update.rs`（`#[cfg(not(windows))]`）与 `herdr --remote` 直接将下载文件 `chmod 0755` 并原子替换可执行文件，不会自动解压 `.tar.gz`。**
-- 因此：
-  - Release 附件中的 Linux / macOS `.tar.gz` 供用户手工下载解压使用；
-  - `latest.json` 当前仅登记 `windows-x86_64`（与 `src/update.rs` 中 `FORK_PUBLISHED_ASSET_KEYS` 一致），**切勿将 `.tar.gz` 链接直接填入 `latest.json` 的 `linux-*` / `macos-*` 条目**；
-  - 未来若要开启 Linux / macOS 的 fork 自更新或 `herdr --remote` 自动部署，需同时在双仓 Release 上传未压缩的裸可执行文件（如 `herdr-vX.Y.Z-linux-x86_64`）并同步扩展 `FORK_PUBLISHED_ASSET_KEYS`。
+从 `0.10.11` 候选起，直接安装的客户端从根目录 [latest.json](latest.json) 的可选字段 `platform_updates` 选择自己的稳定版。后台检查只提醒，用户运行 `herdr update` 才安装。PowerShell 安装脚本也按同一规则选择 Windows 包。
+
+| 键 | 对应安装 | format |
+| --- | --- | --- |
+| `windows-x86_64` | Windows x64，含 ConPTY | `zip` |
+| `linux-x86_64` | Linux x64 桌面版，glibc | `tar.gz` |
+| `linux-x86_64-cli-musl` | Linux x64 静态命令行版 | `tar.gz` |
+| `macos-aarch64` | Apple Silicon | `tar.gz` |
+| `macos-x86_64` | Intel Mac | `tar.gz` |
+
+每条记录独立提供 `version`、`notes`、`protocol`、`endpoint_generation`、`format`、`url`、`fallback_url` 和 `sha256`。客户端先选本机条目，再比较版本。没有整个字段时沿用旧清单。有字段但缺本机条目时暂停该目标更新，Windows 安装脚本会停止并提示。条目损坏时禁止借用其他平台的下载地址、协议号或校验值。
+
+**保留原顶层版本和资产。** 旧客户端只认全局版本，旧 Unix 更新器会把下载文件当成可执行程序。不能直接把归档链接放进顶层 `assets` 或 `releases` 的 Unix 条目。按版本匹配的 SSH 远端部署仍仅登记 Windows，和本机自更新分开。新 Unix 更新器先核对整个归档的 SHA-256，只接收原生打包器产出的单个可执行文件 `herdr`，核对 `--version` 后在同一文件系统原子替换。
+
+#### 离线生成待审清单
+
+在干净的 `hmux` 检出目录运行以下命令。使用同一完整提交、[汇总验收](#汇总验收)通过的 13 份材料以及 UTF-8 更新说明。示例适用于 Bash，输出文件放在仓库外，使用新的文件名并检查退出码。
+
+```bash
+python3 -B -m scripts.hmux_platform_updates --commit "$commit" --dist "$dist" \
+  --notes "$notes" > "$review_dir/latest.candidate.json"
+```
+
+工具从构建提交读取版本和协议，从当前 HEAD 读取旧清单，核对报告和文件摘要，向标准输出写入待审 JSON。保留历史摘要，拒绝同版本替换包或倒退版本。默认选择全部五项目标。后续只推进部分目标时可重复使用 `--target`，仍需完整验收。仅 Windows 交付另有[专用流程](#windows-x64-先行交付)，须显式传入独立的 `--windows-only-sha256`。本次三平台对齐必须使用完整验收。
+
+生成待审文件不会发布。启用前逐站匿名下载每个包和校验文件，确认内容与原生报告一致，复核旧版、同版、缺项和各目标独立升级的结果。取得清单变更授权后再单独提交根清单，并运行 `python3 -B -m scripts.hmux_quick metadata` 核对。上游的 `distribution/latest.json` 与本流程无关。
 
 ---
 
@@ -466,8 +492,7 @@ python3 -m scripts.sync_release_github_to_cnb --tag "$tag" --publish-verified "$
 ### 7.3 后续版本建议
 
 1. 汇总第 7.2 节的真机反馈。选定正式发布提交后，重新验证配置保护和桌面交互并完成三平台验收。
-2. **打通 Linux / macOS 自更新与 `herdr --remote` 跨平台自动部署**：
-   - 在 `hmux-release-artifacts.yml` 补充产出未压缩的 Unix 裸可执行文件（或扩展 Unix 更新器支持 `.tar.gz` 解压），将 `linux-x86_64`、`macos-aarch64`、`macos-x86_64` 加入 `FORK_PUBLISHED_ASSET_KEYS` 与 `latest.json`，使从 Windows 执行 `herdr --remote <linux-host>` 时可直接部署本分支版本。
+2. 另行评估 Linux 和 macOS 的 SSH 远端自动部署。扩展 `FORK_PUBLISHED_ASSET_KEYS` 前先验证远端能按精确版本下载和安装目标架构的可执行文件。
 3. 在 Linux 和 macOS 上补齐并验证 `#[cfg(unix)]` 路径中剩余英文诊断的中文翻译。
 
 ### 7.4 长期按需演进项

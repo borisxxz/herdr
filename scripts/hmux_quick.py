@@ -17,6 +17,7 @@ MODULES = (
     "scripts.test_sync_release_github_to_cnb",
     "scripts.test_hmux_release_workflow",
     "scripts.test_hmux_native",
+    "scripts.test_hmux_platform_updates",
     "scripts.test_hmux_verify_set",
     "scripts.test_windows_input",
     "scripts.test_hmux_quick",
@@ -75,6 +76,10 @@ def metadata(root):
         raise ValueError("invalid latest.json or missing Windows update fields") from exc
     if not all(isinstance(value, str) and value.strip() for value in required):
         raise ValueError("latest.json requires nonblank version, url and fallback_url strings")
+    if "platform_updates" in feed:
+        from scripts.hmux_platform_updates import validate
+        from scripts.hmux_verify_set import json_object
+        validate(json_object((root / "latest.json").read_bytes()))
 
 
 class QuickResult(unittest.TextTestResult):

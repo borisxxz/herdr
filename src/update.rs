@@ -22,6 +22,10 @@ use std::time::{Duration, Instant};
 use interprocess::local_socket::traits::Stream as _;
 use serde::{Deserialize, Deserializer};
 
+mod platform_updates;
+#[cfg(unix)]
+mod unix_archive;
+
 // Updates track this fork's releases, not upstream: the manifest is a
 // latest.json committed to the fork repository (version, notes, and
 // per-platform asset URLs pointing at fork artifacts). CNB is queried first
@@ -32,9 +36,8 @@ pub(crate) const STABLE_UPDATE_MANIFEST_URL: &str =
 pub(crate) const FALLBACK_STABLE_UPDATE_MANIFEST_URL: &str =
     "https://raw.githubusercontent.com/borisxxz/herdr/hmux/latest.json";
 
-/// The platforms this fork publishes packages for, as the asset keys appear
-/// in the manifest. Remote installs consult the fork's manifest only for
-/// these platforms.
+/// Remote installs use the exact-version legacy index. Unix archives from
+/// platform_updates are only supported by the local self-updater.
 pub(crate) const FORK_PUBLISHED_ASSET_KEYS: [&str; 1] = ["windows-x86_64"];
 // This fork does not publish a preview channel yet. When a `preview.json`
 // manifest is added to the repository root, set this to:
@@ -142,7 +145,6 @@ struct AssetRef {
     url: String,
     fallback_url: Option<String>,
     sha256: Option<String>,
-    #[cfg(windows)]
     format: Option<String>,
 }
 
@@ -157,7 +159,6 @@ impl<'de> Deserialize<'de> for AssetRef {
                 url: url.trim().to_string(),
                 fallback_url: None,
                 sha256: None,
-                #[cfg(windows)]
                 format: None,
             }),
             serde_json::Value::Object(mut object) => {
@@ -172,7 +173,6 @@ impl<'de> Deserialize<'de> for AssetRef {
                 let sha256 = object
                     .remove("sha256")
                     .and_then(|value| value.as_str().map(str::to_string));
-                #[cfg(windows)]
                 let format = object
                     .remove("format")
                     .and_then(|value| value.as_str().map(str::to_string));
@@ -183,7 +183,6 @@ impl<'de> Deserialize<'de> for AssetRef {
                     url: url.trim().to_string(),
                     fallback_url,
                     sha256: sha256.filter(|value| !value.trim().is_empty()),
-                    #[cfg(windows)]
                     format: format.filter(|value| !value.trim().is_empty()),
                 })
             }
@@ -220,6 +219,8 @@ impl AssetRef {
 
 #[derive(Deserialize)]
 struct UpdateManifest {
+    #[serde(default, deserialize_with = "platform_updates::deserialize")]
+    platform_updates: Option<BTreeMap<String, serde_json::Value>>,
     version: String,
     #[cfg(not(windows))]
     endpoint_generation: Option<u32>,
@@ -341,6 +342,8 @@ struct ReleaseInfo {
     sha256: Option<String>,
     #[cfg(windows)]
     package_format: String,
+    #[cfg(unix)]
+    is_tar_gz: bool,
     notes_body: String,
 }
 
@@ -494,6 +497,8 @@ fn release_info_from_manifest(
         sha256: Some(sha256),
         #[cfg(windows)]
         package_format: asset.package_format()?,
+        #[cfg(unix)]
+        is_tar_gz: asset.format.as_deref() == Some("tar.gz"),
         notes_body,
     }))
 }
@@ -585,6 +590,8 @@ fn release_info_from_preview_manifest(
         sha256: asset.sha256.clone(),
         #[cfg(windows)]
         package_format: asset.package_format()?,
+        #[cfg(unix)]
+        is_tar_gz: asset.format.as_deref() == Some("tar.gz"),
         notes_body,
     }))
 }
@@ -644,6 +651,10 @@ fn check_latest() -> Result<Option<ReleaseInfo>, String> {
         Some(fetch_preview_manifest()?)
     } else {
         None
+    };
+    let (os, arch) = platform_target();
+    let Some(manifest) = manifest.for_platform(os, arch, cfg!(target_env = "musl"))? else {
+        return Ok(None);
     };
     let release = release_info_from_manifests(
         &manifest,
@@ -720,92 +731,102 @@ fn check_homebrew_latest() -> Result<Option<Version>, String> {
 #[cfg(not(windows))]
 struct DownloadedUpdate {
     current_exe: PathBuf,
-    tmp_path: Option<PathBuf>,
+    dir: PathBuf,
 }
 
 #[cfg(not(windows))]
 impl Drop for DownloadedUpdate {
     fn drop(&mut self) {
-        if let Some(tmp_path) = self.tmp_path.take() {
-            let _ = fs::remove_file(tmp_path);
-        }
+        // Only remove files owned by this transaction, even on early return.
+        let _ = fs::remove_file(self.dir.join("package"));
+        let _ = fs::remove_file(self.dir.join("herdr"));
+        let _ = fs::remove_dir(&self.dir);
     }
 }
 
-/// Download a release to a prepared executable temp file without touching the running server.
+/// Download a release without touching the running server or replacing its executable.
 #[cfg(not(windows))]
 fn download_update(release: &ReleaseInfo) -> Result<DownloadedUpdate, String> {
     let current_exe = env::current_exe().map_err(|e| format!("can't find current binary: {e}"))?;
-
-    let parent = current_exe.parent().ok_or("can't find binary directory")?;
-
-    // Check write permissions early
-    let test_path = parent.join(".herdr-write-test");
-    if let Err(e) = fs::write(&test_path, b"") {
-        let _ = fs::remove_file(&test_path);
-        return Err(format!(
-            "install directory not writable: {} ({}). Try running with appropriate permissions.",
-            parent.display(),
-            e
-        ));
-    }
-    let _ = fs::remove_file(&test_path);
-
-    // Unique temp file (avoids races with concurrent instances)
-    let tmp_path = parent.join(format!(".herdr-update-{}.tmp", std::process::id()));
-
-    // Download the exact asset URL (with optional mirror fallback)
-    if let Err(err) = download_to_path_with_fallback(
-        &tmp_path,
-        &release.download_url,
-        release.fallback_download_url.as_deref(),
-    ) {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(err);
-    }
-
-    if let Some(expected) = &release.sha256 {
-        if let Err(e) = crate::checksum::verify_sha256(&tmp_path, expected) {
-            let _ = fs::remove_file(&tmp_path);
-            return Err(format!(
-                "downloaded update checksum verification failed: {e}"
-            ));
-        }
-        tracing::info!(sha256 = %expected, "downloaded update checksum verified");
-    }
-
-    // Make executable
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        if let Err(e) = fs::set_permissions(&tmp_path, fs::Permissions::from_mode(0o755)) {
-            let _ = fs::remove_file(&tmp_path);
-            return Err(format!("chmod failed: {e}"));
-        }
-    }
-
-    Ok(DownloadedUpdate {
-        current_exe,
-        tmp_path: Some(tmp_path),
+    stage_update(current_exe, release, |dest| {
+        download_to_path_with_fallback(
+            dest,
+            &release.download_url,
+            release.fallback_download_url.as_deref(),
+        )
     })
 }
 
 #[cfg(not(windows))]
-fn install_downloaded_update(mut update: DownloadedUpdate) -> Result<(), String> {
-    let tmp_path = update
-        .tmp_path
-        .take()
-        .ok_or("downloaded update temp file is missing")?;
+fn stage_update(
+    current_exe: PathBuf,
+    release: &ReleaseInfo,
+    download: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<DownloadedUpdate, String> {
+    let parent = current_exe.parent().ok_or("can't find binary directory")?;
+    let dir = parent.join(format!(".herdr-update-{}", std::process::id()));
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder.create(&dir).map_err(|e| {
+        format!(
+            "cannot create staging directory in {}: {e}",
+            parent.display()
+        )
+    })?;
+    let update = DownloadedUpdate { current_exe, dir };
+    let package = update.dir.join("package");
+    let staged = update.dir.join("herdr");
+    download(&package)?;
 
-    // Atomic replace — rename over the current binary.
-    // On Linux, the running process keeps its fd to the old inode.
-    // Next launch picks up the new file.
-    if let Err(e) = fs::rename(&tmp_path, &update.current_exe) {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(format!("failed to replace binary: {e}"));
+    if let Some(expected) = &release.sha256 {
+        crate::checksum::verify_sha256(&package, expected)
+            .map_err(|e| format!("downloaded update checksum verification failed: {e}"))?;
+        tracing::info!(sha256 = %expected, "downloaded update checksum verified");
     }
 
-    Ok(())
+    #[cfg(unix)]
+    if release.is_tar_gz {
+        if release.sha256.is_none() {
+            return Err("update archive requires a SHA-256 checksum".into());
+        }
+        unix_archive::unpack(&package, &staged)?;
+    } else {
+        unix_archive::reject_unmarked_archive(&package)?;
+        fs::rename(&package, &staged).map_err(|e| format!("stage update: {e}"))?;
+    }
+    #[cfg(not(unix))]
+    fs::rename(&package, &staged).map_err(|e| format!("stage update: {e}"))?;
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&staged, fs::Permissions::from_mode(0o755))
+            .map_err(|e| format!("chmod failed: {e}"))?;
+        if release.is_tar_gz {
+            let version = Command::new(&staged)
+                .arg("--version")
+                .output()
+                .map_err(|e| format!("cannot run staged herdr: {e}"))?;
+            if !version.status.success()
+                || String::from_utf8_lossy(&version.stdout).trim()
+                    != format!("herdr {}", release.label())
+            {
+                return Err("staged herdr version does not match the selected update".into());
+            }
+        }
+    }
+    Ok(update)
+}
+
+#[cfg(not(windows))]
+fn install_downloaded_update(update: DownloadedUpdate) -> Result<(), String> {
+    // The staging directory is on the destination filesystem.
+    fs::rename(update.dir.join("herdr"), &update.current_exe)
+        .map_err(|e| format!("failed to replace binary: {e}"))
 }
 
 pub(crate) const WINDOWS_INSTALLER: &str = include_str!("../distribution/install.ps1");
@@ -3260,6 +3281,7 @@ mod tests {
             download_url: "https://example.com/herdr".to_string(),
             fallback_download_url: None,
             sha256: None,
+            is_tar_gz: false,
             notes_body: "### Changed\n- One".to_string(),
         }
     }
@@ -3910,6 +3932,7 @@ mod tests {
             download_url: "https://example.com/herdr".to_string(),
             fallback_download_url: None,
             sha256: None,
+            is_tar_gz: false,
             notes_body: "### Changed\n- One".to_string(),
         };
         let plan = RunningServerUpdatePlan {
@@ -4096,6 +4119,7 @@ mod tests {
             download_url: "https://example.com/herdr".to_string(),
             fallback_download_url: None,
             sha256: None,
+            is_tar_gz: false,
             notes_body: "### Changed\n- One".to_string(),
         };
 

@@ -195,6 +195,78 @@ public static extern System.IntPtr SendMessageTimeout(
     ) | Out-Null
 }
 
+function Select-HerdrPlatformManifest {
+    param([object]$Manifest, [string]$Target)
+
+    # A missing map is a legacy feed. A missing entry in an explicit map is a hold.
+    $updates = $Manifest.PSObject.Properties["platform_updates"]
+    if ($null -eq $updates) {
+        return $Manifest
+    }
+    if ($updates.Value -isnot [PSCustomObject]) {
+        throw "Invalid platform_updates in release manifest."
+    }
+    $property = $updates.Value.PSObject.Properties[$Target]
+    if ($null -eq $property -or $property.Name -cne $Target -or $property.Value -isnot [PSCustomObject]) {
+        throw "No stable platform update is published for $Target."
+    }
+    $entry = $property.Value
+    foreach ($field in @("version", "notes", "url", "format", "sha256")) {
+        if ($entry.$field -isnot [string] -or [string]::IsNullOrWhiteSpace($entry.$field)) {
+            throw "Invalid platform update field $field for $Target."
+        }
+    }
+    foreach ($field in @("protocol", "endpoint_generation")) {
+        $number = $entry.$field
+        if (($number -isnot [int] -and $number -isnot [long]) -or $number -lt 1 -or $number -gt [uint32]::MaxValue) {
+            throw "Invalid platform update field $field for $Target."
+        }
+    }
+    if ($entry.version -cnotmatch '\A(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}\z' -or
+        $entry.format -cne "zip" -or $entry.sha256 -cnotmatch '\A[0-9a-fA-F]{64}\z') {
+        throw "Invalid platform update for $Target."
+    }
+    foreach ($part in $entry.version.Split('.')) {
+        $null = [uint32]::Parse($part)
+    }
+    $suffix = "/herdr-v$($entry.version)-$Target.zip"
+    foreach ($field in @("url", "fallback_url")) {
+        $location = $entry.PSObject.Properties[$field]
+        if ($field -eq "fallback_url" -and ($null -eq $location -or $null -eq $location.Value)) {
+            continue
+        }
+        $url = $location.Value
+        if ($url -isnot [string] -or $url -cnotmatch '\Ahttps://[^/@\s?#]+/[^\s?#]*\z' -or
+            $url -match '[\p{Cc}\\{}\[\]]' -or
+            -not $url.EndsWith($suffix, [StringComparison]::Ordinal)) {
+            throw "Invalid platform package URL for $Target."
+        }
+    }
+    return [PSCustomObject]@{
+        version = $entry.version
+        assets = [PSCustomObject]@{ $Target = $entry }
+    }
+}
+
+function Get-HerdrLocalPackageVersion {
+    param([string]$Channel, [string]$Identity)
+
+    # SSH overrides use an opaque directory key (version-custom.<sha256>).
+    # Only a stable x.y.z identity promises an exact CLI version.
+    if ($Channel -eq "stable" -and $Identity -cmatch '\A[0-9]+(\.[0-9]+){2}\z') {
+        return $Identity
+    }
+}
+
+function Test-HerdrPackageVersion {
+    param([string]$Executable, [string]$Expected)
+
+    $actual = & $Executable --version
+    if ($LASTEXITCODE -ne 0 -or ($Expected -and ([string]$actual).Trim() -cne "herdr $Expected")) {
+        throw "Herdr package failed version verification: $Executable --version"
+    }
+}
+
 function Get-ManifestAsset {
     param(
         [object]$Manifest,
@@ -835,8 +907,10 @@ if (-not [string]::IsNullOrWhiteSpace($commandHerdr) -and $null -eq $existingHer
     Write-WarningStep "PATH order decides which Herdr runs. This installer will put the active versioned release first for future and current PowerShell sessions."
 }
 
+$expectedPackageVersion = $null
 if ($useLocalPackage) {
     $versionIdentity = $LocalPackageIdentity
+    $expectedPackageVersion = Get-HerdrLocalPackageVersion -Channel $Channel -Identity $versionIdentity
     $asset = [PSCustomObject]@{
         Sha256 = $LocalPackageSha256
         Format = $LocalPackageFormat
@@ -885,6 +959,10 @@ if ($useLocalPackage) {
     $manifestChannelProperty = $manifest.PSObject.Properties["channel"]
     if (-not $channelWasExplicit -and $null -ne $manifestChannelProperty -and [string]$manifestChannelProperty.Value -eq "preview") {
         $Channel = "preview"
+    }
+    if ($Channel -eq "stable" -and $null -ne $manifest.PSObject.Properties["platform_updates"]) {
+        $manifest = Select-HerdrPlatformManifest -Manifest $manifest -Target $target
+        $expectedPackageVersion = $manifest.version
     }
     $assetsProperty = $manifest.PSObject.Properties["assets"]
     $assetProperty = if ($null -eq $assetsProperty) {
@@ -963,10 +1041,7 @@ try {
                     throw "Downloaded Herdr package is incomplete or failed ConPTY verification."
                 }
                 $stagedHerdr = Join-Path $stagingDir "herdr.exe"
-                & $stagedHerdr --version *> $null
-                if ($LASTEXITCODE -ne 0) {
-                    throw "Downloaded Herdr command failed verification: $stagedHerdr --version"
-                }
+                Test-HerdrPackageVersion -Executable $stagedHerdr -Expected $expectedPackageVersion
                 $backupDir = $null
                 if (Test-Path -LiteralPath $releaseDir) {
                     if (-not (Test-RegularDirectory -Path $releaseDir)) {
@@ -995,10 +1070,7 @@ try {
         }
 
         $releaseHerdr = Join-Path $releaseDir "herdr.exe"
-        & $releaseHerdr --version *> $null
-        if ($LASTEXITCODE -ne 0) {
-            throw "Installed Herdr command failed verification: $releaseHerdr --version"
-        }
+        Test-HerdrPackageVersion -Executable $releaseHerdr -Expected $expectedPackageVersion
         if ($null -ne $backupDir) {
             Remove-InstallArtifact -ReleasesDir $releasesDir -Path $backupDir
         }

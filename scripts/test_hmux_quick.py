@@ -81,6 +81,7 @@ class QuickChecks(unittest.TestCase):
         self.assertEqual(set(quick.MODULES), {
             "scripts.test_package_windows_conpty", "scripts.test_sync_release_github_to_cnb",
             "scripts.test_hmux_release_workflow", "scripts.test_hmux_native",
+            "scripts.test_hmux_platform_updates",
             "scripts.test_hmux_verify_set", "scripts.test_windows_input", "scripts.test_hmux_quick",
         })
         github = (quick.ROOT / ".github/workflows/hmux-ci.yml").read_text(encoding="utf-8")
