@@ -659,11 +659,13 @@ test("V2 never writes a delayed connection after disposal or a session switch", 
     expect(connections.length).toBeGreaterThan(0);
     if (action === "dispose") dispose();
     else tui.select("b");
-    holdConnections = false;
+    // Only release the old connection. A route poll may connect the new session during the flush.
     for (const connect of connections.splice(0)) connect();
     await flushReports();
     expect(requests).toHaveLength(0);
     dispose();
+    holdConnections = false;
+    for (const connect of connections.splice(0)) connect();
   }
 });
 
