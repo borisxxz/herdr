@@ -6274,6 +6274,9 @@ fn headless_scheduled_tasks_clears_disabled_agent_manifest_update_deadline() {
 #[tokio::test]
 async fn headless_scheduled_tasks_start_pending_agent_resume_without_foreground_client() {
     let mut server = test_headless_server();
+    // The shared test command may exit before the terminal receives the resume command.
+    server.app.state.default_shell = "/bin/sh".into();
+    server.app.state.shell_mode = crate::config::ShellModeConfig::NonLogin;
     let workspace = crate::workspace::Workspace::test_new("restored");
     let pane_id = workspace.tabs[0].root_pane;
     let terminal_id = workspace.terminal_id(pane_id).cloned().unwrap();
