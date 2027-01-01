@@ -169,6 +169,77 @@ class ReleaseFixtures:
             (cls.base / f"{platform}.json").write_text(json.dumps(report), encoding="utf-8")
 
 
+class WindowsOnlyTests(ReleaseFixtures, unittest.TestCase):
+    def setUp(self):
+        self.dist = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for name in (WINDOWS, WINDOWS + ".sha256", "windows.json"):
+            shutil.copyfile(self.base / name, self.dist / name)
+        self.git("update-ref", "HEAD", self.commit)
+
+    def verify(self, pin=None, commit=None):
+        return "\n".join(verify.verify_set(
+            commit or self.commit, self.dist, self.repo, windows_only_sha256=pin or self.pin,
+        ))
+
+    def test_windows_is_explicit_and_requires_the_exact_three_files(self):
+        args = ["--source", str(self.repo), "--commit", self.commit, "--dist", str(self.dist)]
+        with contextlib.redirect_stdout(io.StringIO()) as output, contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(verify.main(args), 1)
+            self.assertEqual(verify.main([*args, "--windows-only-sha256", self.pin]), 0)
+            self.assertIn("Windows only", output.getvalue())
+            self.assertNotIn("5 archives", output.getvalue())
+            for option in (["--windows-only-sha256", "bad"], ["--windows", self.pin]):
+                with self.subTest(option=option), self.assertRaises(SystemExit):
+                    verify.main([*args, *option])
+            with self.assertRaises(SystemExit):
+                verify.main(["--commit", self.commit, "--audit-windows", str(self.dist / WINDOWS),
+                             "--windows-only-sha256", self.pin])
+        for name in (WINDOWS, WINDOWS + ".sha256", "windows.json"):
+            path = self.dist / name
+            path.unlink()
+            self.assertIn("missing: " + name, self.verify())
+            shutil.copyfile(self.base / name, path)
+        (self.dist / "linux.json").touch()
+        self.assertIn("unexpected", self.verify())
+
+    def test_windows_rejects_wrong_report_and_checksum(self):
+        self.assertIn("wrong commit", self.verify(commit=self.other))
+        path = self.dist / "windows.json"
+        report = json.loads(path.read_bytes())
+        report["checks"]["smoke"] = False
+        path.write_text(json.dumps(report), encoding="utf-8")
+        self.assertIn("failed checks", self.verify())
+        (self.dist / (WINDOWS + ".sha256")).write_text("0" * 64 + "  " + WINDOWS + "\n", encoding="ascii")
+        self.assertIn("archive checksum mismatch", self.verify())
+
+    def test_first_build_needs_independent_digest_and_checks_later_registrations(self):
+        unpinned = self.snapshot(manifest("0.10.7", "0" * 64))
+        self.git("update-ref", "HEAD", unpinned)
+        path = self.dist / "windows.json"
+        report = json.loads(path.read_bytes())
+        report["commit"] = unpinned
+        path.write_text(json.dumps(report), encoding="utf-8")
+        self.assertEqual(self.verify(commit=unpinned), "")
+        self.assertIn("Windows SHA-256", self.verify("a" * 64, unpinned))
+        self.git("update-ref", "HEAD", self.snapshot(manifest("0.10.7", "0" * 64, "a" * 64)))
+        self.assertIn("pin mismatch", self.verify(commit=unpinned))
+
+    def test_whole_same_commit_rebuild_cannot_replace_the_selected_zip(self):
+        commit = self.snapshot(manifest("0.10.7", "0" * 64))
+        self.git("update-ref", "HEAD", commit)
+        path = self.dist / WINDOWS
+        write_windows(path, {**self.files, "herdr.exe": self.files["herdr.exe"] + b"second build"})
+        other = conpty.sha256_file(path)
+        self.assertNotEqual(other, self.pin)
+        (self.dist / (WINDOWS + ".sha256")).write_bytes(f"{other}  {WINDOWS}\n".encode())
+        report = self.dist / "windows.json"
+        data = json.loads(report.read_bytes())
+        data.update(commit=commit, archives={WINDOWS: other})
+        report.write_text(json.dumps(data), encoding="utf-8")
+        self.assertEqual(self.verify(other, commit), "")
+        self.assertIn("Windows SHA-256", self.verify(self.pin, commit))
+
+
 class VerifySetTests(ReleaseFixtures, unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

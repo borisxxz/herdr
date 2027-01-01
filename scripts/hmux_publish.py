@@ -1,7 +1,9 @@
-"""Plan a new five-target GitHub draft or check an existing complete draft.
+"""Plan a new GitHub draft or check an existing complete draft.
 
 This module makes no network calls or writes. Emit paths only after the entire
 batch has passed packaging checks. Never emit paths for an existing release.
+The default batch has five targets. Windows-only plans additionally require
+the independent ZIP digest and a matching private windows.json host report.
 This does not establish native test provenance or authorize publication.
 """
 
@@ -23,7 +25,8 @@ def source_for_tag(source: Path, commit: str, tag: str) -> gate.Release:
     return release
 
 
-def remote_digests(data: bytes, tag: str, expected: set[str]) -> dict[str, str]:
+def remote_digests(data: bytes, tag: str, expected: set[str], *,
+                   sizes: dict[str, int] | None = None) -> dict[str, str]:
     release = gate.json_object(data)
     gate.require(release.get("tagName") == tag, "unexpected GitHub Release tag")
     gate.require(release.get("isDraft") is True and release.get("isPrerelease") is False,
@@ -37,6 +40,8 @@ def remote_digests(data: bytes, tag: str, expected: set[str]) -> dict[str, str]:
         gate.require(name not in result, f"duplicate GitHub asset: {name}")
         gate.require(asset.get("state") == "uploaded" and type(asset.get("size")) is int and asset["size"] > 0,
                      f"incomplete GitHub asset: {name}")
+        if sizes is not None:
+            gate.require(asset["size"] == sizes[name], f"GitHub asset size mismatch: {name}")
         digest = asset.get("digest")
         gate.require(isinstance(digest, str) and digest.startswith("sha256:")
                      and gate.SHA256.fullmatch(digest[7:]), f"missing GitHub SHA-256 for {name}")
@@ -50,8 +55,23 @@ def checksum_digests(name: str, digest: str) -> set[str]:
     return {hashlib.sha256(line).hexdigest() for line in gate.checksum_lines(name, digest)}
 
 
-def plan_uploads(source: Path, commit: str, tag: str, dist: Path, existing: bytes | None) -> list[Path]:
+def plan_uploads(source: Path, commit: str, tag: str, dist: Path, existing: bytes | None, *,
+                 windows_only_sha256: str | None = None) -> list[Path]:
     release = source_for_tag(source, commit, tag)
+    if windows_only_sha256 is not None:
+        errors = gate.verify_set(commit, dist, source, windows_only_sha256=windows_only_sha256)
+        gate.require(not errors, "Windows verification failed: " + ", ".join(errors))
+        name, = gate.archive_names(release.version, "windows")
+        pair = [dist / name, dist / (name + ".sha256")]
+        if existing is None:
+            return pair
+        # This path must preserve the exact native pair, including line endings.
+        local = {name: windows_only_sha256, pair[1].name: gate.conpty.sha256_file(pair[1])}
+        sizes = {path.name: path.stat().st_size for path in pair}
+        gate.require(remote_digests(existing, tag, set(local), sizes=sizes) == local,
+                     "existing draft differs from the verified Windows pair")
+        return []
+
     archives = [name for platform in gate.TARGETS
                 for name in gate.archive_names(release.version, platform)]
     expected = {asset for name in archives for asset in (name, name + ".sha256")}
@@ -90,15 +110,17 @@ def plan_uploads(source: Path, commit: str, tag: str, dist: Path, existing: byte
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--commit", required=True)
     parser.add_argument("--tag", required=True)
     parser.add_argument("--dist", type=Path, required=True)
     parser.add_argument("--existing", type=Path, help="gh release view --json tagName,isDraft,isPrerelease,assets")
+    gate.add_windows_only_argument(parser)
     args = parser.parse_args()
     try:
         pending = plan_uploads(gate.ROOT, args.commit, args.tag, args.dist,
-                               args.existing.read_bytes() if args.existing else None)
+                               args.existing.read_bytes() if args.existing else None,
+                               windows_only_sha256=args.windows_only_sha256)
     except (ValueError, OSError, KeyError, TypeError, RuntimeError) as error:
         print(f"Release upload stopped: {error}", file=sys.stderr)
         return 1

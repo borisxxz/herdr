@@ -1,4 +1,4 @@
-"""Check the five local hmux archives and three trusted native build reports.
+"""Check a full hmux distribution or an explicitly pinned Windows-only batch.
 
 This is an offline consistency check. It never executes artifacts and cannot
 authenticate a report or establish which source produced an unpinned binary.
@@ -61,6 +61,26 @@ def expected_binary_checks(version: str, platform: str, host_arch: str) -> dict[
 def require(condition: bool, message: str) -> None:
     if not condition:
         raise ValueError(message)
+
+
+def add_windows_only_argument(parser: argparse.ArgumentParser) -> None:
+    def digest(value: str) -> str:
+        if not SHA256.fullmatch(value):
+            raise argparse.ArgumentTypeError("expected 64 lowercase hex characters")
+        return value
+
+    parser.add_argument(
+        "--windows-only-sha256", metavar="SHA256", type=digest,
+        help="select only Windows x64 and require the independently recorded ZIP digest",
+    )
+
+
+def release_platforms(windows_only_sha256: str | None) -> tuple[str, ...]:
+    if windows_only_sha256 is None:
+        return tuple(TARGETS)
+    require(isinstance(windows_only_sha256, str) and SHA256.fullmatch(windows_only_sha256),
+            "invalid Windows SHA-256")
+    return ("windows",)
 
 
 def json_object(data: bytes) -> dict:
@@ -376,11 +396,13 @@ def audit_pinned_windows(commit: str, path: Path, source: Path = ROOT) -> str:
     return digest
 
 
-def verify_set(commit: str, dist: Path, source: Path = ROOT) -> list[str]:
+def verify_set(commit: str, dist: Path, source: Path = ROOT, *,
+               windows_only_sha256: str | None = None) -> list[str]:
     commit = commit.lower()
     release = source_release(source, commit)
-    archives = [name for platform in TARGETS for name in archive_names(release.version, platform)]
-    reports = [f"{platform}.json" for platform in TARGETS]
+    platforms = release_platforms(windows_only_sha256)
+    archives = [name for platform in platforms for name in archive_names(release.version, platform)]
+    reports = [f"{platform}.json" for platform in platforms]
     expected = set(archives + [name + ".sha256" for name in archives] + reports)
     errors = []
     files = {}
@@ -430,25 +452,35 @@ def verify_set(commit: str, dist: Path, source: Path = ROOT) -> list[str]:
             errors.append(f"{windows}: reused Windows pin from a different stable version")
         if release.windows_pin and digests[windows] != release.windows_pin:
             errors.append(f"{windows}: Windows pin mismatch for v{release.version}")
+        if windows_only_sha256 is not None:
+            if digests[windows] != windows_only_sha256:
+                errors.append(f"{windows}: independent Windows SHA-256 mismatch")
+            try:
+                check_published_windows_digest(source, release, digests[windows])
+            except ValueError as exc:
+                errors.append(f"{windows}: {exc}")
     return errors
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--commit", required=True, help="full local Git commit SHA")
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--dist", type=Path, help="verify the complete five-target distribution")
+    mode.add_argument("--dist", type=Path, help="verify native reports and archives (all five targets by default)")
     mode.add_argument("--audit-windows", type=Path, metavar="ZIP",
                       help="inspect one already pinned Windows ZIP and its sidecar only")
     parser.add_argument("--source", type=Path, default=ROOT)
+    add_windows_only_argument(parser)
     args = parser.parse_args(argv)
+    if args.windows_only_sha256 is not None and args.dist is None:
+        parser.error("--windows-only-sha256 requires --dist")
     try:
         if args.audit_windows is not None:
             digest = audit_pinned_windows(args.commit, args.audit_windows, args.source)
             print(f"Pinned ZIP verified against {args.commit}: {digest}")
             print("Archive check only. No build provenance or release approval.")
             return 0
-        errors = verify_set(args.commit, args.dist, args.source)
+        errors = verify_set(args.commit, args.dist, args.source, windows_only_sha256=args.windows_only_sha256)
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError, RuntimeError,
             zipfile.BadZipFile, zlib.error, struct.error, subprocess.SubprocessError) as exc:
         errors = [f"invalid local source or distribution: {exc}"]
@@ -456,7 +488,10 @@ def main(argv: list[str] | None = None) -> int:
         for error in errors:
             print(error, file=sys.stderr)
         return 1
-    print(f"Local set consistent for {args.commit}: 5 archives, 5 checksums, 3 trusted host reports.")
+    if args.windows_only_sha256 is not None:
+        print(f"Windows only for {args.commit}: 1 ZIP, 1 checksum, 1 native report. No Linux or macOS checks.")
+    else:
+        print(f"Local set consistent for {args.commit}: 5 archives, 5 checksums, 3 trusted host reports.")
     return 0
 
 

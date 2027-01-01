@@ -144,13 +144,19 @@ def companion(name: str) -> str:
     return name.removesuffix(".sha256") if name.endswith(".sha256") else name + ".sha256"
 
 
-def validate_source_assets(tag: str, assets: list[dict]) -> dict[str, str]:
-    """Check all five pairs, including existing assets that won't be downloaded."""
+def validate_source_assets(tag: str, assets: list[dict], *,
+                           windows_only_sha256: str | None = None) -> dict[str, str]:
+    """Check the complete selected batch, including assets already on CNB."""
     digests = release_digests(assets, github=True)
-    names = {name for platform in policy.TARGETS for name in policy.archive_names(tag[1:], platform)}
+    platforms = policy.release_platforms(windows_only_sha256)
+    names = {name for platform in platforms for name in policy.archive_names(tag[1:], platform)}
     expected = names | {companion(name) for name in names}
     if set(digests) != expected:
         raise ValueError(f"missing or unexpected release assets: {sorted(expected ^ set(digests))}")
+    if windows_only_sha256 is not None:
+        windows, = policy.archive_names(tag[1:], "windows")
+        if digests[windows] != windows_only_sha256:
+            raise ValueError("independent Windows SHA-256 mismatch")
     sizes = {asset["name"]: int(asset["size"]) for asset in assets}
     if any(asset.get("state") != "uploaded" or sizes[asset["name"]] <= 0 for asset in assets):
         raise ValueError("empty or unfinished GitHub release asset")
@@ -206,9 +212,10 @@ def validate_release_source(tag: str, commit: str, digests: dict[str, str]) -> N
     policy.check_published_windows_digest(source, release, digests[windows])
 
 
-def verify_native_distribution(commit: str, directory: pathlib.Path, digests: dict[str, str]) -> None:
+def verify_native_distribution(commit: str, directory: pathlib.Path, digests: dict[str, str], *,
+                               windows_only_sha256: str | None = None) -> None:
     """Bind every GitHub asset to the same native batch, including existing pairs."""
-    errors = policy.verify_set(commit, directory)
+    errors = policy.verify_set(commit, directory, windows_only_sha256=windows_only_sha256)
     if errors:
         raise ValueError("native release verification failed: " + ", ".join(errors))
     for name, digest in digests.items():
@@ -420,6 +427,21 @@ def verify_sha256_parity_anonymously(
         print(f"  OK .sha256 (GH == CNB): {name} ({digest[:16]}...)")
 
 
+def verify_public_files(gh_repo: str, cnb_repo: str, tag: str, digests: dict[str, str],
+                        windows_only_sha256: str | None) -> None:
+    verify_sha256_parity_anonymously(gh_repo, cnb_repo, tag, digests)
+    if windows_only_sha256 is None:
+        return
+    name, = policy.archive_names(tag[1:], "windows")
+    for url in (f"https://github.com/{gh_repo}/releases/download/{tag}/{name}",
+                f"https://cnb.cool/{cnb_repo}/-/releases/download/{tag}/{name}"):
+        request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        status, data = _urlopen_with_retry(request, timeout=180)
+        if status != 200 or hashlib.sha256(data).hexdigest() != windows_only_sha256:
+            raise RuntimeError(f"Windows download does not match the verified ZIP on {request.host}")
+        print(f"  OK Windows download: {request.host} ({windows_only_sha256[:16]}...)")
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         description="Verify release parity by default. Write only with an explicitly verified native distribution.",
@@ -430,6 +452,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         "--github-repo", default=DEFAULT_GITHUB_REPO, help="GitHub owner/repo"
     )
     parser.add_argument("--cnb-repo", default=DEFAULT_CNB_REPO, help="CNB group/repo")
+    policy.add_windows_only_argument(parser)
     parser.add_argument(
         "--create-missing-release",
         action="store_true",
@@ -438,7 +461,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
         "--publish-verified", type=pathlib.Path, metavar="DIST",
-        help="Authorize writing missing CNB assets after verifying five pairs and three native reports in DIST",
+        help="Authorize writing missing CNB assets after verifying the selected native distribution in DIST",
     )
     mode.add_argument(
         "--dry-run",
@@ -468,13 +491,15 @@ def main(argv: Optional[List[str]] = None) -> int:
     gh_rel = fetch_github_release(args.github_repo, args.tag, gh_token)
     if gh_rel.get("tag_name") != args.tag:
         raise ValueError("unexpected GitHub release tag")
-    gh_digests = validate_source_assets(args.tag, gh_rel.get("assets") or [])
-    if needs_write and (gh_rel.get("draft") is not False or gh_rel.get("prerelease") is not False):
+    pin = args.windows_only_sha256
+    gh_digests = validate_source_assets(args.tag, gh_rel.get("assets") or [], windows_only_sha256=pin)
+    if (needs_write or pin is not None) and (gh_rel.get("draft") is not False
+                                            or gh_rel.get("prerelease") is not False):
         raise ValueError("expected an explicitly published, non-prerelease GitHub release")
     commit = common_commit(args.github_repo, args.cnb_repo, args.tag)
     validate_release_source(args.tag, commit, gh_digests)
     if needs_write:
-        verify_native_distribution(commit, args.publish_verified, gh_digests)
+        verify_native_distribution(commit, args.publish_verified, gh_digests, windows_only_sha256=pin)
     cnb_rel = fetch_cnb_release(args.cnb_repo, args.tag, cnb_token)
 
     if cnb_rel is None:
@@ -496,6 +521,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     else:
         if cnb_rel.get("tag_name") != args.tag:
             raise ValueError("unexpected CNB release tag")
+        if pin is not None:
+            release_snapshot(cnb_rel, github=False)
         cnb_assets = {a["name"]: int(a["size"]) for a in cnb_rel.get("assets") or []}
 
     gh_assets_by_name = {a["name"]: a for a in gh_rel.get("assets", [])}
@@ -521,9 +548,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         if plan.to_upload:
             print(f"ERROR: missing on CNB: {', '.join(plan.to_upload)}", file=sys.stderr)
             return 1
-        verify_sha256_parity_anonymously(
-            args.github_repo, args.cnb_repo, args.tag, gh_digests
-        )
+        verify_public_files(args.github_repo, args.cnb_repo, args.tag, gh_digests, pin)
         print(f"VERIFIED: {args.tag} matches across GitHub and CNB ({len(gh_sizes)} assets).")
         return 0
 
@@ -535,7 +560,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     if not plan.to_upload:
-        verify_sha256_parity_anonymously(args.github_repo, args.cnb_repo, args.tag, gh_digests)
+        verify_public_files(args.github_repo, args.cnb_repo, args.tag, gh_digests, pin)
         print(f"Nothing to upload: all {len(gh_sizes)} assets already exist on CNB with matching SHA-256.")
         return 0
 
@@ -594,14 +619,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     cnb_after = fetch_cnb_release(args.cnb_repo, args.tag, cnb_token)
     if cnb_after is None or cnb_after.get("tag_name") != args.tag:
         raise RuntimeError("CNB release missing or wrong tag after upload")
+    if pin is not None:
+        release_snapshot(cnb_after, github=False)
     verify_common_assets(gh_digests, cnb_after.get("assets") or [])
     after_sizes = {a["name"]: int(a["size"]) for a in cnb_after.get("assets") or []}
     after_plan = plan_asset_sync(gh_sizes, after_sizes)
     if after_plan.to_upload or after_plan.size_conflicts:
         raise RuntimeError(f"post-upload verification failed: {after_plan}")
-    verify_sha256_parity_anonymously(
-        args.github_repo, args.cnb_repo, args.tag, gh_digests
-    )
+    verify_public_files(args.github_repo, args.cnb_repo, args.tag, gh_digests, pin)
     print(f"DONE: synced {len(plan.to_upload)} assets; GitHub and CNB now match ({len(gh_sizes)} assets).")
     return 0
 

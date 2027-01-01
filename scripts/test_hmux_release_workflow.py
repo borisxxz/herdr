@@ -11,6 +11,7 @@ import tempfile
 import textwrap
 import unittest
 
+from scripts import hmux_publish
 from scripts import test_hmux_verify_set as fixtures
 
 
@@ -243,6 +244,34 @@ class HmuxPublishWorkflow(fixtures.ReleaseFixtures, GitBashTests):
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         self.assertNotEqual(digest, self.pin)
         (self.dist / (self.win + ".sha256")).write_bytes(f"{digest}  {self.win}\n".encode())
+
+    def test_windows_plan_only_emits_verified_public_files(self):
+        folder = self.work / "windows"
+        folder.mkdir()
+        pair = [self.win, self.win + ".sha256"]
+        for name in [*pair, "windows.json"]:
+            shutil.copyfile(self.base / name, folder / name)
+
+        def plan(assets=None):
+            existing = None if assets is None else json.dumps({
+                "tagName": self.tag, "isDraft": True, "isPrerelease": False, "assets": assets,
+            }).encode()
+            return hmux_publish.plan_uploads(self.work, self.commit, self.tag, folder, existing,
+                                             windows_only_sha256=self.pin)
+
+        with self.assertRaisesRegex(ValueError, "missing or unexpected"):
+            hmux_publish.plan_uploads(self.work, self.commit, self.tag, folder, None)
+        self.assertEqual(plan(), [folder / name for name in pair])
+        complete = [self.asset(name) for name in pair]
+        self.assertEqual(plan(complete), [])
+        for assets in (complete[:1], [dict(complete[0], digest="sha256:" + "a" * 64), complete[1]],
+                       [dict(complete[0], size=1), complete[1]],
+                       [*complete, self.asset("windows.json")]):
+            with self.subTest(names=[a["name"] for a in assets]), self.assertRaises(ValueError):
+                plan(assets)
+        (folder / "windows.json").unlink()
+        with self.assertRaisesRegex(ValueError, "windows.json"):
+            plan()
 
     def test_matrix_checkout_is_locked_and_a_moved_tag_or_wrong_version_is_rejected(self):
         workflow = WORKFLOW.read_text(encoding="utf-8")

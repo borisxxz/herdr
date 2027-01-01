@@ -1,5 +1,66 @@
 # herdr（`hmux` 分支）构建、三平台 CI 与双仓发布指南
 
+## Windows x64 先行交付
+
+本分支支持单独验收 Windows x64。默认的[五目标验收](#汇总验收)与 GitHub Actions 草稿任务仍要求所有平台齐全。只有明确传入 `--windows-only-sha256` 和独立保存的 Windows ZIP 摘要，以下三个工具才切换范围。缺文件不会自动改变范围。
+
+### 固定源码和原包
+
+首批 `0.10.10` 使用 `f3d45b03ac9663aa1e54aa596dc390f0e111e968`。同版本旧候选 `70c0698` 没有最后三项修复，不能沿用它的包或报告。请从含新版工具的仓库根目录运行。程序的源提交与工具提交可以不同。
+
+本轮请直接使用下方的 Windows 命令。后文[在各主机执行](#在各主机执行)中的提交号用于复查历史版本。若已收到构建端的三份文件，跳过构建，从验包命令开始。
+
+在受信任的 Windows 主机上准备好[工具链](#1-环境与工具链要求)，选择仓库外尚不存在的输出目录。Windows PowerShell 5.1 继承 PowerShell 7 的模块路径时，可能无法加载 `Get-AuthenticodeSignature`。下例临时清除当前进程的 `PSModulePath`，让签名检查使用系统模块。离线构建需给构建命令追加 `--offline --conpty <本机受信的 NuGet 包路径>`，并设置 `LIBGHOSTTY_VT_ZIG_SYSTEM_DIR`。
+
+```powershell
+$rev = 'f3d45b03ac9663aa1e54aa596dc390f0e111e968'
+$dist = '..\hmux-windows'
+$savedModulePath = $env:PSModulePath
+try {
+    $env:PSModulePath = $null
+    python -B -m scripts.hmux_native --commit $rev --dist $dist
+    if ($LASTEXITCODE -ne 0) { throw 'Windows 原生构建或签名检查失败' }
+} finally {
+    $env:PSModulePath = $savedModulePath
+}
+$zipPath = Join-Path $dist 'herdr-v0.10.10-windows-x86_64.zip'
+$digest = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
+Write-Output "$rev $digest"
+```
+
+输出目录只应包含原始 ZIP、同名 `.sha256` 和 `windows.json`。由构建端独立记录提交、原始 ZIP 的 SHA-256 和验证结果。接收时从这份记录取得摘要，勿从待验目录重新计算后直接当作期望值。验包命令中的 `$dist` 应指向实际的三文件目录。
+
+```powershell
+$rev = 'f3d45b03ac9663aa1e54aa596dc390f0e111e968'
+$tag = 'v0.10.10'
+$dist = '..\hmux-windows'
+$pin = Read-Host '请输入构建端独立记录的 64 位小写 ZIP SHA-256'
+python -B -m scripts.hmux_verify_set --commit $rev --dist $dist --windows-only-sha256 $pin
+if ($LASTEXITCODE -ne 0) { throw 'Windows 验包失败' }
+```
+
+工具核对归档内容、ConPTY、校验行、原生检查结果和同版已登记摘要。它无法证明报告来源，也不代替真实桌面输入、首次安装、升级、配置保留和回退测试。完成 Windows 验收并获得发布授权后再打标签。两个仓库的同名标签必须指向同一份程序源码。
+
+### 草稿和双站复核
+
+先确认 GitHub 上没有同标签的发布或草稿，查询失败时停止。已有本地标签后，用下列只读命令列出新草稿可用的两个附件。保留原始 ZIP 和校验文件，`windows.json` 仅供内部复核。
+
+```powershell
+python -B -m scripts.hmux_publish --commit $rev --tag $tag --dist $dist --windows-only-sha256 $pin
+if ($LASTEXITCODE -ne 0) { throw '草稿附件检查失败' }
+```
+
+取得授权后手工建立仅含这两个文件的草稿，在标题或正文写明本轮仅交付 Windows x64。已有草稿时，保存 `gh release view` 的 `tagName,isDraft,isPrerelease,assets` JSON，给上述命令追加 `--existing <文件>`。成功时不输出待上传路径。缺件、冲突和已公开版本均不自动补写。公开前把草稿附件重新下载到新目录，加入该轮原生报告，用相同 `$rev` 和 `$pin` 复核。
+
+在 GitHub 正式公开后，给[双仓同步命令](#52-从-github-镜像到-cnb)追加相同的 `--windows-only-sha256 $pin`。用 `--dry-run` 先核对差异。只有获得写入授权后才能使用 `--publish-verified $dist`，需要新建公开的 CNB Release 时还须明确指定 `--create-missing-release`。最后在两站执行只读复核。
+
+```powershell
+python -B -m scripts.sync_release_github_to_cnb --tag $tag --windows-only-sha256 $pin --verify-only
+if ($LASTEXITCODE -ne 0) { throw '两站 Windows 附件复核失败' }
+```
+
+该模式会匿名回读两站的 ZIP 和校验文件。确认下载、安装和升级正常并另获稳定更新授权后，才可切换 Windows 更新指针。上述命令都不会写入 `latest.json`。Linux 和 macOS 仍待独立验收。后续如需完整交付，使用同一提交和原 Windows 包重新执行五目标验收，遵守已发布附件的不可变约束。若必须改变程序字节或发布平台不允许追加附件，应另选版本，不移动标签。
+
 ## 2026-12-28 发布状态
 
 **公开稳定版仍为 `v0.10.7`。`0.10.9` 未通过整批发布验收。** [更新清单](latest.json) 的顶层版本仍是 `0.10.7`。`releases["0.10.9"]` 中的 Windows 摘要用于核对原候选，不能据此认定该版本已公开发布。
@@ -269,7 +330,7 @@ cargo test --locked --bin herdr -- --ignored --test-threads=1 --exact client::gu
 | Windows 候选包 | `herdr-v0.10.9-windows-x86_64.zip`，11,516,108 字节，SHA-256 为 `0e99dd96a6145aa079666edf404d80af90c0e8a1f2cc5d3fad1907f8c34e1d5b`。同工具链二次打包一致。 |
 | 签名范围 | ConPTY 的 NuGet 包和三个 Microsoft 组件签名通过验证。`herdr.exe` 本身没有 Authenticode 签名，ZIP 摘要用于核对文件完整性。 |
 
-v0.10.8 与 v0.10.9 均为候选记录。上一候选的制品仍对应原提交，不能替换为本次新包。更新清单的顶层版本仍为 v0.10.7。未完成三平台发布检查时，不得切换稳定更新指针。
+v0.10.8 与 v0.10.9 均为候选记录。上一候选的制品仍对应原提交，不能替换为本次新包。完整发布需要三平台检查。仅交付 Windows 时按[Windows x64 先行交付](#windows-x64-先行交付)单独验收。
 
 ## 3. Linux 与 macOS 平台构建要点
 
@@ -329,6 +390,8 @@ Linux 桌面包直接依赖构建机的 glibc。旧版 v0.10.7 的 Linux 桌面�
 可在仓库根目录运行 `python3 -B -m unittest scripts.test_hmux_release_workflow scripts.test_sync_release_github_to_cnb` 验证离线回归，远端读写均使用测试替身。
 
 ### 5.2 从 GitHub 镜像到 CNB
+
+以下示例和附件数量对应默认的五目标流程。仅交付 Windows 时，须按[单平台步骤](#草稿和双站复核)显式指定摘要，只接受一对 Windows 附件，写入前需要对应的 Windows 原生报告。
 
 - `cnb`（`https://cnb.cool/boris007/herdr`）与 `fork`（`https://github.com/borisxxz/herdr`）必须保持分支提交、附注标签、Release 正文与全部发布附件（逐字节一致，同一 SHA-256）同步；切勿向 `origin`（上游 `herdrdev/herdr`）推送。
 - GitHub 草稿任务只使用内置 `GITHUB_TOKEN`。双仓同步由维护者独立运行 [同步脚本](scripts/sync_release_github_to_cnb.py)，从环境变量 `CNB_TOKEN`、`GITHUB_TOKEN` 或系统 `git credential` 读取凭据。

@@ -216,6 +216,74 @@ class OfflineReleaseTests(fixtures.ReleaseFixtures, unittest.TestCase):
         self.assertEqual(self.writes[0]["tag_name"], self.tag)
         self.assertEqual(self.writes[1:], sorted(self.files))
 
+    def windows_batch(self):
+        pair = [self.windows, self.windows + ".sha256"]
+        self.github["assets"] = [self.asset(name, github=True) for name in pair]
+        for path in self.dist.iterdir():
+            if path.name not in (*pair, "windows.json"):
+                path.unlink()
+        return pair
+
+    def test_windows_only_is_opt_in_and_keeps_host_report_private(self):
+        pair = self.windows_batch()
+        self.expect_no_write("missing or unexpected")
+        with self.assertRaisesRegex(ValueError, "Windows SHA-256"):
+            self.run_sync("--windows-only-sha256", "a" * 64, "--publish-verified", str(self.dist))
+        self.assertEqual(self.writes, [])
+        args = ["--windows-only-sha256", self.pin]
+        self.assertEqual(self.run_sync(*args, "--publish-verified", str(self.dist),
+                                       "--create-missing-release"), 0)
+        self.assertEqual(self.writes[0]["make_latest"], "false")
+        self.assertEqual(self.writes[1:], pair)
+        self.assertEqual(self.downloads, pair)
+        self.writes.clear()
+        self.tags = [self.sha] * 2
+        self.assertEqual(self.run_sync(*args), 0)
+        self.assertEqual(self.writes, [])
+
+    def test_windows_only_refuses_mixed_batches_and_wrong_reports(self):
+        args = ["--windows-only-sha256", self.pin, "--publish-verified", str(self.dist),
+                "--create-missing-release"]
+        with self.assertRaisesRegex(ValueError, "missing or unexpected"):
+            self.run_sync(*args)
+        self.windows_batch()
+        report = self.dist / "windows.json"
+        info = json.loads(report.read_bytes())
+        info["commit"] = self.other
+        report.write_text(json.dumps(info), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "wrong commit"):
+            self.run_sync(*args)
+        self.assertEqual(self.writes, [])
+        self.assertEqual(self.downloads, [])
+
+    def test_windows_only_reads_back_both_public_archives(self):
+        pair = self.windows_batch()
+        self.cnb = {"tag_name": self.tag, "id": 7, "assets": [self.asset(n) for n in pair]}
+        for host in ("github.com", "cnb.cool"):
+            def read(req, **kwargs):
+                if req.host == host and req.full_url.endswith(".zip"):
+                    return 200, b"unexpected bytes"
+                return self.request(req, **kwargs)
+
+            self.tags = [self.sha] * 2
+            with self.subTest(host=host), patch.object(sync, "_urlopen_with_retry", side_effect=read):
+                with self.assertRaisesRegex(RuntimeError, "Windows download"):
+                    self.run_sync("--windows-only-sha256", self.pin, "--verify-only")
+                self.assertEqual(self.writes, [])
+
+    def test_windows_only_never_reports_a_private_release_as_public(self):
+        pair = self.windows_batch()
+        self.cnb = {"tag_name": self.tag, "id": 7, "assets": [self.asset(n) for n in pair]}
+        for site in (self.github, self.cnb):
+            for field in ("draft", "prerelease"):
+                with self.subTest(site=site["id"], field=field):
+                    site[field] = True
+                    self.tags = [self.sha] * 2
+                    with self.assertRaisesRegex(ValueError, "release"):
+                        self.run_sync("--windows-only-sha256", self.pin)
+                    site[field] = False
+        self.assertEqual(self.writes, [])
+
     def test_partial_pair_repair_preserves_every_complete_pair(self):
         for missing in (self.windows, self.windows + ".sha256"):
             with self.subTest(missing=missing):
