@@ -1,0 +1,128 @@
+# One manual verification of the pinned candidate. No push triggers or release steps.
+workflows:
+  hmux-macos-011:
+    name: hmux 0.10.11 - Mac M2 verification
+    instance_type: mac_mini_m2
+    max_build_duration: 100
+    environment:
+      xcode: "26.5"
+      vars:
+        CM_CLONE_DEPTH: "2"
+        CARGO_BUILD_JOBS: "2"
+        CARGO_INCREMENTAL: "0"
+        NEXTEST_TEST_THREADS: "1"
+        RUST_TEST_THREADS: "1"
+        PYTHONDONTWRITEBYTECODE: "1"
+    scripts:
+      - name: Check the manual build and candidate
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          test "$CM_TRIGGER_SOURCE" = api
+          test "$CM_BRANCH" = verify-macos-0.10.11
+          test "$(git rev-parse HEAD)" = "$CM_COMMIT"
+          test "$(git log -1 --format=%P)" = 49bc8204b0516486d544b066c81cd1e77108594f
+          test "$(git rev-parse 'HEAD^1^{tree}')" = 7bb56173e70372d27a5903924ccc4e2c400c3b4d
+          test "$(git diff --no-renames --name-only HEAD^1 HEAD)" = codemagic.yaml
+          git diff --quiet HEAD --
+          test "$(uname -s)" = Darwin
+          test "$(uname -m)" = arm64
+          xcrun --sdk macosx --show-sdk-path
+          python3 -I -B -c 'import platform, sys; sys.exit(0 if sys.version_info >= (3, 11) and platform.machine() == "arm64" else 1)'
+          printf 'Configuration %s, program %s\n' "$CM_COMMIT" "$(git rev-parse HEAD^1)"
+
+      - name: Verify tools and run the native checks and both builds
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          export TMPDIR=/tmp
+          work=$(mktemp -d /tmp/hmux.XXXXXXXX)
+          export CARGO_HOME="$work/cargo" RUSTUP_HOME="$work/rustup"
+          export PATH="$CARGO_HOME/bin:$work:$PATH"
+          export ZIG="$work/zig-aarch64-macos-0.16.0/zig"
+          fetch_checked() {
+            curl -q -fsSL --proto '=https' --proto-redir '=https' --retry 2 \
+              --connect-timeout 20 --max-time 300 --output "$1" "$2"
+            printf '%s  %s\n' "$3" "$1" | shasum -a 256 -c -
+          }
+          (
+            cd "$work"
+            fetch_checked rustup-init \
+              https://static.rust-lang.org/rustup/archive/1.29.4/aarch64-apple-darwin/rustup-init \
+              217d1f3386b158fa54c14e234bf59b060abfb955d511e2603e94ace0467796f8
+            fetch_checked zig.tar.xz \
+              https://ziglang.org/download/0.16.0/zig-aarch64-macos-0.16.0.tar.xz \
+              b23d70deaa879b5c2d486ed3316f7eaa53e84acf6fc9cc747de152450d401489
+            fetch_checked nextest.tar.gz \
+              https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.155/cargo-nextest-0.9.155-universal-apple-darwin.tar.gz \
+              af610191a52cf5a939385b49f5bdb2eea2800235a19ec71ea2a0e4e34fe0fec2
+            tar -xJf zig.tar.xz
+            tar -xzf nextest.tar.gz
+            chmod +x rustup-init
+            ./rustup-init -y --no-modify-path --profile minimal --default-toolchain 1.96.1
+            rustup component add rustfmt clippy --toolchain 1.96.1
+            rustup target add aarch64-apple-darwin x86_64-apple-darwin --toolchain 1.96.1
+          )
+          export RUSTUP_TOOLCHAIN=1.96.1
+          rustc -vV
+          cargo nextest --version
+          "$ZIG" version
+          candidate=$(git rev-parse HEAD^1)
+          python3 -B -m scripts.hmux_native --commit "$candidate" --preflight
+          python3 -B -m scripts.hmux_native --commit "$candidate" --dist "$work/output"
+          printf 'HMUX_OUTPUT=%s\n' "$work/output" >> "$CM_ENV"
+
+      - name: Verify and collect the original five files
+        script: |
+          #!/usr/bin/env python3
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import sys
+          import zipfile
+
+          root = Path(os.environ["CM_BUILD_DIR"]).resolve()
+          sys.path.insert(0, str(root))
+          from scripts import hmux_verify_set as check
+
+          def digest(path):
+              with path.open("rb") as stream:
+                  return hashlib.file_digest(stream, "sha256").hexdigest()
+
+          commit = "49bc8204b0516486d544b066c81cd1e77108594f"
+          version = "0.10.11"
+          check.require(check.source_release(root, commit).version == version, "Wrong candidate")
+          folder = Path(os.environ["HMUX_OUTPUT"])
+          names = check.archive_names(version, "macos")
+          expected = {*names, *(name + ".sha256" for name in names), "macos.json"}
+          check.require(check.safe_entry(folder, directory=True), "Unexpected output directory")
+          check.require({p.name for p in folder.iterdir()} == expected, "Unexpected output files")
+          hashes = {}
+          for name in sorted(expected):
+              path = folder / name
+              check.require(check.safe_entry(path) and path.stat().st_nlink == 1, "Unexpected link")
+              hashes[name] = digest(path)
+          for name in names:
+              check.check_unix(folder / name)
+              checksum = check.read_checksum(folder / (name + ".sha256"), name)
+              check.require(checksum == hashes[name], "Wrong archive checksum")
+          report = folder / "macos.json"
+          check.check_report(report, commit, version, {name: hashes[name] for name in names})
+          check.require(check.json_object(report.read_bytes())["host_arch"] == "arm64", "Wrong host")
+          bundle = root / "hmux-0.10.11-macos-49bc8204b051.zip"
+          with zipfile.ZipFile(bundle, "x", compression=zipfile.ZIP_STORED) as out:
+              for name in hashes:
+                  out.write(folder / name, name)
+          with zipfile.ZipFile(bundle) as archive:
+              check.require(archive.namelist() == list(hashes), "Wrong ZIP members")
+              for name, expected_hash in hashes.items():
+                  with archive.open(name) as stream:
+                      actual = hashlib.file_digest(stream, "sha256").hexdigest()
+                  check.require(actual == expected_hash, "ZIP member changed")
+          print("Build", os.environ["CM_BUILD_ID"], "program", commit)
+          print("ZIP SHA-256", digest(bundle))
+          print("Mac file hashes")
+          print(json.dumps(hashes, indent=2))
+    artifacts:
+      - hmux-0.10.11-macos-49bc8204b051.zip
