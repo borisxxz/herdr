@@ -6387,38 +6387,56 @@ function Get-Process {
 
     #[test]
     fn remote_release_asset_reads_the_checked_in_fork_manifest() {
-        let manifest: RemoteUpdateManifest =
-            serde_json::from_str(include_str!("../../latest.json"))
-                .expect("the fork's latest.json should parse as a remote update manifest");
+        // A candidate has no digest until its first build. Validate the published
+        // index independently of the crate version, including staged releases.
+        let json = include_str!("../../latest.json");
+        let manifest: RemoteUpdateManifest = serde_json::from_str(json)
+            .expect("the fork's latest.json should parse as a remote update manifest");
 
-        // The manifest and the package version change together in a release commit.
-        let release = manifest
-            .release_for_version(env!("CARGO_PKG_VERSION"))
-            .expect("the fork's latest.json should describe the version being built");
-        let mut asset_keys: Vec<&str> = release.assets.keys().map(String::as_str).collect();
-        asset_keys.sort_unstable();
-        assert_eq!(asset_keys, crate::update::FORK_PUBLISHED_ASSET_KEYS);
-        assert!(!release.sha256.is_empty());
-        assert!(release
-            .sha256
-            .keys()
-            .all(|key| release.assets.contains_key(key)));
-        assert!(release
-            .assets
-            .values()
-            .all(|asset| asset.fallback_url().is_some()));
+        // Enumerate the raw keys because the remote parser tolerates malformed entries.
+        let index: serde_json::Value = serde_json::from_str(json).unwrap();
+        let releases = index["releases"]
+            .as_object()
+            .expect("missing release index");
+        let stable = manifest.version.trim_start_matches('v');
+        for version in std::iter::once(stable).chain(releases.keys().map(String::as_str)) {
+            assert!(
+                crate::update::Version::parse(version).is_some(),
+                "v{version}"
+            );
+            let release = manifest
+                .release_for_version(version)
+                .unwrap_or_else(|| panic!("cannot resolve fork release v{version}"));
+            let keys: Vec<_> = release.assets.keys().map(String::as_str).collect();
+            assert_eq!(keys, crate::update::FORK_PUBLISHED_ASSET_KEYS, "v{version}");
+            assert!(
+                release.assets.keys().eq(release.sha256.keys()),
+                "v{version}"
+            );
+            for (key, asset) in release.assets {
+                let digest = &release.sha256[key];
+                assert!(
+                    digest.len() == 64 && digest.bytes().all(|b| b.is_ascii_hexdigit()),
+                    "invalid SHA-256 for v{version} {key}"
+                );
+                assert!(
+                    asset.sha256().is_none_or(|inline| inline == digest),
+                    "conflicting SHA-256 for v{version} {key}"
+                );
+                assert!(
+                    !asset.url().trim().is_empty() && asset.fallback_url().is_some(),
+                    "missing download URL for v{version} {key}"
+                );
+            }
+        }
 
-        // Historical fork releases must stay resolvable for older clients deploying remotes.
-        for historical in ["0.10.0", "0.10.1", "0.10.2", "0.10.3", "0.10.4", "0.10.5"] {
-            let entry = manifest.release_for_version(historical).unwrap_or_else(|| {
-                panic!("the fork's latest.json should keep v{historical} in releases")
-            });
-            assert!(entry.assets.contains_key("windows-x86_64"));
-            assert!(entry.sha256.contains_key("windows-x86_64"));
-            assert!(entry
-                .assets
-                .values()
-                .all(|asset| asset.fallback_url().is_some()));
+        // Older clients must still be able to deploy their matching remote.
+        for patch in 0..=9 {
+            let version = format!("0.10.{patch}");
+            assert!(
+                manifest.release_for_version(&version).is_some(),
+                "the fork's latest.json should keep v{version}"
+            );
         }
     }
 
