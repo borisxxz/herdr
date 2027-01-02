@@ -323,9 +323,9 @@ fn unusable_terminal_line(err: &io::Error) -> String {
 /// without a subcommand.
 ///
 /// Flow:
-/// 1. Check if a server is listening on the client socket
-/// 2. If no server → spawn server daemon → wait for socket readiness
-/// 3. Run the thin client (which connects to the server)
+/// 1. Check the terminal size or initialize the GUI window and drawing surface.
+/// 2. Probe the client socket and start the server if needed.
+/// 3. Connect the thin client.
 pub fn auto_detect_launch_with_mode(
     saved_federation: bool,
     display_mode: crate::client::DisplayMode,
@@ -334,7 +334,7 @@ pub fn auto_detect_launch_with_mode(
         crate::platform::terminal_grid_size()
             .map_err(|err| io::Error::new(err.kind(), unusable_terminal_line(&err)))?;
     }
-    crate::client::run_client_in_mode(display_mode, || {
+    crate::client::run_client_in_mode(display_mode, move || {
         let socket_path = client_socket_path();
         info!(path = %socket_path.display(), ?display_mode, "auto-detect launch starting");
         ensure_local_server(&socket_path, saved_federation)

@@ -13,26 +13,23 @@ pub enum DisplayMode {
 /// The background `herdr server` stays alive across mode transfers so panes and running agents
 /// are never interrupted. If a TUI → GUI transfer fails to open a window or detect a graphical
 /// session, control returns smoothly to TUI with a localized notice.
-/// The caller's server startup runs once, after the initial frontend preflight.
+/// Start the server once, when the initial TUI or the GUI worker is ready to connect.
 pub fn run_client_in_mode(
     initial_mode: DisplayMode,
-    ensure_server: impl FnOnce() -> io::Result<()>,
+    ensure_server: impl FnOnce() -> io::Result<()> + Send + 'static,
 ) -> io::Result<()> {
     let mut gui_host = gui::GuiSessionHost::default();
-    if initial_mode == DisplayMode::Gui {
-        gui_host
-            .prepare()
-            .map_err(|reason| io::Error::new(io::ErrorKind::Unsupported, reason))?;
-    }
-    ensure_server()?;
+    let mut pending_start = Some(ensure_server);
 
     let mut mode = initial_mode;
     let mut startup_notice: Option<String> = None;
-    let mut switched_from_tui = false;
 
     loop {
         match mode {
             DisplayMode::Tui => {
+                if let Some(start) = pending_start.take() {
+                    start()?;
+                }
                 match run_client_with_mode(
                     None,
                     None,
@@ -41,31 +38,24 @@ pub fn run_client_in_mode(
                 )? {
                     ClientSessionExit::Detached => return Ok(()),
                     ClientSessionExit::SwitchDisplayMode(DisplayMode::Gui) => {
-                        switched_from_tui = true;
                         mode = DisplayMode::Gui;
                     }
                     ClientSessionExit::SwitchDisplayMode(DisplayMode::Tui) => {}
                 }
             }
-            DisplayMode::Gui => match run_gui_client(&mut gui_host, startup_notice.take()) {
-                gui::GuiExit::Detached => return Ok(()),
-                gui::GuiExit::SwitchToTui => {
-                    switched_from_tui = false;
-                    mode = DisplayMode::Tui;
-                }
-                gui::GuiExit::InitFailed(reason) => {
-                    if switched_from_tui {
-                        startup_notice = Some(reason);
-                        switched_from_tui = false;
-                        mode = DisplayMode::Tui;
-                    } else {
+            DisplayMode::Gui => {
+                let initial_launch = pending_start.is_some();
+                match run_gui_client(&mut gui_host, startup_notice.take(), pending_start.take()) {
+                    gui::GuiExit::Detached => return Ok(()),
+                    gui::GuiExit::SwitchToTui => {}
+                    gui::GuiExit::InitFailed(reason) if initial_launch => {
                         return Err(io::Error::new(io::ErrorKind::Unsupported, reason));
                     }
+                    gui::GuiExit::InitFailed(reason) => startup_notice = Some(reason),
+                    gui::GuiExit::WorkerError(reason) => return Err(io::Error::other(reason)),
                 }
-                gui::GuiExit::WorkerError(reason) => {
-                    return Err(io::Error::other(reason));
-                }
-            },
+                mode = DisplayMode::Tui;
+            }
         }
     }
 }

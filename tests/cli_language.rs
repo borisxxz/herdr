@@ -433,6 +433,59 @@ fn unreachable_display_fails_before_contacting_the_server() {
     assert!(!config.root.join("herdr").exists());
 }
 
+#[cfg(all(target_os = "linux", feature = "gui"))]
+#[test]
+#[ignore = "requires xvfb-run and xauth for a private 16-bit X11 display"]
+fn unsupported_gui_surface_fails_before_contacting_the_server() {
+    use std::os::unix::net::UnixListener;
+
+    let config = CliLanguageConfig::new();
+    let listener = UnixListener::bind(config.root.join("probe-client.sock")).unwrap();
+    listener.set_nonblocking(true).unwrap();
+
+    let state = config.root.join("state");
+    let app = if cfg!(debug_assertions) {
+        "herdr-dev"
+    } else {
+        "herdr"
+    };
+    let geometry = state.join(app).join("gui-window.json");
+    fs::create_dir_all(geometry.parent().unwrap()).unwrap();
+    let saved = r#"{ "width": 640, "height": 480 }"#;
+    fs::write(&geometry, saved).unwrap();
+
+    // X11 and the window work, but softbuffer cannot draw on this 16-bit visual.
+    let output = Command::new("xvfb-run")
+        .args(["-a", "-s", "-screen 0 800x600x16 -nolisten tcp"])
+        .arg(env!("CARGO_BIN_EXE_herdr"))
+        .arg("--gui")
+        .current_dir(&config.root)
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+        .env("HOME", &config.root)
+        .env("XDG_CONFIG_HOME", &config.root)
+        .env("XDG_STATE_HOME", state)
+        .env("XDG_RUNTIME_DIR", &config.root)
+        .env("HERDR_SOCKET_PATH", config.root.join("probe.sock"))
+        .env("HERDR_LANGUAGE", "en")
+        .output()
+        .expect("run herdr under xvfb-run");
+    // Some xvfb-run versions merge the child's stderr into stdout.
+    let error = format!("{}{}", stdout(&output), stderr(&output));
+    assert_eq!(output.status.code(), Some(1), "{error}");
+    assert!(
+        matches!(listener.accept(), Err(err) if err.kind() == std::io::ErrorKind::WouldBlock),
+        "client probed the server before creating the drawing surface: {error}"
+    );
+    assert!(
+        error.starts_with("herdr: failed to create GUI drawing surface"),
+        "{error}"
+    );
+    assert_eq!(fs::read_to_string(geometry).unwrap(), saved);
+    assert!(!config.root.join("herdr-dev").exists());
+    assert!(!config.root.join("herdr").exists());
+}
+
 #[test]
 fn portable_marker_redirects_config_and_logs_beside_binary_unless_xdg_overrides() {
     let dir = CliLanguageConfig::new();

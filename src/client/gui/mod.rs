@@ -287,13 +287,13 @@ pub(crate) struct GuiSessionHost {
     next_session_id: u64,
 }
 
+#[cfg(feature = "gui")]
 impl GuiSessionHost {
     /// Resolve the display on the main thread before trying to start a local server.
     /// Keep the event loop for the window and future switches. Winit only permits one.
-    pub(super) fn prepare(&mut self) -> Result<(), String> {
+    fn prepare(&mut self) -> Result<(), String> {
         crate::platform::probe_graphical_environment().map_err(|err| err.message().to_string())?;
 
-        #[cfg(feature = "gui")]
         if self.event_loop.is_none() {
             let event_loop = winit::event_loop::EventLoop::<GuiWakeEvent>::with_user_event()
                 .build()
@@ -396,7 +396,8 @@ impl GuiSessionHost {
         prepare_event_loop_for_session(event_loop);
         let run_result = event_loop.run_app_on_demand(&mut app);
 
-        if let Some(geom) = app.saved_geometry {
+        // A failed bootstrap must not overwrite geometry saved by another session.
+        if let Some(geom) = app.saved_geometry.filter(|_| app.worker.is_some()) {
             save_window_geometry(geom);
         }
 

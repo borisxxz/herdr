@@ -530,7 +530,11 @@ fn run_client_with_mode(
 }
 
 #[cfg(not(feature = "gui"))]
-fn run_gui_client(host: &mut gui::GuiSessionHost, _startup_notice: Option<String>) -> gui::GuiExit {
+fn run_gui_client(
+    host: &mut gui::GuiSessionHost,
+    _startup_notice: Option<String>,
+    _ensure_server: Option<impl FnOnce() -> io::Result<()> + Send + 'static>,
+) -> gui::GuiExit {
     host.run(
         &crate::config::GuiConfig::default(),
         "herdr".to_string(),
@@ -539,8 +543,11 @@ fn run_gui_client(host: &mut gui::GuiSessionHost, _startup_notice: Option<String
 }
 
 #[cfg(feature = "gui")]
-fn run_gui_client(host: &mut gui::GuiSessionHost, startup_notice: Option<String>) -> gui::GuiExit {
-    init_logging();
+fn run_gui_client(
+    host: &mut gui::GuiSessionHost,
+    startup_notice: Option<String>,
+    ensure_server: Option<impl FnOnce() -> io::Result<()> + Send + 'static>,
+) -> gui::GuiExit {
     let loaded_config = crate::config::Config::load();
     crate::i18n::set_lang(loaded_config.config.language());
     let gui_config = loaded_config.config.ui.gui.clone();
@@ -551,8 +558,13 @@ fn run_gui_client(host: &mut gui::GuiSessionHost, startup_notice: Option<String>
 
     host.run(&gui_config, default_title, move |bootstrap| {
         std::thread::spawn(move || {
+            // The host only launches this worker after the window and surface are ready.
+            // Keep server startup and its socket waits off the event loop.
+            init_logging();
             let sink = bootstrap.sink.clone();
-            let outcome = run_gui_worker(loaded_config, startup_notice, bootstrap);
+            let outcome = ensure_server
+                .map_or(Ok(()), |start| start())
+                .and_then(|()| run_gui_worker(loaded_config, startup_notice, bootstrap));
             match outcome {
                 Ok(ClientSessionExit::SwitchDisplayMode(DisplayMode::Tui)) => {
                     sink.request_switch_to_tui();
