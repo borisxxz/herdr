@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <a href="https://herdr.dev">herdr.dev</a> · <a href="#install">install</a> · <a href="https://herdr.dev/docs/quick-start/">quick start</a> · <a href="https://herdr.dev/docs/">docs</a>
+  <a href="https://herdr.dev">herdr.dev</a> · <a href="#hmux-downloads">hmux downloads</a> · <a href="https://herdr.dev/docs/quick-start/">upstream quick start</a> · <a href="https://herdr.dev/docs/">upstream docs</a>
 </p>
 
 <p align="center">
@@ -17,58 +17,76 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-666666?labelColor=333333" alt="Apache 2.0 license" /></a>
   <a href="https://github.com/herdrdev/herdr/releases"><img src="https://img.shields.io/github/downloads/herdrdev/herdr/total?labelColor=333333&color=666666" alt="total GitHub release downloads" /></a>
   <a href="https://github.com/herdrdev/herdr/stargazers"><img src="https://img.shields.io/github/stars/herdrdev/herdr?labelColor=333333&color=666666&logo=github" alt="GitHub stars" /></a>
-  <a href="https://github.com/herdrdev/herdr/releases/latest"><img src="https://img.shields.io/github/v/release/herdrdev/herdr?label=release&labelColor=333333&color=666666" alt="latest stable release" /></a>
+  <a href="https://github.com/borisxxz/herdr/releases/tag/v0.10.11"><strong>hmux v0.10.11</strong></a>
   <a href="https://formulae.brew.sh/formula/herdr"><img src="https://img.shields.io/homebrew/v/herdr?label=homebrew&labelColor=333333&color=666666" alt="Homebrew version" /></a>
   <a href="https://x.com/herdrdev"><img src="https://img.shields.io/badge/follow-%40herdrdev-000000?logo=x&logoColor=white" alt="follow @herdrdev on X" /></a>
 </p>
 
 ---
 
-> **This repository is a fork of herdr with a bilingual (Chinese / English) UI and a native GUI mode with in-process TUI ⇄ GUI switching.**
->
-> - **Downloads (synced on both repos):** download prebuilt archives with matching `.sha256` files from [CNB Releases](https://cnb.cool/boris007/herdr/-/releases) or [GitHub Releases](https://github.com/borisxxz/herdr/releases):
->   - Windows: `herdr-v0.10.7-windows-x86_64.zip` (**dual-purpose archive**: static-CRT `herdr.exe` + bundled Microsoft ConPTY runtime — install via `install.ps1` below, or drop an empty `herdr.portable` file beside `herdr.exe` for true self-contained portable mode; SHA-256 in [latest.json](latest.json)).
->   - Linux: `herdr-v0.10.7-linux-x86_64.tar.gz` (GUI + TUI, glibc) and `herdr-v0.10.7-linux-x86_64-cli-musl.tar.gz` (static CLI-only).
->   - macOS: `herdr-v0.10.7-macos-aarch64.tar.gz` (Apple Silicon) and `herdr-v0.10.7-macos-x86_64.tar.gz` (Intel).
-> - **Language:** the first start asks for the language (简体中文 or English). Change it later in the language section of the settings page. `HERDR_LANGUAGE` (`en` or `zh`) is used only while no language has been chosen yet.
-> - **Updates:** Windows update checks and `herdr update` follow this fork's `stable` manifest (CNB primary with automatic GitHub mirror fallback; `preview` channel is not published yet). On Linux and macOS, download and extract new release archives from Releases.
-> - **Docs:** see [HMUX-USAGE.zh-CN.md](HMUX-USAGE.zh-CN.md) (usage, shortcuts, portable guide, troubleshooting), [HMUX-BUILD-RELEASE.zh-CN.md](HMUX-BUILD-RELEASE.zh-CN.md) (machine migration, three-platform build/CI, GitHub-to-CNB sync script, and roadmap), and [CHANGELOG.md](CHANGELOG.md).
-> - **Apart from the changes listed above and in the fork usage section below, this is upstream herdr.** The installation commands further down come from the upstream README and install the official English-only version.
+## hmux downloads
+
+**[hmux v0.10.11](https://github.com/borisxxz/herdr/releases/tag/v0.10.11)** adds a bilingual interface to herdr. You can switch between the terminal and the native GUI without restarting your session. Choose one mirror and download the archive and matching `.sha256` file from the same row.
+
+| Platform | CNB | GitHub |
+| --- | --- | --- |
+| Windows x64 with ConPTY | [ZIP](https://cnb.cool/boris007/herdr/-/releases/download/v0.10.11/herdr-v0.10.11-windows-x86_64.zip) · [SHA-256](https://cnb.cool/boris007/herdr/-/releases/download/v0.10.11/herdr-v0.10.11-windows-x86_64.zip.sha256) | [ZIP](https://github.com/borisxxz/herdr/releases/download/v0.10.11/herdr-v0.10.11-windows-x86_64.zip) · [SHA-256](https://github.com/borisxxz/herdr/releases/download/v0.10.11/herdr-v0.10.11-windows-x86_64.zip.sha256) |
+| Linux x64 desktop, glibc 2.39+ | [tar.gz](https://cnb.cool/boris007/herdr/-/releases/download/v0.10.11/herdr-v0.10.11-linux-x86_64.tar.gz) · [SHA-256](https://cnb.cool/boris007/herdr/-/releases/download/v0.10.11/herdr-v0.10.11-linux-x86_64.tar.gz.sha256) | [tar.gz](https://github.com/borisxxz/herdr/releases/download/v0.10.11/herdr-v0.10.11-linux-x86_64.tar.gz) · [SHA-256](https://github.com/borisxxz/herdr/releases/download/v0.10.11/herdr-v0.10.11-linux-x86_64.tar.gz.sha256) |
+| Linux x64 static CLI, no GUI | [tar.gz](https://cnb.cool/boris007/herdr/-/releases/download/v0.10.11/herdr-v0.10.11-linux-x86_64-cli-musl.tar.gz) · [SHA-256](https://cnb.cool/boris007/herdr/-/releases/download/v0.10.11/herdr-v0.10.11-linux-x86_64-cli-musl.tar.gz.sha256) | [tar.gz](https://github.com/borisxxz/herdr/releases/download/v0.10.11/herdr-v0.10.11-linux-x86_64-cli-musl.tar.gz) · [SHA-256](https://github.com/borisxxz/herdr/releases/download/v0.10.11/herdr-v0.10.11-linux-x86_64-cli-musl.tar.gz.sha256) |
+| macOS 13+, Apple Silicon | [tar.gz](https://cnb.cool/boris007/herdr/-/releases/download/v0.10.11/herdr-v0.10.11-macos-aarch64.tar.gz) · [SHA-256](https://cnb.cool/boris007/herdr/-/releases/download/v0.10.11/herdr-v0.10.11-macos-aarch64.tar.gz.sha256) | [tar.gz](https://github.com/borisxxz/herdr/releases/download/v0.10.11/herdr-v0.10.11-macos-aarch64.tar.gz) · [SHA-256](https://github.com/borisxxz/herdr/releases/download/v0.10.11/herdr-v0.10.11-macos-aarch64.tar.gz.sha256) |
+| macOS 13+, Intel | [tar.gz](https://cnb.cool/boris007/herdr/-/releases/download/v0.10.11/herdr-v0.10.11-macos-x86_64.tar.gz) · [SHA-256](https://cnb.cool/boris007/herdr/-/releases/download/v0.10.11/herdr-v0.10.11-macos-x86_64.tar.gz.sha256) | [tar.gz](https://github.com/borisxxz/herdr/releases/download/v0.10.11/herdr-v0.10.11-macos-x86_64.tar.gz) · [SHA-256](https://github.com/borisxxz/herdr/releases/download/v0.10.11/herdr-v0.10.11-macos-x86_64.tar.gz.sha256) |
+
+**If you use 0.10.7 or Windows 0.10.10, upgrade manually once.** For compatibility, both sites and the [legacy update feed](latest.json) still default to 0.10.7. Older clients may report that they are up to date.
+
+- On Windows, rerun the installer below. For portable installs, save your work, stop all servers and replace the full archive contents. Keep `herdr.portable`, `data/` and any custom launchers.
+- On Linux and macOS, verify the archive and replace the existing binary. See the [install commands in the Chinese guide](HMUX-USAGE.zh-CN.md#23-linux--macos-预编译包安装). For package manager installs, use the original package manager.
+- Starting with 0.10.11, direct installs with update checks enabled show updates for the current platform and package type. Run `herdr update` to install them.
+
+Choose English or 简体中文 at first launch or in Settings. `HERDR_LANGUAGE` (`en` or `zh`) applies until you save a language preference.
+
+[Usage guide](HMUX-USAGE.zh-CN.md) · [Build and release guide](HMUX-BUILD-RELEASE.zh-CN.md) · [0.10.11 verification notes](HMUX-BUILD-RELEASE.zh-CN.md#01011-三平台发布记录) (in Chinese)
 
 ## fork usage (Windows installed / portable / GUI)
 
 ### 1. installed (managed releases + `PATH`)
 
-Use this repository's [distribution/install.ps1](distribution/install.ps1) (defaults to this fork's CNB `stable` manifest with automatic GitHub mirror fallback; `preview` requires an explicit `-ManifestUrl` until published):
+Download this fork’s [installer](distribution/install.ps1) from [CNB](https://cnb.cool/boris007/herdr/-/git/raw/hmux/distribution/install.ps1) or [GitHub](https://raw.githubusercontent.com/borisxxz/herdr/hmux/distribution/install.ps1). Save it as `install.ps1` and open PowerShell in that folder. From a checkout, use `.\distribution\install.ps1` in place of `.\install.ps1`.
+
+For an **online install or upgrade**, run the following command. The installer checks CNB first and falls back to GitHub if the download fails. The `windows-x86_64` entry currently selects 0.10.11.
 
 ```powershell
-# Option A: one-line online install (uses this fork's latest.json, currently v0.10.7)
-powershell -NoProfile -ExecutionPolicy Bypass -c "irm https://cnb.cool/boris007/herdr/-/git/raw/hmux/distribution/install.ps1 | iex"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -Channel stable
 ```
 
+To **install 0.10.11 offline**, save the Windows ZIP from the table beside the script. This command checks the ZIP against the SHA-256 recorded in the [manifest](latest.json).
+
 ```powershell
-# Option B: install a local archive or source-built release\herdr.exe (use -LocalPackageFormat exe for a bare .exe)
-$pkg = "D:\path\to\herdr-v0.10.7-windows-x86_64.zip"
-$sha = (Get-FileHash -Algorithm SHA256 $pkg).Hash.ToLower()
-powershell -NoProfile -ExecutionPolicy Bypass -File .\distribution\install.ps1 `
+$pkg = '.\herdr-v0.10.11-windows-x86_64.zip'
+$sha = '4bed33d5287fb3e1e09c8a40b6d79bfddb487449c57c3b78576b6c171531cb73'
+if ((Get-FileHash -LiteralPath $pkg -Algorithm SHA256 -ErrorAction Stop).Hash -ne $sha) {
+    throw 'Windows ZIP checksum mismatch'
+}
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 `
   -Channel stable `
   -LocalPackagePath $pkg `
   -LocalPackageFormat zip `
-  -LocalPackageIdentity "0.10.7" `
+  -LocalPackageIdentity '0.10.11' `
   -LocalPackageSha256 $sha
 ```
+
+After installation, open a new terminal and run `herdr --version` to confirm the version.
 
 - **Install layout:**
   - Versioned releases: `%USERPROFILE%\.herdr\packages\standalone\releases\<version>-x86_64-pc-windows-msvc\` (retains `3` versions by default via `-Retain`; override root with `HERDR_HOME`).
   - Directory junctions: `%USERPROFILE%\.herdr\packages\standalone\current` and `%LOCALAPPDATA%\Programs\Herdr\bin` (override alias dir with `-InstallDir` or `HERDR_INSTALL_DIR`).
   - User `PATH`: the installer prepends the active release folder to user `PATH`; open a new terminal and run `herdr`.
 - **Desktop / Start Menu GUI shortcut:** target `%LOCALAPPDATA%\Programs\Herdr\bin\herdr.exe --gui`. When started without a parent terminal, `herdr.exe` owns its console exclusively and hides the empty console window automatically (restoring it on exit or when switching back to TUI). Starting from Windows Terminal / PowerShell / cmd keeps the parent terminal open.
-- **Updating:** run `herdr update` on an installed setup (CNB primary with automatic GitHub fallback and SHA-256 verification; running servers stay active). Portable setups disable `herdr update` automatically — see Section 2 below.
+- For **future updates** to installed copies, run `herdr update` from 0.10.11 or later. Follow the next section to replace portable copies manually.
 - **Uninstall:** run `herdr server stop` (and `herdr --session <name> server stop` for any named sessions), delete `%USERPROFILE%\.herdr\packages\standalone` and `%LOCALAPPDATA%\Programs\Herdr`, and remove the entry from user `PATH` (optionally delete `%APPDATA%\herdr` and `%LOCALAPPDATA%\herdr` to wipe config and state).
 
 ### 2. portable (dual-purpose archive, no install, no `PATH` changes)
 
-Windows builds use a static CRT (no external VC++ runtime DLL needed) and **share the exact same archive** (`herdr-v0.10.7-windows-x86_64.zip`) for both installed and portable setups. Download it from [CNB Releases](https://cnb.cool/boris007/herdr/-/releases) or [GitHub Releases](https://github.com/borisxxz/herdr/releases) and extract the full archive into any fixed folder (for example `D:\tools\herdr\`, keeping `conpty/` alongside `herdr.exe`).
+Portable and installed copies use the same [Windows ZIP](#hmux-downloads), `herdr-v0.10.11-windows-x86_64.zip`. The ZIP includes a statically linked CRT, so you do not need a separate VC++ runtime. Verify the SHA-256 and extract the full archive to a fixed directory such as `D:\tools\herdr\`. Keep `conpty/` beside `herdr.exe`.
 
 > **Your project folders do NOT need to live inside the portable directory.**  
 > `herdr.exe` checks for `herdr.portable` next to **the executable itself**, not your current working directory. Keep the portable binary in one folder while your repositories stay anywhere on disk.
@@ -186,7 +204,7 @@ cargo build --locked --release --no-default-features # CLI-only build (no GUI de
 
 To package a Windows archive with the bundled Microsoft ConPTY runtime, use `scripts/package_windows_conpty.py` (`stage` + `archive`).
 
-> Note: Windows 11 has passed real-machine GUI rendering, interaction, portable mode, and `TUI ⇄ GUI` roundtrip testing; Linux (`x86_64-unknown-linux-gnu`) and macOS (`aarch64-apple-darwin`) have passed cross-target `cargo clippy -- -D warnings` checks (both default and `--no-default-features`) and still await native linking and desktop runtime testing.
+> The 0.10.11 builds ran on Windows, Linux x64 and Apple Silicon. The Intel Mac build was cross-compiled on an M2 and has not run on Intel hardware. The Windows executable is unsigned. The macOS archives come without proof of Developer ID signing or notarization. See the [verification notes](HMUX-BUILD-RELEASE.zh-CN.md#01011-三平台发布记录).
 
 ---
 
@@ -206,6 +224,8 @@ https://github.com/user-attachments/assets/043ec09f-4bdd-41d5-aee0-8fda6b83e267
 ---
 
 ## install
+
+> These commands install upstream herdr. For this bilingual fork, use [hmux downloads](#hmux-downloads).
 
 ```bash
 curl -fsSL https://herdr.dev/install.sh | sh
