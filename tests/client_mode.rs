@@ -1115,18 +1115,35 @@ fn federated_client_starts_without_local_and_survives_its_restart() {
             .unwrap();
         assert_eq!(unsafe { libc::kill(pid, libc::SIGTERM) }, 0);
         let marker = format!("REMOTE_RECONNECTED_{cycle}");
-        send_pane_shell_command(&remote_api, remote_pane, &format!("printf '{marker}\\n'"));
+        let ready = format!("REMOTE_INPUT_READY_{cycle}");
+        send_pane_shell_command(
+            &remote_api,
+            remote_pane,
+            &format!(
+                "printf 'REMOTE_RECONNECTED_%s\\n' {cycle}; read -r reply && printf 'REMOTE_INPUT_READY_%s\\n' {cycle}"
+            ),
+        );
         assert!(
             wait_until(Duration::from_secs(15), Duration::from_millis(20), || {
                 screen_text().contains(&marker)
             }),
             "remote reconnect {cycle} must restore the visible screen without switching machines"
         );
+        // A restored frame can precede input activation. Retry a single Enter
+        // until the same shell acknowledges it, so the first command cannot lose
+        // its opening quote and leave every retry at a continuation prompt.
+        let mut input_ready = false;
         assert!(
             wait_until(REMOTE_INPUT_TIMEOUT, Duration::from_millis(100), || {
-                if screen_text().contains(&format!("REMOTE_ALIVE_INPUT_{cycle}")) {
+                let screen = screen_text();
+                if screen.contains(&format!("REMOTE_ALIVE_INPUT_{cycle}")) {
                     return true;
                 }
+                if !input_ready && !screen.contains(&ready) {
+                    input.write_all(b"\r").unwrap();
+                    return false;
+                }
+                input_ready = true;
                 write!(
                     input,
                     "printf 'REMOTE_%s_INPUT_{cycle}\\n' \"$reconnect_survivor\"\r"
