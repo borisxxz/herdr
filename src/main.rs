@@ -631,7 +631,8 @@ fn main() -> io::Result<()> {
         let explicit_mode = match parse_display_mode_flags(&args[2..]) {
             Ok(mode) => mode,
             Err(err) => {
-                eprintln!("{}", startup_error(&err));
+                eprintln!("{err}");
+                eprintln!("{}", i18n::tr("run 'herdr --help' for usage"));
                 std::process::exit(2);
             }
         };
@@ -895,56 +896,10 @@ fn main() -> io::Result<()> {
         return Ok(());
     }
 
-    // Reject unknown flags
-    let known_flags = [
-        "--session",
-        "--machine",
-        "--remote",
-        "--remote-keybindings",
-        "--gui",
-        "--tui",
-        "--version",
-        "-V",
-        "--default-config",
-        "--skill",
-        "--help",
-        "-h",
-    ];
-    for arg in &args[1..] {
-        let arg_name = arg.split_once('=').map(|(name, _)| name).unwrap_or(arg);
-        if arg.starts_with('-') && !known_flags.contains(&arg_name) {
-            eprintln!("{}", i18n::trf("unknown option: {0}", &[arg.as_str()]));
-            eprintln!("{}", i18n::tr("run 'herdr --help' for usage"));
-            std::process::exit(2);
-        }
-        if !arg.starts_with('-')
-            && ![
-                "server",
-                "client",
-                "remote-client-bridge",
-                "update",
-                "status",
-                "config",
-                "channel",
-                "machine",
-                "workspace",
-                "worktree",
-                "pane",
-                "session",
-                "integration",
-            ]
-            .contains(&arg.as_str())
-        {
-            eprintln!("{}", i18n::trf("unknown command: {0}", &[arg.as_str()]));
-            eprintln!("{}", i18n::tr("run 'herdr --help' for usage"));
-            std::process::exit(2);
-        }
-    }
-
     let explicit_mode = match parse_display_mode_flags(&args[1..]) {
         Ok(mode) => mode,
         Err(err) => {
-            eprintln!("{}", startup_error(&err));
+            eprintln!("{err}");
             eprintln!("{}", i18n::tr("run 'herdr --help' for usage"));
             std::process::exit(2);
         }
@@ -996,19 +951,26 @@ fn main() -> io::Result<()> {
     Ok(())
 }
 
+/// Session and remote options, commands and information flags are dispatched
+/// separately. Only exact display switches may reach an interactive launch.
 fn parse_display_mode_flags(args: &[String]) -> Result<Option<client::DisplayMode>, String> {
-    let want_gui = args.iter().any(|arg| arg == "--gui");
-    let want_tui = args.iter().any(|arg| arg == "--tui");
-    if want_gui && want_tui {
-        return Err(i18n::tr("cannot combine --gui and --tui").to_string());
+    let mut mode = None;
+    for arg in args {
+        let requested = match arg.as_str() {
+            "--gui" => client::DisplayMode::Gui,
+            "--tui" => client::DisplayMode::Tui,
+            other if other.starts_with('-') => {
+                return Err(i18n::trf("unknown option: {0}", &[other]))
+            }
+            other if mode.is_some() => return Err(i18n::trf("unexpected argument: {0}", &[other])),
+            other => return Err(i18n::trf("unknown command: {0}", &[other])),
+        };
+        if mode.is_some_and(|current| current != requested) {
+            return Err(startup_error(i18n::tr("cannot combine --gui and --tui")));
+        }
+        mode = Some(requested);
     }
-    if want_gui {
-        Ok(Some(client::DisplayMode::Gui))
-    } else if want_tui {
-        Ok(Some(client::DisplayMode::Tui))
-    } else {
-        Ok(None)
-    }
+    Ok(mode)
 }
 
 #[cfg(test)]

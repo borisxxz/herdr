@@ -30,8 +30,7 @@ impl CliLanguageConfig {
         Self { root }
     }
 
-    /// Runs a command under the requested language with no configuration file.
-    fn run(&self, language: &str, args: &[&str]) -> Output {
+    fn command(&self, language: &str, args: &[&str]) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_herdr"));
         command
             .args(args)
@@ -53,7 +52,14 @@ impl CliLanguageConfig {
         ] {
             command.env_remove(name);
         }
-        command.output().expect("run the herdr binary")
+        command
+    }
+
+    /// Runs a command under the requested language with no configuration file.
+    fn run(&self, language: &str, args: &[&str]) -> Output {
+        self.command(language, args)
+            .output()
+            .expect("run the herdr binary")
     }
 }
 
@@ -232,6 +238,51 @@ fn channel_set_preview_is_rejected_cleanly_without_writing_config() {
 
     assert!(!config.root.join("herdr-dev").join("config.toml").exists());
     assert!(!config.root.join("herdr").join("config.toml").exists());
+}
+
+#[test]
+fn invalid_launch_arguments_fail_before_starting_a_client() {
+    let config = CliLanguageConfig::new();
+    let path = config.root.join("gui.toml");
+    fs::write(&path, "[ui]\nmode = \"gui\"\n").unwrap();
+
+    let cases: &[(&[&str], &str)] = &[
+        (&["--gui=false"], "unknown option: --gui=false"),
+        (&["--tui="], "unknown option: --tui="),
+        (&["--version=json"], "unknown option: --version=json"),
+        (&["--tui", "status"], "unexpected argument: status"),
+        (&["client", "--gui=1"], "unknown option: --gui=1"),
+        (&["client", "--typo"], "unknown option: --typo"),
+    ];
+    for &(args, expected) in cases {
+        for language in ["en", "zh"] {
+            // Even a regression must not open a window or start a server.
+            let output = config
+                .command(language, args)
+                .env("HERDR_CONFIG_PATH", &path)
+                .env("HERDR_DISABLE_GUI", "1")
+                .env("HERDR_ENV", "1")
+                .output()
+                .unwrap();
+            let err = stderr(&output);
+            assert_eq!(output.status.code(), Some(2), "{args:?}: {err}");
+            assert!(output.stdout.is_empty(), "{args:?}: {}", stdout(&output));
+            let mut lines = err.lines();
+            let first = lines.next().unwrap_or_default();
+            let hint = lines.next().unwrap_or_default();
+            assert!(hint.starts_with("run 'herdr --help' for usage"), "{err}");
+            if language == "en" {
+                assert_eq!(first, expected, "{args:?}");
+            } else {
+                assert!(hint.contains("运行 'herdr --help' 查看用法"), "{err}");
+                assert!(first.starts_with(expected), "{args:?}: {err}");
+                assert!(
+                    first.contains("未知的选项") || first.contains("多余的参数"),
+                    "{err}"
+                );
+            }
+        }
+    }
 }
 
 #[test]
