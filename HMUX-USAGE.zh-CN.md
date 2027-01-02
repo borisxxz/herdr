@@ -1,6 +1,6 @@
 # herdr（`hmux` 分支）完整使用说明
 
-本分支基于上游 `herdr`，重点面向中文与 Windows 用户提供：
+本分支基于上游 `herdr`，重点支持中文界面和 Windows。
 
 - **中英双语界面**（首次启动选择、设置页切换、全量 `--help` 与简体中文注释 `--default-config`、交互确认支持 `是`/`否`）
 - **跨平台原生 GUI 模式**与**进程内 TUI ⇄ GUI 往返切换**（后台 `herdr server` 常驻，不中断窗格与 AI 编程助手）
@@ -9,9 +9,25 @@
 
 ---
 
-### 当前分支与已发布安装包
+## 当前分支与已发布安装包
 
-`hmux` 源码已合入 [上游 master 的 fc0f99a5](https://github.com/herdrdev/herdr/commit/fc0f99a5c54e40e60270c4f91c20ebaef03bb924)。三平台默认下载和旧版更新入口仍为 `0.10.7`。[v0.10.10](https://github.com/borisxxz/herdr/releases/tag/v0.10.10) 另提供 Windows x64 手动下载包。`0.10.11` 正在验收，尚未发布。
+**[v0.10.11 已发布](https://github.com/borisxxz/herdr/releases/tag/v0.10.11)**，支持 Windows、Linux 和 macOS。Windows 用户可直接使用[安装脚本](#21-windows-安装版)。从 `0.10.7` 或 Windows `0.10.10` 升级的用户，请先[手动升级一次](#42-升级方式)。
+
+为兼容旧客户端，两站的默认发行版和旧版更新入口仍保留 `0.10.7`。手动安装 `0.10.11` 时，请从下表任选一站，下载同一行的安装包和同名 `.sha256` 校验文件，保留原文件名。
+
+| 使用环境 | 文件名 | CNB | GitHub |
+| --- | --- | --- | --- |
+| Windows x64，含 ConPTY | `herdr-v0.10.11-windows-x86_64.zip` | [下载](https://cnb.cool/boris007/herdr/-/releases/download/v0.10.11/herdr-v0.10.11-windows-x86_64.zip) · [校验](https://cnb.cool/boris007/herdr/-/releases/download/v0.10.11/herdr-v0.10.11-windows-x86_64.zip.sha256) | [下载](https://github.com/borisxxz/herdr/releases/download/v0.10.11/herdr-v0.10.11-windows-x86_64.zip) · [校验](https://github.com/borisxxz/herdr/releases/download/v0.10.11/herdr-v0.10.11-windows-x86_64.zip.sha256) |
+| Linux x64 桌面版，glibc 2.39 起 | `herdr-v0.10.11-linux-x86_64.tar.gz` | [下载](https://cnb.cool/boris007/herdr/-/releases/download/v0.10.11/herdr-v0.10.11-linux-x86_64.tar.gz) · [校验](https://cnb.cool/boris007/herdr/-/releases/download/v0.10.11/herdr-v0.10.11-linux-x86_64.tar.gz.sha256) | [下载](https://github.com/borisxxz/herdr/releases/download/v0.10.11/herdr-v0.10.11-linux-x86_64.tar.gz) · [校验](https://github.com/borisxxz/herdr/releases/download/v0.10.11/herdr-v0.10.11-linux-x86_64.tar.gz.sha256) |
+| Linux x64 静态命令行版，无 GUI | `herdr-v0.10.11-linux-x86_64-cli-musl.tar.gz` | [下载](https://cnb.cool/boris007/herdr/-/releases/download/v0.10.11/herdr-v0.10.11-linux-x86_64-cli-musl.tar.gz) · [校验](https://cnb.cool/boris007/herdr/-/releases/download/v0.10.11/herdr-v0.10.11-linux-x86_64-cli-musl.tar.gz.sha256) | [下载](https://github.com/borisxxz/herdr/releases/download/v0.10.11/herdr-v0.10.11-linux-x86_64-cli-musl.tar.gz) · [校验](https://github.com/borisxxz/herdr/releases/download/v0.10.11/herdr-v0.10.11-linux-x86_64-cli-musl.tar.gz.sha256) |
+| macOS 13 起，Apple Silicon | `herdr-v0.10.11-macos-aarch64.tar.gz` | [下载](https://cnb.cool/boris007/herdr/-/releases/download/v0.10.11/herdr-v0.10.11-macos-aarch64.tar.gz) · [校验](https://cnb.cool/boris007/herdr/-/releases/download/v0.10.11/herdr-v0.10.11-macos-aarch64.tar.gz.sha256) | [下载](https://github.com/borisxxz/herdr/releases/download/v0.10.11/herdr-v0.10.11-macos-aarch64.tar.gz) · [校验](https://github.com/borisxxz/herdr/releases/download/v0.10.11/herdr-v0.10.11-macos-aarch64.tar.gz.sha256) |
+| macOS 13 起，Intel | `herdr-v0.10.11-macos-x86_64.tar.gz` | [下载](https://cnb.cool/boris007/herdr/-/releases/download/v0.10.11/herdr-v0.10.11-macos-x86_64.tar.gz) · [校验](https://cnb.cool/boris007/herdr/-/releases/download/v0.10.11/herdr-v0.10.11-macos-x86_64.tar.gz.sha256) | [下载](https://github.com/borisxxz/herdr/releases/download/v0.10.11/herdr-v0.10.11-macos-x86_64.tar.gz) · [校验](https://github.com/borisxxz/herdr/releases/download/v0.10.11/herdr-v0.10.11-macos-x86_64.tar.gz.sha256) |
+
+Linux 上需要图形窗口时选桌面版，仅用终端可选 `cli-musl`。Mac 可在「关于本机」中查看芯片。Windows 主程序未签名，Mac 包未提供开发者签名或公证证明。详见[构建和验收范围](HMUX-BUILD-RELEASE.zh-CN.md#01011-三平台发布记录)。
+
+### 界面和会话
+
+`hmux` 已合入[上游 master 的 fc0f99a5](https://github.com/herdrdev/herdr/commit/fc0f99a5c54e40e60270c4f91c20ebaef03bb924)。
 
 - 终端和 GUI 共用首次启动的语言选择页。按 ↑ 或 ↓ 选择，按 Enter 确认，也可以先单击选项，再单击确认。窗口较矮时会隐藏辅助说明，给选项和确认键留出空间。
 - 在导航器内按 `/` 开始输入，使用 ↑ 和 ↓ 选择目标，按 Enter 跳转。宽度不足时，搜索框会优先使用可用空间，隐藏终端计数。
@@ -25,7 +41,7 @@
 | **数据目录** | `%APPDATA%\herdr` + `%LOCALAPPDATA%\herdr` | `.\data\config\herdr` + `.\data\state\herdr` | `.\data\config\herdr` + `.\data\state\herdr` |
 | **启用方式** | 运行 `install.ps1` | 在 `herdr.exe` 同级建空文件 `herdr.portable` | 通过 `herdr-portable.cmd` 或设置 `XDG_*` + `HERDR_PORTABLE=1` |
 | **双击 / 桌面快捷方式** | `%LOCALAPPDATA%\Programs\Herdr\bin\herdr.exe --gui` | 直接指向 `herdr.exe --gui` 即可落盘到 `.\data\` | 需通过 `herdr-portable.cmd --gui` 启动 |
-| **升级方式** | 执行 `herdr update` 自动升级（保留含当前版本在内的 3 个版本） | 保存工作 → 停服 → 解压覆盖（保留 `herdr.portable` 与 `data/`） | 保存工作 → **用同脚本停服** → 解压覆盖（保留 `data/` 与脚本） |
+| **升级方式** | 旧版先[手动升级一次](#42-升级方式)，从 `0.10.11` 起用 `herdr update` | 保存工作 → 停服 → 解压覆盖（保留 `herdr.portable` 与 `data/`） | 保存工作 → **用同脚本停服** → 解压覆盖（保留 `data/` 与脚本） |
 | **`herdr update` 行为** | 正常在线升级（CNB 优先，自动回退 GitHub） | 安全拦截并提示手动替换（不污染系统目录/PATH） | 安全拦截并提示手动替换（不污染系统目录/PATH） |
 
 > 提示：如果直接解压运行裸 `herdr.exe`（既没有 `herdr.portable`，也未设置 `HERDR_PORTABLE=1` 或程序目录内 `XDG_*`），数据仍写入系统用户目录，且 `herdr update` 会走系统安装流程。需要严格便携隔离时，请优先使用 `herdr.portable` 标记文件。
@@ -47,28 +63,40 @@
 
 ## 2. 安装与初始化
 
-### 2.1 Windows 安装版
+### Windows 手动下载校验
 
-在线一键安装（默认优先读 CNB `latest.json`，异常时自动回退 GitHub 镜像）：
+离线安装和便携版共用[下载表](#当前分支与已发布安装包)中的 Windows ZIP。在下载目录打开 PowerShell，执行下列命令。`$sha` 是[发布清单](latest.json)中 `0.10.11` 对应的 Windows 包摘要。若校验失败，停止安装，重新下载后再检查。
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -c "irm https://cnb.cool/boris007/herdr/-/git/raw/hmux/distribution/install.ps1 | iex"
+$pkg = '.\herdr-v0.10.11-windows-x86_64.zip'
+$sha = '4bed33d5287fb3e1e09c8a40b6d79bfddb487449c57c3b78576b6c171531cb73'
+if ((Get-FileHash -LiteralPath $pkg -Algorithm SHA256 -ErrorAction Stop).Hash -ne $sha) {
+    throw 'Windows ZIP 校验失败'
+}
 ```
 
-离线安装本地压缩包（适合内网或预先下载的 Release 包）：
+### 2.1 Windows 安装版
+
+下载 [CNB 安装脚本](https://cnb.cool/boris007/herdr/-/git/raw/hmux/distribution/install.ps1)或 [GitHub 镜像](https://raw.githubusercontent.com/borisxxz/herdr/hmux/distribution/install.ps1)，保存为 `install.ps1`。在该目录打开 PowerShell。已有 `hmux` 源码时，也可以在仓库根目录把下列命令中的 `.\install.ps1` 换成 `.\distribution\install.ps1`。
+
+**在线安装或从旧版升级**时，运行以下命令。新版脚本优先读取 CNB 的稳定版清单，获取失败时改读 GitHub。目前它会选择 `windows-x86_64` 对应的 `0.10.11`。
 
 ```powershell
-$pkg = "D:\path\to\herdr-v0.10.7-windows-x86_64.zip"
-$sha = (Get-FileHash -Algorithm SHA256 $pkg).Hash.ToLower()
-powershell -NoProfile -ExecutionPolicy Bypass -File .\distribution\install.ps1 `
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -Channel stable
+```
+
+**离线安装 0.10.11** 时，将脚本、ZIP 和校验文件放在同一目录。先在同一 PowerShell 窗口完成[下载校验](#windows-手动下载校验)，再使用刚才的 `$pkg` 和 `$sha`。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 `
   -Channel stable `
   -LocalPackagePath $pkg `
   -LocalPackageFormat zip `
-  -LocalPackageIdentity "0.10.7" `
+  -LocalPackageIdentity '0.10.11' `
   -LocalPackageSha256 $sha
 ```
 
-安装完成后重开终端即可运行 `herdr`。目录结构：
+安装成功后重开终端，运行 `herdr --version` 确认版本。默认安装位置如下。
 
 - 版本目录：`%USERPROFILE%\.herdr\packages\standalone\releases\<版本>-x86_64-pc-windows-msvc\`（默认保留含当前版本在内的 3 个版本，可用 `-Retain` 调整；可用 `HERDR_HOME` 改根目录）
 - 入口联接：`%USERPROFILE%\.herdr\packages\standalone\current` 与 `%LOCALAPPDATA%\Programs\Herdr\bin`（可用 `-InstallDir` 或 `HERDR_INSTALL_DIR` 覆盖）
@@ -83,16 +111,17 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\distribution\install.ps1 `
 
 ### 2.2 Windows 便携版（一包两用，项目代码无需放进便携目录）
 
-Windows 安装版与便携版**共用同一份** `herdr-v0.10.7-windows-x86_64.zip`（静态 CRT，免 VC++ 运行库）。从 [CNB Releases](https://cnb.cool/boris007/herdr/-/releases) 或 [GitHub Releases](https://github.com/borisxxz/herdr/releases) 下载后完整解压到任意固定目录（例如 `D:\tools\herdr\`，**务必保留同级 `conpty/` 目录**）。
+完成 [Windows 手动下载校验](#windows-手动下载校验)后，将 ZIP **完整解压**到单独的目录（例如 `D:\tools\herdr\`），保留 `herdr.exe` 同级的 `conpty\` 目录。程序使用静态 CRT，免装 VC++ 运行库。
 
-> **重要**：`herdr.portable` 判定依据是 **`herdr.exe` 自身所在路径**，而非当前项目目录。你的代码项目完全不需要放进便携目录，留在各自原本的位置即可。
+便携模式按 `herdr.exe` 所在目录识别标记文件。项目代码可以留在原处。若已有非空的 `XDG_CONFIG_HOME` 或 `XDG_STATE_HOME`，程序优先使用这些变量指定的目录。
 
-**方式 A（推荐）：`herdr.portable` 标记文件**
+**方式 A（推荐）使用 `herdr.portable` 标记文件**
 
-1. **一次性激活便携隔离**：在 `herdr.exe` 同级新建空文件 `herdr.portable`：
+1. 首次启动前，在 `herdr.exe` 同级新建空文件 `herdr.portable`。按实际解压路径调整下面两行。
 
 ```powershell
-New-Item -ItemType File -Path D:\tools\herdr\herdr.portable -Force | Out-Null
+New-Item -ItemType File -Path D:\tools\herdr\herdr.portable -ErrorAction Stop | Out-Null
+D:\tools\herdr\herdr.exe --version
 ```
 
 2. **在任意项目目录日常使用（3 种方式任选）**：
@@ -123,21 +152,27 @@ $env:XDG_STATE_HOME = "$PWD\data\state"
 
 ### 2.3 Linux / macOS 预编译包安装
 
-从 [CNB Releases](https://cnb.cool/boris007/herdr/-/releases) 或 [GitHub Releases](https://github.com/borisxxz/herdr/releases) 下载对应平台 `.tar.gz` 与 `.sha256`（两仓逐字节一致）：
+在[下载表](#当前分支与已发布安装包)选择对应架构和用途的包，将 `.tar.gz` 及同名 `.sha256` 保存到一个空目录。升级前先保存工作，确认安装位置。下面的命令会把程序安装到 `~/.local/bin/herdr`，已有同名文件会被替换。通过包管理器安装的用户请继续用原工具升级。
 
-- Linux GUI + TUI（glibc）：`herdr-v0.10.7-linux-x86_64.tar.gz`
-- Linux 纯终端 CLI-only（静态 musl）：`herdr-v0.10.7-linux-x86_64-cli-musl.tar.gz`
-- macOS Apple Silicon（GUI + TUI）：`herdr-v0.10.7-macos-aarch64.tar.gz`
-- macOS Intel（GUI + TUI）：`herdr-v0.10.7-macos-x86_64.tar.gz`
-
-校验并解压至 `PATH` 目录即可运行：
+在下载目录打开 Bash 或 zsh。示例选择 Linux 桌面版。其他平台只需将 `pkg` 改成表中对应的完整归档文件名。校验失败时，下面的子进程会在解压前退出。
 
 ```bash
-sha256sum -c herdr-v0.10.7-linux-x86_64.tar.gz.sha256   # macOS 可用 shasum -a 256 -c
-tar -xzf herdr-v0.10.7-linux-x86_64.tar.gz
-install -m 0755 ./herdr ~/.local/bin/herdr
-herdr --version
+(
+  set -e
+  pkg='herdr-v0.10.11-linux-x86_64.tar.gz'
+  if [ "$(uname -s)" = Darwin ]; then
+    shasum -a 256 -c "$pkg.sha256"
+  else
+    sha256sum -c "$pkg.sha256"
+  fi
+  tar -xzf "$pkg" herdr
+  mkdir -p "$HOME/.local/bin"
+  install -m 0755 ./herdr "$HOME/.local/bin/herdr"
+  "$HOME/.local/bin/herdr" --version
+)
 ```
+
+输出应包含 `0.10.11`。如果直接输入 `herdr` 找不到命令或仍显示旧版，运行 `command -v herdr` 检查实际路径。可在当前终端运行 `export PATH="$HOME/.local/bin:$PATH"` 后重试。
 
 > 开发者如需自行编译、跑三平台 CI 或同步发布双仓，请参阅 [HMUX-BUILD-RELEASE.zh-CN.md](HMUX-BUILD-RELEASE.zh-CN.md)。
 
@@ -217,15 +252,22 @@ herdr --session work --gui      # 以 GUI 方式连接命名会话 "work"
 
 ### 4.2 升级方式
 
-**首次升级到分平台更新版本。** 等 `0.10.11` 正式发布后，旧客户端需要手动升级一次。Windows 安装版可在分平台清单启用后重新运行[最新版安装脚本](#21-windows-安装版)。Linux 和 macOS 按[预编译包安装步骤](#23-linux--macos-预编译包安装)下载对应架构和版本，核对校验文件再解压。Linux 静态命令行版请选带 `cli-musl` 的文件。使用系统包管理器的用户继续通过原工具升级。
+**从 0.10.7 或 Windows 0.10.10 升级**需要手动操作一次。旧版只读取清单顶层，可能显示已是最新。先保存工作，再按安装方式操作。
 
-**后续升级。** 从 `0.10.11` 起，开启更新检查的直接安装版会提示本机可用的新版本，执行 `herdr update` 才会安装。默认优先访问 CNB，下载失败时尝试 GitHub 镜像，安装前核对 SHA-256 和版本。其他平台先发布时，本机可以保持当前版本。升级前先保存工作，按提示处理运行中的服务，随后重新打开终端并用 `herdr --version` 确认。
+| 当前安装方式 | 如何升级到 0.10.11 |
+| --- | --- |
+| Windows 安装版 | 重新运行[新版安装脚本](#21-windows-安装版)，或用已校验的本地 ZIP 离线安装 |
+| Linux / macOS 直接安装 | 按[预编译包安装步骤](#23-linux--macos-预编译包安装)替换原安装位置的程序，Linux 静态版选择 `cli-musl` |
+| Windows 便携版 | 按下方步骤手动替换程序和配套文件 |
+| 包管理器 | 通过原包管理器检查可用版本和升级 |
 
-- **便携版**（Windows 覆盖 `herdr.exe` 前必须释放进程锁）：
-  1. 先保存各窗格内未保存的工作。
-  2. 按上表停止由此目录启动的**默认服务及全部命名服务**（可通过 `status server --json` 核验）。
-  3. 下载新版 `herdr-vX.Y.Z-windows-x86_64.zip` 解压覆盖当前目录，**保留 `herdr.portable`、`data/` 与自定义启动脚本**。
-  4. 重新运行 `herdr`。
+**从 0.10.11 起**，开启更新检查的直接安装版只提示本机目标的新版本。后台检查不会代为安装。运行 `herdr update` 才会下载、校验并安装更新。按提示处理正在运行的服务，完成后用 `herdr --version` 确认。Linux 桌面版和静态命令行版即使共用配置目录，也会分别保存更新提示。
+
+**Windows 便携版**始终手动升级。
+
+1. 保存各窗格的工作，按[停服步骤](#41-分离-vs-真正停止服务)停止该目录下启动的默认服务和全部命名服务。
+2. 下载并校验目标版本的 ZIP。完整解压并替换程序和 `conpty` 等配套文件，保留 `herdr.portable`、`data\` 和自定义启动脚本。
+3. 按原方式启动，用 `.\herdr.exe --version` 或 `.\herdr-portable.cmd --version` 确认版本。
 
 ### 4.3 远程连接（`herdr --remote`）
 
@@ -234,7 +276,7 @@ herdr --remote user@host
 ```
 
 - 即使本地配置了 `ui.mode = "gui"`，远程连接子进程也始终强制使用 `--tui` 客户端，不会误弹 GUI 或在无头环境下异常退出。
-- 为新 Windows 远端自动部署时，清单拉取与解析会先尝试 CNB，若网络失败或返回非 JSON 错误页会自动回退至 GitHub 镜像；`latest.json` 同时保留历史版本条目以便不同版本客户端匹配对应远端包。
+- 部署新 Windows 远端时，客户端按本机版本在 `latest.json` 的 `releases` 中查找同版 Windows 包。`0.10.11` 的 SSH 同版部署只登记了 Windows。本机分平台更新的五种下载目标见[构建指南](HMUX-BUILD-RELEASE.zh-CN.md#53-分平台更新与旧版兼容)。
 
 ---
 

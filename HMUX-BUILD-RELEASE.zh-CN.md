@@ -1,20 +1,34 @@
 # herdr（`hmux` 分支）构建、三平台 CI 与双仓发布指南
 
-## 0.10.11 三平台候选
+## 0.10.11 三平台发布记录
 
-本轮要求 Windows、Linux 和 macOS 从同一提交原生构建，全部通过[汇总验收](#汇总验收)后再发布。候选版加入[分平台更新](#53-分平台更新与旧版兼容)，开发和验收阶段保持线上清单原样。首次迁移见[升级方式](HMUX-USAGE.zh-CN.md#42-升级方式)。
+**[v0.10.11](https://github.com/borisxxz/herdr/releases/tag/v0.10.11) 已在 GitHub 和 [CNB](https://cnb.cool/boris007/herdr/-/releases) 公开。** Windows、Linux、macOS 共五个安装包，均已启用[分平台更新](#53-分平台更新与旧版兼容)。[选择安装包](HMUX-USAGE.zh-CN.md#当前分支与已发布安装包)或查看[首次升级步骤](HMUX-USAGE.zh-CN.md#42-升级方式)。两站的默认发行版和旧清单顶层仍为 `0.10.7`。
 
-当前 [v0.10.10](https://github.com/borisxxz/herdr/releases/tag/v0.10.10) 已公开 Windows x64 手动下载包，两站默认版和旧客户端更新入口仍为 `0.10.7`。
+| 要核对的内容 | 使用的提交或记录 |
+| --- | --- |
+| 程序源码和三份主机报告 | 两站附注标签 `v0.10.11` 指向 `49bc8204b0516486d544b066c81cd1e77108594f`，三平台均从此提交构建 |
+| 分平台清单和同版 Windows 摘要 | `35659718861f5249baae79f6d3d547dc27d7a182` 仅更新根目录 [latest.json](latest.json)，晚于程序提交 |
+| Mac 构建配置 | GitHub 分支 `verify-macos-0.10.11` 的 [codemagic.yaml](https://github.com/borisxxz/herdr/blob/bd7718ba64181cf01e9983df821b6395a6bf2245/codemagic.yaml)，工作流 `hmux 0.10.11 - Mac M2 verification`，程序固定在 `49bc820` |
+
+本次由 Windows x64、Ubuntu 24.04 x64 和 Codemagic Mac mini M2 分别构建。Windows、两个 Linux 包和 Apple Silicon 包在对应环境运行过。Intel Mac 包在 M2 上交叉构建，仅检查架构、最低系统版本和链接，未在 Intel 真机运行。Windows 主程序未签名，三个微软组件签名已核验。Mac 包未提供开发者签名或公证证明。Windows Terminal 真实桌面键鼠观测为 0/72，高负载性能对照未执行。
+
+### 如何复核已发布的版本
+
+- **只有公开下载时**，按[双仓复核步骤](#52-从-github-镜像到-cnb)使用 `--verify-only`。如需核对下载内容，另从两站分别下载五个包及同名校验文件，逐件比较大小和 SHA-256。发布时两站共 20 个下载与本机验收文件逐字节一致。
+- **持有完整的 13 份验包文件时**，按[汇总验收](#汇总验收)使用程序提交 `49bc820` 的完整 SHA。两站各公开十个附件，三份主机报告留在构建方。
+- **只核对 Windows ZIP 时**，使用[已登记摘要的清单提交](#只核对原先登记的-windows-包)。以上复核均无需重新构建、创建草稿、移动标签或切换清单。
+
+准备后续三平台版本时，从[选定源码](#选定源码)开始。下文 `0.10.10` 的单平台流程及 `0.10.9` 的候选记录仅供历史对照。
 
 ## Windows x64 先行交付
 
-本分支支持单独验收 Windows x64。默认的[五目标验收](#汇总验收)与 GitHub Actions 草稿任务仍要求所有平台齐全。只有明确传入 `--windows-only-sha256` 和独立保存的 Windows ZIP 摘要，以下三个工具才切换范围。缺文件不会自动改变范围。
+[v0.10.10](https://github.com/borisxxz/herdr/releases/tag/v0.10.10) 只交付了 Windows x64。下面以该版本说明单平台流程。只有显式传入 `--windows-only-sha256` 和独立保存的 Windows ZIP 摘要，三个工具才会切换范围。缺件不会触发自动降级。`0.10.11` 使用默认的[五目标验收](#汇总验收)，无需此参数。
 
 ### 固定源码和原包
 
 首批 `0.10.10` 使用 `f3d45b03ac9663aa1e54aa596dc390f0e111e968`。同版本旧候选 `70c0698` 没有最后三项修复，不能沿用它的包或报告。请从含新版工具的仓库根目录运行。程序的源提交与工具提交可以不同。
 
-本轮请直接使用下方的 Windows 命令。后文[在各主机执行](#在各主机执行)中的提交号用于复查历史版本。若已收到构建端的三份文件，跳过构建，从验包命令开始。
+以下命令仅用于复现单平台流程。已收到构建端交付的三份文件时，从验包命令开始。`v0.10.10` 已公开，复核现有发布时直接运行本节末尾的 `--verify-only` 命令，无需再建草稿。
 
 在受信任的 Windows 主机上准备好[工具链](#1-环境与工具链要求)，选择仓库外尚不存在的输出目录。Windows PowerShell 5.1 继承 PowerShell 7 的模块路径时，可能无法加载 `Get-AuthenticodeSignature`。下例临时清除当前进程的 `PSModulePath`，让签名检查使用系统模块。离线构建需给构建命令追加 `--offline --conpty <本机受信的 NuGet 包路径>`，并设置 `LIBGHOSTTY_VT_ZIG_SYSTEM_DIR`。
 
@@ -65,15 +79,15 @@ python -B -m scripts.sync_release_github_to_cnb --tag $tag --windows-only-sha256
 if ($LASTEXITCODE -ne 0) { throw '两站 Windows 附件复核失败' }
 ```
 
-该模式会匿名回读两站的 ZIP 和校验文件。确认下载、安装和升级正常并另获稳定更新授权后，才可切换 Windows 更新指针。上述命令都不会写入 `latest.json`。Linux 和 macOS 仍待独立验收。后续如需完整交付，使用同一提交和原 Windows 包重新执行五目标验收，遵守已发布附件的不可变约束。若必须改变程序字节或发布平台不允许追加附件，应另选版本，不移动标签。
+单平台模式会匿名回读两站的 ZIP 和校验文件，不写入 `latest.json`。`0.10.10` 只提供 Windows 手动下载。三平台随后以独立版本 `0.10.11` 完成对齐和清单切换。已发布的包和标签保持原样。
 
 ## 2026-12-28 发布状态
 
-**公开稳定版仍为 `v0.10.7`。`0.10.9` 未通过整批发布验收。** [更新清单](latest.json) 的顶层版本仍是 `0.10.7`。`releases["0.10.9"]` 中的 Windows 摘要用于核对原候选，不能据此认定该版本已公开发布。
+**当时公开的稳定版为 `v0.10.7`。`0.10.9` 未通过整批发布验收。** [更新清单](latest.json) 的顶层版本仍是 `0.10.7`。`releases["0.10.9"]` 中的 Windows 摘要用于核对原候选，不能据此认定该版本已公开发布。
 
-### 仍需处理
+### 0.10.9 当时的未决项
 
-| 项目 | 当前证据与下一步 |
+| 项目 | 当时的证据与处理计划 |
 |---|---|
 | Windows x64 | 两次同机重建结果完全相同，但与已登记 ZIP 不同。保留原包和原摘要。若要交付不同字节，请另定版本并重新验收。 |
 | macOS | 缺少 `herdr-v0.10.9-macos-aarch64.tar.gz`、`herdr-v0.10.9-macos-x86_64.tar.gz`、各自的 `.sha256` 及 `macos.json`。需在受信任的 Mac 上对选定提交完成构建和检查，记录哪个架构在本机实际运行。 |
@@ -92,7 +106,7 @@ if ($LASTEXITCODE -ne 0) { throw '两站 Windows 附件复核失败' }
 
 同机对照使用同一工作路径、Rust 1.96.1、Zig 0.16.0 和 MSVC 14.44，在最终链接时加入 `/Brepro`。两次 ZIP 逐字节一致，各自通过 ConPTY 组件签名、静态 CRT 和 32 轮隔离重载与重连检查。`herdr.exe` 本身未签名。与原候选相比，仅该成员不同，涉及 `.text`、`.rdata` 和 `.pdata` 节。以上结果只覆盖这两次构建，未重复整套 Windows 原生 CI，也未生成可替代原包的主机报告。
 
-### 最新工具的验证范围
+### 当时的工具验证范围
 
 `8bde8648` 固定五个构建任务的源码提交，上传前核对标签、归档、校验文件和 Windows 已登记摘要。Linux 上的 86 项发布工具测试全部通过。Windows 上通过 85 项，1 项因无法创建符号链接跳过。用 `v0.10.7` 的原附件和模拟远端完成 14 组上传检查，覆盖同版本不同提交、缺少 macOS 包、校验文件不匹配与保留已核验原包。
 
@@ -100,7 +114,7 @@ Linux 用该工具提交执行 `--preflight --offline`，GNU 和 musl 依赖图�
 
 ## 2026-12-27 候选记录
 
-**0.10.9 仍是本地候选版，公开稳定版为 0.10.7。** 应用源码为 `80863291`，Linux 打包流程为 `30a7bb6f`，`7256ed1f` 将版本和兼容性检查接入了 [CNB 构建](https://cnb.cool/boris007/herdr/-/build/logs/cnb-eqg-1kappvpau)。不要将旧草稿、标签或更新指针当成新版交付。
+**当时 0.10.9 为本地候选版，公开稳定版为 0.10.7。** 应用源码为 `80863291`，Linux 打包流程为 `30a7bb6f`，`7256ed1f` 将版本和兼容性检查接入了 [CNB 构建](https://cnb.cool/boris007/herdr/-/build/logs/cnb-eqg-1kappvpau)。不要将旧草稿、标签或更新指针当成新版交付。
 
 | 已完成的工作 | 验收结果 |
 |---|---|
@@ -123,7 +137,7 @@ Linux 用该工具提交执行 `--preflight --offline`，GNU 和 musl 依赖图�
 
 ### 在本地复现两站的快速检查
 
-在仓库根目录使用 Python 3.11+、Git 和 Bash。Windows 使用 Git for Windows 自带的 Bash，并将下列 `python3` 换成 `python`。格式检查需要已安装的 Rust 1.96.1 和 rustfmt。
+在仓库根目录使用 Python 3.11+、Git 和 Bash。Windows 使用 Git for Windows 自带的 Bash，并将下列 `python3` 换成 `python`。macOS 请让 `PATH` 中的 `bash` 指向 Bash 5 或更新版本。发布工作流测试会使用 `mapfile`，系统自带的 Bash 3.2 无法完成这组检查。格式检查需要 Rust 1.96.1 和 rustfmt。
 
 ```bash
 cargo fmt --check
@@ -131,7 +145,7 @@ python3 -B -m scripts.hmux_quick
 python3 -B -m scripts.hmux_quick rust
 ```
 
-第二条命令也可按 CI 的两个步骤分别运行。在末尾追加 `metadata` 会按字节比较两份变更日志，并检查 `latest.json` 中的版本及 Windows 主、备用地址均为非空字符串。追加 `tests` 会依次运行 ConPTY 打包、双站同步、发布工作流、原生构建工具、五目标报告、Windows 输入报告和快速检查入口本身的单测。整组没有测试、全部跳过、加载出错或任一测试失败都会返回非零。个别平台相关用例跳过时，查看该组输出中的跳过数量。
+第二条命令可以拆成 `metadata` 和 `tests` 两步。`metadata` 按字节比较两份变更日志，检查根清单顶层的版本及 Windows 主、备用地址，并在存在 `platform_updates` 时验证分平台条目。`tests` 覆盖 ConPTY 打包、双站同步、发布工作流、原生构建工具、分平台清单、五目标报告、Windows 输入报告和快速检查入口。整组没有测试、全部跳过、加载出错或任一测试失败都会返回非零。个别平台相关用例跳过时，查看该组输出中的跳过数量。
 
 第三条命令由 CNB 的 `hmux` 推送和合并请求检查执行。它需要 Rust 1.96.1、Cargo 和系统链接器。先用 [Cargo 离线读取工作区清单](https://doc.rust-lang.org/cargo/commands/cargo-metadata.html)，再用 [rustc 的测试模式](https://doc.rust-lang.org/rustc/tests/index.html)编译并运行 [8 个原始源码模块](scripts/hmux_portable.rs)的单测，覆盖图形响应、端点心跳、键盘模式、元数据过期、终端效果与主题、线程创建和计时。每个模块都有最低通过数，合计至少 33 项。编译失败、跳过、提前退出或汇总与明细不符均会使步骤失败。测试程序只放在临时目录中。
 
@@ -143,7 +157,7 @@ python3 -B -m scripts.hmux_quick rust
 
 ### 选定源码
 
-运行工具的仓库需要包含这两个新模块，待构建的源码可以是同一仓库中的更早提交。把三个构建环境都固定到同一个经审核的完整提交号。以下示例选择本轮 0.10.9 的源提交。新版本换成实际准备发布的提交号，不要使用会移动的分支名。程序从本地 Git 对象复制到临时目录，固定分离 HEAD，在新目录中编译，不读取原工作区的修改或 target 成品。使用受信任的源码，构建会运行该提交中的脚本。
+三个构建环境必须使用同一个经审核的完整程序提交号。下例选用 `v0.10.11` 对应的 `49bc8204b0516486d544b066c81cd1e77108594f`。复核已有材料可直接跳到[汇总验收](#汇总验收)。准备新版本时将示例中的程序提交号统一换成新版本的固定 SHA。构建工具会从本地 Git 对象检出指定提交，在独立目录运行其中的脚本，不使用工作区修改或已有的 `target` 产物。
 
 需要 Python 3.11+、Git、Rust 和 Cargo 1.96.1、rustfmt、Clippy 与 Zig 0.16.0。具体平台另需以下工具。
 
@@ -151,28 +165,40 @@ python3 -B -m scripts.hmux_quick rust
 |---|---|---|
 | Windows x64 | MSVC、Windows SDK、.NET SDK、PowerShell、Git for Windows。PATH 中的 python 应对应本次解释器 | 含 ConPTY 的 ZIP、校验文件和 `windows.json` |
 | Ubuntu 24.04 x64 | cargo-nextest、GNU 链接工具、file、binutils 和 musl-tools。Rust 安装 x86_64-unknown-linux-musl 标准库 | 桌面 GNU 和静态 musl 两个归档、各自的校验文件和 `linux.json` |
-| macOS | 原生终端、Xcode 命令行工具、cargo-nextest。Rust 同时安装 x86_64-apple-darwin 和 aarch64-apple-darwin 标准库 | 两个独立架构归档、各自的校验文件和 `macos.json` |
+| macOS | 原生终端、Xcode 命令行工具、cargo-nextest、Bash 5 或更新版本。Rust 同时安装 x86_64-apple-darwin 和 aarch64-apple-darwin 标准库 | 两个独立架构归档、各自的校验文件和 `macos.json` |
 
 ### 在各主机执行
 
 先用 `--plan` 查看本机目标。它只列出计划，不检查工具和本地缓存。用 `--preflight` 提前核对工具版本、目标标准库、Cargo 依赖及维护测试。只有 `--dist` 会构建应用并尝试写入完整制品。输出目录必须尚不存在，并且位于仓库外。
 
-进入仓库根目录后，Windows 使用以下命令。
+**Windows** 在仓库根目录打开 PowerShell，先查看计划。
 
 ```powershell
-$rev = '92b7c6a2ab4e18827bf8429c3e05c91c624a4207'
-python -m scripts.hmux_native --commit $rev --plan
-python -m scripts.hmux_native --commit $rev --preflight
-python -m scripts.hmux_native --commit $rev --dist ..\hmux-windows
+$rev = '49bc8204b0516486d544b066c81cd1e77108594f'
+python -B -m scripts.hmux_native --commit $rev --plan
 ```
 
-Linux 和 macOS 分别运行以下命令。两台机器各自拥有独立目录。
+需要实际构建时，在同一个窗口预检并生成安装包。
+
+```powershell
+python -B -m scripts.hmux_native --commit $rev --preflight
+if ($LASTEXITCODE -ne 0) { throw '原生预检失败' }
+python -B -m scripts.hmux_native --commit $rev --dist ..\hmux-windows
+if ($LASTEXITCODE -ne 0) { throw '原生构建失败' }
+```
+
+**Linux 和 macOS** 分别在各自主机的仓库根目录查看计划。
 
 ```bash
-rev=92b7c6a2ab4e18827bf8429c3e05c91c624a4207
-python3 -m scripts.hmux_native --commit "$rev" --plan
-python3 -m scripts.hmux_native --commit "$rev" --preflight
-python3 -m scripts.hmux_native --commit "$rev" --dist "../hmux-$(uname -s)"
+rev=49bc8204b0516486d544b066c81cd1e77108594f
+python3 -B -m scripts.hmux_native --commit "$rev" --plan
+```
+
+需要实际构建时，在同一终端继续。每台主机使用独立的输出目录。
+
+```bash
+python3 -B -m scripts.hmux_native --commit "$rev" --preflight &&
+  python3 -B -m scripts.hmux_native --commit "$rev" --dist "../hmux-$(uname -s)"
 ```
 
 如果源码对象在另一个本地克隆中，可以追加 `--source` 指向其根目录。已有离线缓存时，设置 `LIBGHOSTTY_VT_ZIG_SYSTEM_DIR` 为 Zig 包目录的绝对路径并追加 `--offline`，Rust 和 Zig 依赖需预先备齐。Windows 还需追加 `--conpty` 指向受信的 NuGet 包。NuGet 和 Windows 代码签名验证仍按主机的证书策略执行。内存不足时可限制 `CARGO_BUILD_JOBS` 和 `NEXTEST_TEST_THREADS`。
@@ -185,22 +211,23 @@ Windows 仅在最终 MSVC 链接阶段加入 `/Brepro`，不改变已有的静�
 
 ### 只核对原先登记的 Windows 包
 
-使用原包及其相邻的 `.sha256` 文件。以下命令按所选提交中的候选摘要和 ConPTY 组件清单做静态检查，不启动解压后的程序。
+使用原包及其相邻的 `.sha256` 文件。`--audit-windows` 从指定提交的 `latest.json` 读取已登记摘要。`0.10.11` 的程序标签创建时尚未登记该版摘要，故此处使用后续清单提交。下面的 PowerShell 示例假设文件在仓库旁的 `archive` 目录。
 
 ```powershell
-python -m scripts.hmux_verify_set --commit $rev --audit-windows ..\archive\herdr-v0.10.9-windows-x86_64.zip
+$manifestCommit = '35659718861f5249baae79f6d3d547dc27d7a182'
+python -B -m scripts.hmux_verify_set --commit $manifestCommit --audit-windows ..\archive\herdr-v0.10.11-windows-x86_64.zip
 ```
 
-此模式不会产生新的主机构建报告。通过表示包与该提交的已登记内容一致，不能证明该包由该提交编译，也不能据此跳过任一平台的正式检查。若清单中已有 Windows 下载项但缺少摘要，先恢复经核验的清单再继续。
+此命令静态检查 Windows 摘要、校验文件和 ConPTY 内容，不启动程序或生成报告。复核完整批次时仍须使用三份报告对应的程序提交。
 
 检查顺序为格式、清单与打包脚本、两种特性的 Clippy 和构建、启动选项、CLI 集成和本机单元测试。Windows 另验安装脚本语法、ConPTY 包的签名和隔离运行结果。Linux 桌面版要求 glibc 不高于 2.39，静态版禁止动态加载器。Mac 会核对两份程序的架构、系统库和最低部署版本。只有宿主架构会执行原生版本检查，交叉构建的另一份只验证架构和链接。需要复核 Intel 原生行为时另用 Intel Mac。
 
 ### 汇总验收
 
-把各平台成功输出的文件平铺到一个全新目录。不复制日志、旧包或源目录。只接收受信任构建机直接交付的文件，JSON 是执行记录，不能单独证明构建来源。
+把各平台成功输出的文件平铺到仓库外一个全新目录，示例使用 `../hmux-verified`。不要复制日志、旧包或子目录。JSON 报告应来自受信任的构建机，报告本身无法证明构建来源。下面复核 `0.10.11`，Windows PowerShell 将 `python3` 替换为 `python`。
 
 ```bash
-python3 -m scripts.hmux_verify_set --commit "$rev" --dist ../hmux-verified
+python3 -B -m scripts.hmux_verify_set --commit 49bc8204b0516486d544b066c81cd1e77108594f --dist ../hmux-verified
 ```
 
 核验器只读取本地文件，不启动归档中的程序。需要 5 个制品、5 个同名 `.sha256` 文件和 3 份原生检查记录。缺件会列明清单并返回非零，已有附件仍逐个检查。文件缺失、同版本异提交、运行环境或校验和不符、意外的压缩包内容、缺少完整原生检查记录都会阻止通过。可在其他平台继续完成剩余任务，不能把部分结果标成完整发布。
@@ -238,7 +265,7 @@ git remote add origin https://github.com/herdrdev/herdr.git
 ```
 
 - **凭据安全**：使用系统 `git credential` 管理器或 SSH 密钥认证，**切勿**将 PAT 写入仓库文件、构建脚本或文档；向 GitHub 推送含 `.github/workflows/` 的提交建议走 `fork-ssh`。
-- **绝对禁令**：切勿向 `origin`（上游 `herdrdev/herdr`）执行 `git push`；所有分支提交与标签必须同时推送到 `cnb` 与 `fork` / `fork-ssh` 保持一致。
+- 不向 `origin`（上游 `herdrdev/herdr`）推送。经授权同步正式的 `hmux` 分支和发布标签时，核对 `cnb` 与 `fork` 的提交和标签对象。`verify-macos-0.10.11` 是仅用于 GitHub 验包的配置分支。
 
 ---
 
@@ -280,10 +307,10 @@ cargo build --release --locked --target x86_64-pc-windows-msvc
 
 ### 2.3 ConPTY 打包与发布前校验
 
-使用仓库内置的 [scripts/package_windows_conpty.ps1](scripts/package_windows_conpty.ps1) 将 `herdr.exe` 与微软 ConPTY 运行时一并打包，并核验：
+[打包脚本](scripts/package_windows_conpty.ps1)将 `herdr.exe` 和微软 ConPTY 运行时放入同一 ZIP。下例使用 `v0.10.11` 演示本地打包。请使用与程序版本相符的标签名，保留已发布的原始 ZIP。
 
 ```powershell
-$tag = "v0.10.7"
+$tag = "v0.10.11"
 $exe = "target\x86_64-pc-windows-msvc\release\herdr.exe"
 $outZip = "dist-artifacts\herdr-$tag-windows-x86_64.zip"
 
@@ -301,7 +328,7 @@ $outZip = "dist-artifacts\herdr-$tag-windows-x86_64.zip"
 2. 扫描二进制中不应残留本机用户名（ASCII 与 UTF-16LE 均应为 0 命中）；
 3. 压缩包全部条目 CRC 通过，且包含 `conpty/` 目录；
 4. `CHANGELOG.md` 与 `docs/next/CHANGELOG.md` 逐字节一致（`cmp -s` / SHA-256 相同）；
-5. 压缩包体积与 SHA-256 写入 `.sha256` 及 `latest.json`（保留历史版本 `releases["0.10.x"]` 条目以便旧客户端远端部署）。
+5. 记录压缩包字节数和 SHA-256。同名 `.sha256` 文件只写摘要、两个空格和文件名。发布并完成双站核验后，另按[清单流程](#53-分平台更新与旧版兼容)登记摘要，保留历史 `releases` 条目。
 
 从项目根目录运行候选包验收脚本，传入本地可信的 Release 可执行文件与上一步打出的 ZIP：
 
@@ -353,10 +380,9 @@ Linux 桌面包直接依赖构建机的 glibc。旧版 v0.10.7 的 Linux 桌面�
 
 ### 3.2 macOS：通用 SDK 同机产出 `x86_64` 与 `aarch64`
 
-- 在 macOS 15 宿主上，Xcode SDK 原生支持双架构链接，Zig `0.16.0` 也内置 `aarch64-macos` / `x86_64-macos` 目标支持。
-- 实测 GitHub 公共 `macos-latest`（Apple Silicon arm64）Runner 池在高峰期常因容量受限排队超时（15 分钟自动取消）；因此 CI 与发布工作流均使用 `macos-15-intel`：
-  - 本机原生构建并运行测试 `x86_64-apple-darwin`；
-  - 同机交叉构建 `aarch64-apple-darwin`，并用 `file` 校验 `arm64` Mach-O 架构与 `otool -L` 校验系统动态库依赖。
+`0.10.11` 在 Codemagic 的 M2 上原生运行 `aarch64-apple-darwin`，交叉构建 `x86_64-apple-darwin`。两个归档均面向 macOS 13 或更高版本，分别核对 Mach-O 架构、最低部署版本和系统动态库。
+
+仓库内的 GitHub Actions 配置使用 `macos-15-intel`，在该环境中原生执行的是 Intel 版，交叉构建的是 Apple Silicon 版。验收时按 `macos.json` 中的 `host_arch` 和 `binary_checks` 记录实际执行范围。
 
 ---
 
@@ -399,20 +425,25 @@ Linux 桌面包直接依赖构建机的 glibc。旧版 v0.10.7 的 Linux 桌面�
 
 以下示例和附件数量对应默认的五目标流程。仅交付 Windows 时，须按[单平台步骤](#草稿和双站复核)显式指定摘要，只接受一对 Windows 附件，写入前需要对应的 Windows 原生报告。
 
-- `cnb`（`https://cnb.cool/boris007/herdr`）与 `fork`（`https://github.com/borisxxz/herdr`）必须保持分支提交、附注标签、Release 正文与全部发布附件（逐字节一致，同一 SHA-256）同步；切勿向 `origin`（上游 `herdrdev/herdr`）推送。
+- `cnb`（`https://cnb.cool/boris007/herdr`）与 `fork`（`https://github.com/borisxxz/herdr`）的 `hmux` 分支、附注标签、发行说明及附件须一致。发布附件逐字节核对。切勿向上游 `herdrdev/herdr` 推送。
 - GitHub 草稿任务只使用内置 `GITHUB_TOKEN`。双仓同步由维护者独立运行 [同步脚本](scripts/sync_release_github_to_cnb.py)，从环境变量 `CNB_TOKEN`、`GITHUB_TOKEN` 或系统 `git credential` 读取凭据。
 
 同步命令会访问两站。请从包含发布工具和相应提交对象的受信本地仓库运行。两站必须已存在同名 Git 标签，解析出的提交必须相同。若本地也有该标签，它必须指向同一提交。脚本读取该提交的 `Cargo.toml` 和 `latest.json` 核对版本与 Windows 摘要，同时检查本地 HEAD 已登记的同版摘要。它不会从工作区的未提交修改取得校验值。
 
+**只读复核 0.10.11** 可选以下任一命令。Windows PowerShell 使用 `python` 代替 `python3`。如果发行版 API 要求登录，请使用本机已配置的仓库凭据。
+
 ```bash
-# 核对已发布的五对附件及公开校验文件
-python3 -m scripts.sync_release_github_to_cnb --tag v0.10.7 --verify-only
+# 核对标签、两站各十个附件的元数据和摘要，另回读两站各五份公开校验文件
+python3 -B -m scripts.sync_release_github_to_cnb --tag v0.10.11 --verify-only
 
-# 只比较标签及附件元数据，不下载或上传制品
-python3 -m scripts.sync_release_github_to_cnb --tag v0.10.7 --dry-run
+# 只比较标签和附件元数据，列出同步差异
+python3 -B -m scripts.sync_release_github_to_cnb --tag v0.10.11 --dry-run
+```
 
-# 仅在获得同步授权后，填写已公开的正式标签及完整的本地验收目录
-python3 -m scripts.sync_release_github_to_cnb --tag "$tag" --publish-verified "$dist"
+**写入操作另需授权。** 先检查只读结果，再将 `tag` 和 `dist` 分别设为获准同步的版本标签和完整验收目录。`v0.10.11` 已经同步，无需执行下面的写入命令。
+
+```bash
+python3 -B -m scripts.sync_release_github_to_cnb --tag "$tag" --publish-verified "$dist"
 ```
 
 - 仅传 `--tag` 默认执行 `--verify-only`。只有明确传入 `--publish-verified` 才允许写入缺失附件，不能与只读选项混用。脚本要求 GitHub 已公开且未标记为预发布，按两站标签的同一提交重新运行 `hmux_verify_set`，逐一比对十份附件的 SHA-256，包含两站已有的完整附件。历史版 `v0.10.7` 缺少原生报告，仍可只读核验，不能按此流程补传。
@@ -420,19 +451,21 @@ python3 -m scripts.sync_release_github_to_cnb --tag "$tag" --publish-verified "$
 - GitHub 必须有且仅有同版五个归档和五个同名校验文件。校验行使用小写 SHA-256、两个空格和精确文件名，末尾支持 LF 或 CRLF。GitHub 的 `digest` 与 CNB 的 `hash_algo`、`hash_value` 必须提供 SHA-256。只有文件名、字节数和平台摘要都一致时才跳过上传。摘要不符或 CNB 有多余文件都会中止同步。
 - 补传遗漏的校验文件时也会下载对应归档并核验。上传后或仅验证时，再匿名读取两站校验文件，检查内容逐字节相同且与归档的摘要一致。遇到历史版本缺元数据时，应独立核对原始制品，不能把缺失值当作已经匹配。
 - Windows ZIP 固定条目顺序、时间戳和文件属性。在同一打包工具链下，对相同输入重复打包应该得到相同的字节流。不同主机独立编译的可执行文件仍可能不同，双站发布必须上传同一份已验证的包。
-- `--verify-only` 验证双站附件是否一致。独立构建还需要前文所述的三份原生检查报告。
+- 五目标模式的 `--verify-only` 不下载归档本体。需要验证公开下载的实际字节时，另行下载并与验收材料逐个对照。独立构建验收还需三份原生报告。
 
 ### 5.3 分平台更新与旧版兼容
 
-从 `0.10.11` 候选起，直接安装的客户端从根目录 [latest.json](latest.json) 的可选字段 `platform_updates` 选择自己的稳定版。后台检查只提醒，用户运行 `herdr update` 才安装。PowerShell 安装脚本也按同一规则选择 Windows 包。
+从 `0.10.11` 起，直接安装的客户端从根目录 [latest.json](latest.json) 的 `platform_updates` 选择本机稳定版。后台检查只提醒，用户运行 `herdr update` 才安装。新版 PowerShell 安装脚本也按同一规则选择 Windows 包。
+
+本次启用的五条记录均为 `0.10.11`、协议 `22`、端点代次 `1`。客户端默认先读 [CNB 清单](https://cnb.cool/boris007/herdr/-/git/raw/hmux/latest.json)，获取失败时改读 [GitHub 清单](https://raw.githubusercontent.com/borisxxz/herdr/hmux/latest.json)。两站默认发行版和旧版全局入口独立保留在 `0.10.7`。
 
 | 键 | 对应安装 | format |
 | --- | --- | --- |
 | `windows-x86_64` | Windows x64，含 ConPTY | `zip` |
-| `linux-x86_64` | Linux x64 桌面版，glibc | `tar.gz` |
+| `linux-x86_64` | Linux x64 桌面版，glibc 2.39 起 | `tar.gz` |
 | `linux-x86_64-cli-musl` | Linux x64 静态命令行版 | `tar.gz` |
-| `macos-aarch64` | Apple Silicon | `tar.gz` |
-| `macos-x86_64` | Intel Mac | `tar.gz` |
+| `macos-aarch64` | macOS 13 起，Apple Silicon | `tar.gz` |
+| `macos-x86_64` | macOS 13 起，Intel | `tar.gz` |
 
 每条记录独立提供 `version`、`notes`、`protocol`、`endpoint_generation`、`format`、`url`、`fallback_url` 和 `sha256`。客户端先选本机条目，再比较版本。没有整个字段时沿用旧清单。有字段但缺本机条目时暂停该目标更新，Windows 安装脚本会停止并提示。条目损坏时禁止借用其他平台的下载地址、协议号或校验值。
 
@@ -447,7 +480,7 @@ python3 -B -m scripts.hmux_platform_updates --commit "$commit" --dist "$dist" \
   --notes "$notes" > "$review_dir/latest.candidate.json"
 ```
 
-工具从构建提交读取版本和协议，从当前 HEAD 读取旧清单，核对报告和文件摘要，向标准输出写入待审 JSON。保留历史摘要，拒绝同版本替换包或倒退版本。默认选择全部五项目标。后续只推进部分目标时可重复使用 `--target`，仍需完整验收。仅 Windows 交付另有[专用流程](#windows-x64-先行交付)，须显式传入独立的 `--windows-only-sha256`。本次三平台对齐必须使用完整验收。
+工具从构建提交读取版本和协议，从当前 HEAD 读取旧清单，核对报告和文件摘要，向标准输出写入待审 JSON。保留历史摘要，拒绝同版本替换包或倒退版本。默认选择全部五项目标。后续只推进部分目标时可重复使用 `--target`，仍需完整验收。仅 Windows 交付另有[专用流程](#windows-x64-先行交付)，须显式传入独立的 `--windows-only-sha256`。`0.10.11` 已按五目标流程完成验收。
 
 生成待审文件不会发布。启用前逐站匿名下载每个包和校验文件，确认内容与原生报告一致，复核旧版、同版、缺项和各目标独立升级的结果。取得清单变更授权后再单独提交根清单，并运行 `python3 -B -m scripts.hmux_quick metadata` 核对。上游的 `distribution/latest.json` 与本流程无关。
 
@@ -471,13 +504,14 @@ python3 -B -m scripts.hmux_platform_updates --commit "$commit" --dist "$dist" \
 
 ### 7.1 稳定版与历史标签
 
-- **稳定版**　`v0.10.7` 的附注标签指向 `ca6d7920`。本次双站只读核验通过，共有五个归档及五份校验文件。历史包可通过结构和摘要检查，但没有后来引入的三份原生报告。将这些文件交给当前整批核验器会报告缺少 `linux.json`、`macos.json`、`windows.json`。不要补写历史报告。
+- **已发布版本**　[`v0.10.11`](#01011-三平台发布记录) 同时提供三平台安装包，五个目标均已启用更新。`v0.10.10` 只提供 Windows x64 手动下载。
+- **旧版入口**　`v0.10.7` 的附注标签指向 `ca6d7920`。当时的双站只读核验通过，共有五个归档及五份校验文件。历史包可通过结构和摘要检查，但没有后来引入的三份原生报告。将这些文件交给当前整批核验器会报告缺少 `linux.json`、`macos.json`、`windows.json`。不要补写历史报告。
 - **历史标签**　2026-12-28 核对的 17 个本地标签均与 GitHub 对应标签的对象和提交一致。其中 11 个在 CNB 也存在并一致，包含 `v0.10.0` 至 `v0.10.7`。CNB 未列出的六个旧标签为 `v0.8.0`、`v0.8.2`、`v0.9.0` 至 `v0.9.3`，其中 `v0.9.1` 至 `v0.9.3` 的提交不在当前 `hmux` 历史中。保留原状。若日后需要补发这些旧版本，应先逐个核实来源和授权，不要批量补推或移动标签。
 - **历史 CI**　`v0.10.7` 发布时的三平台检查记录只适用于当时的提交。后续损坏配置保护、中文组合串和便携目录的变更及验证边界见 [v0.10.8 验收记录](HMUX-0.10.8.zh-CN.md)。
 
 ### 7.2 尚未完成的真机 / 桌面人工验收清单
 
-以下项目无法仅靠无头 CI 覆盖，需在真实桌面环境中逐项验收：
+`0.10.11` 尚未完成 Windows Terminal 稳定版和预览版的全套键鼠观测，也未在 Intel Mac 真机运行。普通试用和隐藏窗口测试不能计入真实桌面结果。以下项目按实际设备逐项验证。
 
 1. **中文输入法手感与候选框对齐（最高优先级）**：
    - 在 Windows 微软拼音及常用第三方输入法（搜狗 / 微信 / 小狼毫等）下，实测 GUI 窗格正文、重命名弹窗、复制模式 `/` 搜索栏中的候选框是否紧跟光标；
@@ -491,7 +525,7 @@ python3 -B -m scripts.hmux_platform_updates --commit "$commit" --dist "$dist" \
 
 ### 7.3 后续版本建议
 
-1. 汇总第 7.2 节的真机反馈。选定正式发布提交后，重新验证配置保护和桌面交互并完成三平台验收。
+1. 汇总第 7.2 节的真机反馈。下一版本选定程序提交后，重新验证配置保护和桌面交互并完成目标平台验收。
 2. 另行评估 Linux 和 macOS 的 SSH 远端自动部署。扩展 `FORK_PUBLISHED_ASSET_KEYS` 前先验证远端能按精确版本下载和安装目标架构的可执行文件。
 3. 在 Linux 和 macOS 上补齐并验证 `#[cfg(unix)]` 路径中剩余英文诊断的中文翻译。
 
