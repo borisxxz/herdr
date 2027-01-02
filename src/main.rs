@@ -651,7 +651,7 @@ fn main() -> io::Result<()> {
             }
         }
         exit_if_nested_disabled(&loaded_config.config);
-        return client::run_client_in_mode(display_mode);
+        return client::run_client_in_mode(display_mode, || Ok(()));
     }
 
     if args.get(1).map(|s| s.as_str()) == Some("update") {

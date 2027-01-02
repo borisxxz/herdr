@@ -287,6 +287,28 @@ pub(crate) struct GuiSessionHost {
     next_session_id: u64,
 }
 
+impl GuiSessionHost {
+    /// Resolve the display on the main thread before trying to start a local server.
+    /// Keep the event loop for the window and future switches. Winit only permits one.
+    pub(super) fn prepare(&mut self) -> Result<(), String> {
+        crate::platform::probe_graphical_environment().map_err(|err| err.message().to_string())?;
+
+        #[cfg(feature = "gui")]
+        if self.event_loop.is_none() {
+            let event_loop = winit::event_loop::EventLoop::<GuiWakeEvent>::with_user_event()
+                .build()
+                .map_err(|err| {
+                    format!(
+                        "{}: {err}",
+                        crate::i18n::tr("failed to initialize graphical event loop")
+                    )
+                })?;
+            self.event_loop = Some(event_loop);
+        }
+        Ok(())
+    }
+}
+
 #[cfg(not(feature = "gui"))]
 impl GuiSessionHost {
     pub(crate) fn run<F>(
@@ -315,23 +337,10 @@ impl GuiSessionHost {
         F: FnOnce(GuiWorkerBootstrap) -> std::thread::JoinHandle<()>,
     {
         use std::sync::atomic::{AtomicBool, Ordering};
-        use winit::event_loop::EventLoop;
         use winit::platform::run_on_demand::EventLoopExtRunOnDemand as _;
 
-        if let Err(err) = crate::platform::probe_graphical_environment() {
-            return GuiExit::InitFailed(err.message().to_string());
-        }
-
-        if self.event_loop.is_none() {
-            match EventLoop::<GuiWakeEvent>::with_user_event().build() {
-                Ok(created) => self.event_loop = Some(created),
-                Err(err) => {
-                    return GuiExit::InitFailed(format!(
-                        "{}: {err}",
-                        crate::i18n::tr("failed to initialize graphical event loop")
-                    ));
-                }
-            }
+        if let Err(reason) = self.prepare() {
+            return GuiExit::InitFailed(reason);
         }
         let Some(event_loop) = self.event_loop.as_mut() else {
             return GuiExit::InitFailed(

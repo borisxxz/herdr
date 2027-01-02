@@ -13,8 +13,19 @@ pub enum DisplayMode {
 /// The background `herdr server` stays alive across mode transfers so panes and running agents
 /// are never interrupted. If a TUI → GUI transfer fails to open a window or detect a graphical
 /// session, control returns smoothly to TUI with a localized notice.
-pub fn run_client_in_mode(initial_mode: DisplayMode) -> io::Result<()> {
+/// The caller's server startup runs once, after the initial frontend preflight.
+pub fn run_client_in_mode(
+    initial_mode: DisplayMode,
+    ensure_server: impl FnOnce() -> io::Result<()>,
+) -> io::Result<()> {
     let mut gui_host = gui::GuiSessionHost::default();
+    if initial_mode == DisplayMode::Gui {
+        gui_host
+            .prepare()
+            .map_err(|reason| io::Error::new(io::ErrorKind::Unsupported, reason))?;
+    }
+    ensure_server()?;
+
     let mut mode = initial_mode;
     let mut startup_notice: Option<String> = None;
     let mut switched_from_tui = false;

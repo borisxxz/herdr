@@ -330,21 +330,18 @@ pub fn auto_detect_launch_with_mode(
     saved_federation: bool,
     display_mode: crate::client::DisplayMode,
 ) -> io::Result<()> {
-    // Verify the requested frontend environment before socket lookup creates
-    // directories or starts a background daemon.
-    match display_mode {
-        crate::client::DisplayMode::Tui => {
-            crate::platform::terminal_grid_size()
-                .map_err(|err| io::Error::new(err.kind(), unusable_terminal_line(&err)))?;
-        }
-        crate::client::DisplayMode::Gui => {
-            crate::platform::probe_graphical_environment()
-                .map_err(|err| io::Error::new(io::ErrorKind::Unsupported, err.message()))?;
-        }
+    if display_mode == crate::client::DisplayMode::Tui {
+        crate::platform::terminal_grid_size()
+            .map_err(|err| io::Error::new(err.kind(), unusable_terminal_line(&err)))?;
     }
-    let socket_path = client_socket_path();
-    info!(path = %socket_path.display(), ?display_mode, "auto-detect launch starting");
+    crate::client::run_client_in_mode(display_mode, || {
+        let socket_path = client_socket_path();
+        info!(path = %socket_path.display(), ?display_mode, "auto-detect launch starting");
+        ensure_local_server(&socket_path, saved_federation)
+    })
+}
 
+fn ensure_local_server(socket_path: &Path, saved_federation: bool) -> io::Result<()> {
     let startup = is_server_listening().and_then(|listening| {
         if listening {
             info!("server already running, attaching as client");
@@ -356,7 +353,7 @@ pub fn auto_detect_launch_with_mode(
         } else {
             info!("no server running, spawning server daemon");
             spawn_server_daemon()
-                .and_then(|_| wait_for_server_socket(&socket_path, SERVER_READY_TIMEOUT))
+                .and_then(|_| wait_for_server_socket(socket_path, SERVER_READY_TIMEOUT))
         }
     });
     if let Err(error) = startup {
@@ -366,8 +363,7 @@ pub fn auto_detect_launch_with_mode(
         tracing::warn!(%error, "Local startup failed; keeping saved machines available");
     }
 
-    // Now attach as a thin client.
-    crate::client::run_client_in_mode(display_mode)
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------

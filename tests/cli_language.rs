@@ -386,6 +386,53 @@ fn gui_flag_fails_cleanly_in_non_graphical_environment_and_rejects_conflict() {
     assert!(!config.root.join("herdr-dev").exists());
 }
 
+#[cfg(all(target_os = "linux", feature = "gui"))]
+#[test]
+fn unreachable_display_fails_before_contacting_the_server() {
+    use std::os::unix::net::UnixListener;
+
+    let config = CliLanguageConfig::new();
+    // A listener catches an early server probe without starting a real daemon on regression.
+    let listener = UnixListener::bind(config.root.join("probe-client.sock")).unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let path = config.root.join("gui.toml");
+
+    for (language, variable, args) in [
+        ("en", "DISPLAY", &["--gui"][..]),
+        ("zh", "WAYLAND_DISPLAY", &[][..]),
+    ] {
+        if args.is_empty() {
+            fs::write(&path, "[ui]\nmode = \"gui\"\n").unwrap();
+        }
+        let output = Command::new(env!("CARGO_BIN_EXE_herdr"))
+            .args(args)
+            .current_dir(&config.root)
+            .env_clear()
+            .env("HOME", &config.root)
+            .env("XDG_CONFIG_HOME", &config.root)
+            .env("XDG_RUNTIME_DIR", &config.root)
+            .env("HERDR_CONFIG_PATH", &path)
+            .env("HERDR_SOCKET_PATH", config.root.join("probe.sock"))
+            .env("HERDR_LANGUAGE", language)
+            .env(variable, "unreachable-display")
+            .output()
+            .expect("run herdr with an unreachable display");
+        let error = stderr(&output);
+        assert_eq!(output.status.code(), Some(1), "{error}");
+        assert!(
+            matches!(listener.accept(), Err(err) if err.kind() == std::io::ErrorKind::WouldBlock),
+            "{variable}: client probed the server before rejecting the display: {error}"
+        );
+        assert!(
+            error.starts_with("herdr: failed to initialize graphical event loop"),
+            "{error}"
+        );
+        assert_eq!(error.contains("初始化图形事件循环失败"), language == "zh");
+    }
+    assert!(!config.root.join("herdr-dev").exists());
+    assert!(!config.root.join("herdr").exists());
+}
+
 #[test]
 fn portable_marker_redirects_config_and_logs_beside_binary_unless_xdg_overrides() {
     let dir = CliLanguageConfig::new();
