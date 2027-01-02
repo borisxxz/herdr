@@ -424,9 +424,12 @@ pub(super) fn complete_endpoint_activation(
         completion,
         endpoint::ActivationCompletion::AwaitingPresentationSync { .. }
     ) {
-        // The coherent target frame can replace the frozen source now, but the registry keeps
-        // pane input disabled until a second projection epoch has replayed host modes/effects.
+        // Resume host effects and rebuild click targets. On reconnect, publish the prompt
+        // only after the effects fence opens input, including on intermediate repaints.
         state.unfreeze_presentation();
+        state.reconnect_frame_deferred = pending
+            .as_ref()
+            .is_some_and(endpoint::PendingEndpointActivation::is_remote_reconnect);
         let (cleanup, frame) = {
             let shell = state.shell.as_mut().expect("checked client shell");
             (
@@ -441,6 +444,12 @@ pub(super) fn complete_endpoint_activation(
         return Ok(None);
     }
     if completion == endpoint::ActivationCompletion::AwaitingPresentationEffects {
+        if state.reconnect_frame_deferred {
+            // The synchronized snapshot can clear the hit map a second time. Keep Local
+            // selectable during the last round trip without publishing the remote frame.
+            let shell = state.shell.as_mut().expect("checked client shell");
+            let _ = shell.compose(state.reported_size.0, state.reported_size.1);
+        }
         return Ok(None);
     }
 

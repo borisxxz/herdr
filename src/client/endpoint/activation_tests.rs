@@ -1797,3 +1797,143 @@ fn resize_message_preserves_the_latest_surface_dimensions() {
         Some(crate::protocol::ClientSurfaceSize { cols: 80, rows: 24 })
     );
 }
+
+#[test]
+fn returning_remote_shows_the_new_frame_only_when_pane_input_is_ready() {
+    use crate::client::{
+        endpoint_commands::EndpointCommands, shell_runtime::complete_endpoint_activation,
+        state::ClientState,
+    };
+
+    let (mut shell, mut endpoints, _, _) = shell_and_registry();
+    let remote = endpoint();
+    endpoints.set_surface_active(&remote, true);
+    assert!(endpoints.set_active(&remote));
+    assert!(shell.activate_endpoint_projection(&remote));
+    let frame = shell.compose(100, 30).expect("client layout");
+    let local = shell.endpoint_label(&ClientEndpointId::Local);
+    let (column, row) = frame
+        .cells
+        .chunks(frame.width as usize)
+        .enumerate()
+        .find_map(|(y, cells)| {
+            let line: String = cells.iter().map(|cell| cell.symbol.as_str()).collect();
+            line.split_once(local)
+                .map(|(before, _)| (before.chars().count() + 1, y + 1))
+        })
+        .expect("visible Local label");
+    let click = format!("\x1b[<0;{column};{row}M\x1b[<0;{column};{row}m");
+    endpoints.set_surface_active(&remote, false);
+    endpoints.freeze_input();
+
+    let mut reconnect = machine();
+    reconnect.source = lease(remote.clone(), 0, "remote-boot");
+    reconnect.source_available = false;
+    let mut pending = Some(reconnect);
+    let mut state = ClientState::test_new();
+    state.shell = Some(shell);
+    state.freeze_presentation();
+    let mut commands = EndpointCommands::default();
+    let prompt = crate::protocol::FrameData::from_ratatui_buffer(
+        &ratatui::buffer::Buffer::with_lines(["remote prompt"]),
+        None,
+    );
+    let mut output = Vec::new();
+    for revision in [2, 3] {
+        let activation = pending.as_mut().unwrap();
+        if revision == 3 {
+            let id = "client-shell-surface:3:presentation-sync";
+            activation.receive_response(
+                &remote,
+                7,
+                id,
+                &surface_success(id, true, revision),
+                &mut endpoints,
+            );
+        }
+        let snapshot = test_snapshot("remote-boot", revision);
+        state
+            .shell
+            .as_mut()
+            .unwrap()
+            .set_endpoint_snapshot_for_generation(&remote, 7, Box::new(snapshot.clone()));
+        activation.receive_snapshot(&remote, 7, &snapshot);
+        assert_eq!(
+            activation.receive_surface(&remote, 7, surface("remote-boot", revision, "pane")),
+            SurfaceActivationProgress::Ready
+        );
+        complete_endpoint_activation(&mut state, &mut endpoints, &mut pending, &mut commands)
+            .unwrap();
+        assert!(!endpoints.active_surface_available());
+        assert!(
+            !state.presentation_frozen,
+            "host effects must still synchronize"
+        );
+        assert!(
+            !state.try_present_frame_to(&mut output, prompt.clone()),
+            "an intermediate repaint must not show the prompt before input is enabled"
+        );
+        assert!(output.is_empty());
+        // A fresh projection can clear the hit map at either synchronization step.
+        let input = state
+            .shell
+            .as_mut()
+            .unwrap()
+            .handle_input_bytes(click.as_bytes());
+        assert!(
+            matches!(
+                input.actions.as_slice(),
+                [crate::client::shell::ClientShellAction::ActivateEndpoint {
+                    endpoint_id: ClientEndpointId::Local,
+                    ..
+                }]
+            ),
+            "Local must remain selectable during revision {revision}"
+        );
+    }
+    assert_eq!(
+        pending
+            .as_mut()
+            .unwrap()
+            .receive_presentation_effects_ready(&remote, 7, "3:7:remote-boot"),
+        SurfaceActivationProgress::Ready
+    );
+    complete_endpoint_activation(&mut state, &mut endpoints, &mut pending, &mut commands).unwrap();
+    assert!(pending.is_none() && endpoints.active_surface_available());
+    assert!(state.try_present_frame_to(&mut output, prompt));
+    assert!(!output.is_empty());
+}
+
+#[test]
+fn frame_deferral_is_limited_to_the_same_disconnected_remote() {
+    let mut activation = machine();
+    // Switching from Local, even when it was disconnected, remains unchanged.
+    activation.source_available = false;
+    assert!(!activation.is_remote_reconnect());
+    activation.source.endpoint_id = endpoint();
+    assert!(activation.is_remote_reconnect());
+    activation.source_available = true;
+    assert!(!activation.is_remote_reconnect());
+    activation.source_available = false;
+    activation.source.endpoint_id = ClientEndpointId::Local;
+    activation.target.endpoint_id = ClientEndpointId::Local;
+    assert!(!activation.is_remote_reconnect());
+}
+
+#[test]
+fn cancelling_reconnection_does_not_reveal_an_unpublished_surface() {
+    for deferred in [false, true] {
+        let (mut shell, _, _, _) = shell_and_registry();
+        shell.set_pane_surface(surface("local-boot", 1, "pane"));
+        assert!(shell.has_presented_surface());
+        let mut state = crate::client::state::ClientState::test_new();
+        state.shell = Some(shell);
+        state.reconnect_frame_deferred = deferred;
+        state.freeze_presentation();
+        assert!(!state.reconnect_frame_deferred);
+        assert_eq!(
+            state.shell.as_ref().unwrap().has_presented_surface(),
+            !deferred
+        );
+    }
+}

@@ -75,6 +75,8 @@ pub(super) struct ClientState {
     /// During a source-off-first handoff the currently blitted frame remains authoritative until
     /// an acknowledged target snapshot/surface pair commits.
     pub(super) presentation_frozen: bool,
+    /// Reconnected prompts must wait for input even after host effects can resume.
+    pub(super) reconnect_frame_deferred: bool,
     /// Latest explicit Local selection awaiting this client's replacement Local connection.
     pub(super) deferred_local_activation: Option<endpoint::EndpointActivationIntent>,
     pub(super) draw_host_cursor: bool,
@@ -140,6 +142,7 @@ impl ClientState {
             redraw_on_focus_gained: false,
             repaint_pending: false,
             presentation_frozen: false,
+            reconnect_frame_deferred: false,
             deferred_local_activation: None,
             draw_host_cursor: false,
             detached_process_children: Vec::new(),
@@ -186,7 +189,19 @@ impl ClientState {
         self.repaint_pending = true;
     }
 
+    fn frame_output_blocked(&self) -> bool {
+        self.presentation_frozen || self.reconnect_frame_deferred
+    }
+
     pub(super) fn freeze_presentation(&mut self) {
+        // If a reconnect fails or is superseded, do not leak its unpublished prompt
+        // into a subsequent disconnect notice.
+        if self.reconnect_frame_deferred {
+            if let Some(shell) = self.shell.as_mut() {
+                shell.invalidate_pane_surface();
+            }
+        }
+        self.reconnect_frame_deferred = false;
         self.presentation_frozen = true;
     }
 
@@ -236,6 +251,7 @@ impl ClientState {
     }
 
     pub(super) fn unfreeze_presentation(&mut self) {
+        self.reconnect_frame_deferred = false;
         self.presentation_frozen = false;
         // A resize or metadata event may have happened while frozen. Force a full frame rather
         // than attempting to patch the old source frame.
@@ -367,7 +383,7 @@ impl ClientState {
         patch: shell::ClientComposedSurfacePatch,
     ) -> io::Result<bool> {
         if self.is_gui()
-            || self.presentation_frozen
+            || self.frame_output_blocked()
             || self.repaint_pending
             || (self.kitty_graphics_enabled && !self.pending_native_cleanup.is_empty())
         {
@@ -592,7 +608,7 @@ impl ClientState {
         frame_data: impl Into<frame_output::ComposedFrame>,
     ) -> bool {
         if let Some(sink) = self.gui_sink.as_ref() {
-            if self.presentation_frozen {
+            if self.frame_output_blocked() {
                 return false;
             }
             let frame_output::ComposedFrame {
@@ -620,7 +636,7 @@ impl ClientState {
         writer: &mut impl io::Write,
         frame_data: impl Into<frame_output::ComposedFrame>,
     ) -> bool {
-        if self.presentation_frozen {
+        if self.frame_output_blocked() {
             return false;
         }
         let frame_output::ComposedFrame {

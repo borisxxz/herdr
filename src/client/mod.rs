@@ -839,6 +839,7 @@ async fn run_client_loop(
         redraw_on_focus_gained: config.redraw_on_focus_gained,
         repaint_pending: false,
         presentation_frozen: false,
+        reconnect_frame_deferred: false,
         deferred_local_activation: None,
         draw_host_cursor,
         detached_process_children: Vec::new(),

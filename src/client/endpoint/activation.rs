@@ -197,6 +197,12 @@ impl PendingEndpointActivation {
         }
     }
 
+    pub(crate) fn is_remote_reconnect(&self) -> bool {
+        !self.source_available
+            && self.source.endpoint_id == self.target.endpoint_id
+            && !self.target.endpoint_id.is_local()
+    }
+
     pub(crate) fn target(&self) -> &ClientEndpointId {
         &self.target.endpoint_id
     }
